@@ -8,6 +8,7 @@ import config from '../../cloudflare.config.ts'
 import { digest, newKey } from '../../worker/auth.js'
 import { publicData } from '../../worker/snapshots.js'
 import { encodeSnapshot, validateSnapshot } from '../export_snapshot.mjs'
+import { verifyReleaseSnapshot } from '../verify_release_snapshot.mjs'
 
 export const snapshotPath = '/data/version.json'
 export const eventId = 'budget-fixture-event'
@@ -70,9 +71,11 @@ export async function startBudgetServer({ phase, record, onError }) {
     throw new Error('Cloudflare output missing. Run npm run build:cloudflare from frontend first.')
   })
   const { default: worker } = await import(new URL('bundle/index.js', output))
-  const pointer = JSON.parse(await readFile(new URL('assets/data/version.json', output), 'utf8'))
-  const payload = await readFile(new URL('assets/data/' + pointer.file, output), 'utf8')
-  assert.deepEqual(encodeSnapshot(validateSnapshot(JSON.parse(payload)), pointer.sequence), { bytes: payload, pointer },
+  const dataDir = new URL('assets/data/', output)
+  const { sequence, hash, file, generatedAt, schemaVersion } = await verifyReleaseSnapshot(dataDir)
+  const payload = await readFile(new URL(file, dataDir), 'utf8')
+  assert.deepEqual(encodeSnapshot(JSON.parse(payload), sequence),
+    { bytes: payload, pointer: { sequence, hash, file, generatedAt, schemaVersion } },
     'The production build must contain a consistent static pointer and payload')
   const routing = config.worker.assets
   const includes = routing.runWorkerFirst.filter(rule => !rule.startsWith('!/')).map(rule => new URLPattern({ pathname: rule }))
