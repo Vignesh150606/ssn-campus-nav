@@ -30,4 +30,4 @@ The admin console shares the Worker's origin and uses a separate HTML entry and 
 
 ## Keep map tiles as a revisit cache
 
-The PWA caches eligible tiles requested while viewing the campus. It can navigate with an incomplete basemap because the route graph is independent of those tiles. A whole-campus offline map would require a tile source that permits bulk offline use.
+Self-host the licensed campus tiles and Latin fonts so normal use stays within Cloudflare Static Assets, and cache tiles as viewed to keep the first visit small.

@@ -1,6 +1,6 @@
 # Capacity and free-tier survival
 
-The static-first app serves the visitor shell, graph, locations, schedules, road closures, menus, and poster metadata as Cloudflare Static Assets. Route generation and GPS rerouting run on the visitor's device. Event QR and media use the Worker. Admin writes and publication use the Worker and D1. Visitor analytics is off by default.
+The static-first app serves the visitor shell, basemap, webfonts, graph, locations, schedules, road closures, menus, and poster metadata as Cloudflare Static Assets. Route generation and GPS rerouting run on the visitor's device. Event QR and locally hosted media use the Worker. Admin writes and publication use the Worker and D1. Visitor analytics is off by default.
 
 | Service | Relevant Free allowance |
 | --- | --- |
@@ -51,7 +51,24 @@ A visible tab group polls the pointer nominally every 120 seconds with ±20% jit
 | 10 min | 6 | 30,000 × 6 + 10,000 = 190,000 | 60,000 × 6 + 20,000 = 380,000 |
 | 30 min | 16 | 30,000 × 16 + 10,000 = 490,000 | 60,000 × 16 + 20,000 = 980,000 |
 
-Static snapshot traffic is roughly **pointer polls × 235 bytes + payload downloads × published payload size**, before HTTP headers or compression. At 20,000 visitors this models 28.2 MB, 84.6 MB, and 225.6 MB of pointer bodies for the three session lengths, plus 20,000 payloads and separately cached app-shell traffic. Production payload size, compressed bytes, cache hit rate, and app-shell request volume are unmeasured. The local bootstrap payload has no event or menu records and cannot estimate fest-day bytes.
+Static snapshot traffic is roughly **pointer polls × 235 bytes + payload downloads × published payload size**, before HTTP headers or compression. At 20,000 visitors this models 28.2 MB, 84.6 MB, and 225.6 MB of pointer bodies for the three session lengths, plus 20,000 payloads and separately cached app-shell traffic. Fest-day payload size, compressed bytes, cache hit rate, and app-shell request volume are unmeasured. The intentionally empty release cannot estimate fest-day payload bytes.
+
+### Basemap and webfont traffic
+
+The core app has no third-party runtime dependency. An approved event can still embed an external poster or photo URL if organizers enter one. Use same-origin uploads or omit those URLs to keep event pages independent of external hosts. Registration and attribution links only leave the app when selected.
+
+The local 390 × 844 browser fixture measured 16 tile responses (161,274 bytes) on a fresh home load and zero on an unchanged warm reload. Zooming and panning through the full supported range requested 35 more tiles (365,994 bytes) in one run. The measured tile counts are responses from the local static server, excluding browser and service-worker cache hits. Viewed tiles also worked after an offline reload.
+
+| Assumed map usage | Tile requests | Tile response bodies |
+| --- | ---: | ---: |
+| Fresh home session | 16 | 161,274 bytes |
+| Unchanged warm session | 0 measured | 0 measured |
+| 20k visitors, 3 sessions each, one fresh map per visitor | 20,000 × 16 + 40,000 × 0 = **320,000/day** | 20,000 × 161,274 = **3.23 GB/day** |
+| 20k visitors, all 60k sessions cold | 60,000 × 16 = **960,000/day** | 60,000 × 161,274 = **9.68 GB/day** |
+
+Both daily rows are basic-viewport models and assume no additional tiles from panning or navigation. Viewport sizes, cache reuse, zoom behavior, production bandwidth, request overhead, and the mix of map and schedule opens are **unmeasured**. Four precached Latin font files total 127,016 bytes, or 2.54 GB of response bodies if each of 20,000 fresh profiles downloads each once. The tiles and fonts bypass the Worker.
+
+The local Cloudflare output has **269 static files** and **2,244,994 bytes** total. This leaves 19,731 slots under the 20,000-file limit. The largest asset is 254,488 bytes, leaving 25,959,912 bytes under the **per-file** 25 MiB limit. The 226 tiles total 1,163,556 bytes.
 
 ## Local evidence
 

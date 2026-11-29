@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare deployment serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, bundled campus data, and the public schedule snapshot. The Worker handles admin, event QR, media, and the legacy public export endpoint. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
+One Cloudflare deployment serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, basemap, webfonts, bundled campus data, and the public schedule snapshot. The Worker handles admin, event QR, media, and the legacy public export endpoint. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
 
 ## Visitor startup and routing
 
@@ -18,6 +18,6 @@ An authorized admin writes to D1 from the separate admin console. Public schedul
 
 ## Map and offline behavior
 
-Leaflet draws the route, markers, and map tiles. Native heading-up mode is the default. Smart heading-up mode uses the app's smoothed heading. [Decisions](DECISIONS.md) explains which part controls rotation in each mode.
+Leaflet draws routes and markers over 256 px campus tiles at zooms 15–18. Both map entries use the same campus bounds and versioned same-origin tile URLs. Cloudflare sends immutable cache headers for the tiles. [Basemap sources](../tools/basemap/README.md) documents the saved OpenStreetMap extract, separate survey layer, and offline renderer. Native heading-up mode is the default. Smart heading-up mode uses the app's smoothed heading. [Decisions](DECISIONS.md) explains which part controls rotation in each mode.
 
-The service worker precaches the visitor shell, bundled route data, and visitor assets. It revalidates the pointer outside precache and keeps at most two immutable snapshot files in its runtime cache. Admin-only assets are excluded. Map tiles already seen within the campus cache's bounds can be available offline. Routes, markers, and guidance can still display when basemap tiles are missing. Waiting service worker updates are announced and applied on an idle open or foreground. Lazy-chunk recovery also waits for navigation to end.
+The service worker precaches the visitor shell, bundled route data, and four local Latin font files. It revalidates the pointer outside precache and keeps at most two immutable snapshot files in its runtime cache. Admin-only assets are excluded. A separate cache keeps up to 260 successfully viewed tile responses for up to 30 days. The tile collection is outside precache. If a tile is missing, the map continues to display routes, markers, and guidance over its plain background. Waiting service worker updates are announced and applied on an idle open or foreground. Lazy-chunk recovery also waits for navigation to end.
