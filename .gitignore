@@ -1,6 +1,7 @@
-## Backend
-backend/__pycache__/
-backend/.venv/
+## Python
+__pycache__/
+.venv/
+.ruff_cache/
 *.pyc
 
 ## Security review (Aug 2026) — a stray dev-server log (backend/server.log)
@@ -9,32 +10,26 @@ backend/.venv/
 *.log
 *.bak
 
-## Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/dev-dist/
-frontend/.cloudflare/
+## Local builds and archives
+node_modules/
+dist/
+dev-dist/
+.cloudflare/
+*.zip
 
-## Secrets — never commit real credentials (Phase 3 / Supabase)
-## (.env.example files are intentionally NOT ignored — they're templates)
-.env
-.env.local
-.env.production
-.env.development
-backend/.env
-backend/.env.local
-backend/.env.production
-backend/.env.development
-frontend/.env
-frontend/.env.local
-frontend/.env.production
-frontend/.env.development
+## Credentials and local overrides
+.env*
+!.env.example
 *.pem
 *.key
 
 ## OS / editor
 .DS_Store
+Thumbs.db
+Desktop.ini
 .vscode/
+.idea/
+*.swp
 
 ## Claude Code project memory — local only, not for the repo
 CLAUDE.md
@@ -47,6 +42,12 @@ backend/data/route_quality_report.json
 
 # Isolated builds/browser verification output (contains no source changes).
 /output/local-nav-check/
+
+# Generated files from retired QR and report tools.
+/backend/static/qr/*.png
+/tmp/pdfs/colour_*.png
+/tmp/pdfs/contact_*.png
+/tmp/pdfs/page_*.png
 
 # Supabase CLI generated linked-project/update metadata (not source).
 /supabase/.temp/
