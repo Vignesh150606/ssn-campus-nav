@@ -1,36 +1,42 @@
 # SSN Campus Navigator
 
-A walking navigation PWA for SSN College of Engineering, Chennai. Visitors can search campus buildings, scan event QR codes, view the fest schedule, and get directions. Route calculation runs on the device.
+SSN Campus Navigator is an installable walking-navigation app for SSN College of Engineering, Chennai. Visitors can scan an event QR code, read the schedule, search campus buildings, and get turn-by-turn directions. Routing runs on the device with baked or saved campus data.
 
-## Architecture
+The [campus site](https://campus-nav.ssn-campus-nav.workers.dev/) uses React, Vite, Leaflet, and OpenStreetMap. Cloudflare Workers serve the app and API, and D1 holds live data. Staff use the separate [admin console](https://campus-nav.ssn-campus-nav.workers.dev/admin) to approve events, publish updates, manage road closures and menus, and review feedback.
 
-- Cloudflare Workers Static Assets serve the React/Vite visitor PWA and the independent /admin entry.
-- The same Worker serves /api, /snapshots, and /media. D1 stores admins, sessions, events, road status, menus, images, audit entries, and route feedback. No separate API host is required.
-- The graph and venues ship with the static build. IndexedDB and the service worker keep previously loaded campus data available offline.
-- The Worker publishes one public snapshot for schedule, road status, menus, and posters. Its edge cache lasts up to 60 seconds. Visible clients keep their existing subscriptions and retain the last good snapshot during an outage.
-- Leaflet displays OpenStreetMap tiles. Previously viewed campus tiles can be available offline.
+## Run locally
 
-## Develop and deploy
-
-Use Node.js 22.18 or later and run from frontend:
+The locked Cloudflare CLI supports Node.js 22.23+, 24.22+, or 26.12+ on those major release lines. From the repo root:
 
 ```sh
+cd frontend
 npm ci
-npm run test:cloudflare
-node scripts/verify_pwa.mjs
-npm run lint
-npm run build:cloudflare
-npm run deploy:cloudflare
+npm run dev:cloudflare
 ```
 
-Open the [Cloudflare deployment](https://campus-nav.ssn-campus-nav.workers.dev). Use /admin for event approval, closures, menus, and feedback. The generated Admin access key works in the login form. Super Admin can create Fest Admin accounts and revoke or replace their keys. Save generated keys privately. They are only shown once.
+Initialize the local D1 schema before testing API or admin flows. The [Cloudflare operations guide](docs/CLOUDFLARE.md#initialize-or-verify-the-database) has the schema command. The Cloudflare build uses same-origin API calls and needs no `.env` file by default. See the [environment reference](.env.example) for optional settings. Keep private credentials out of Git and public Vite variables.
 
-The schema lives in frontend/worker/schema.sql. Apply it to the selected D1 database before deploying a new environment. For local development, apply the same schema to the local binding and run npm run dev:cloudflare. See [the Cloudflare operations guide](docs/CLOUDFLARE.md) for commands and limits.
+## Check and deploy
 
-## Campus data
+Run these checks from `frontend/`.
 
-The surveyed graph, location metadata, and bootstrap road geometry live in backend/data. After changing them, run python backend/scripts/bake_static_data.py and the routing checks. The Worker and offline router use the same baked campus data. Admin closures update D1 and are picked up without downloading a new graph.
+```sh
+npm run lint
+npm run test:cloudflare
+node scripts/verify_pwa.mjs
+npm run build:cloudflare
+```
 
-Event QR codes are generated at /api/events/{event_id}/qr. Generate or reprint codes from the Cloudflare deployment so they link to the right host.
+The connected Cloudflare Worker builds on pushes to `main` using `frontend/` as the root and `npm run build:cloudflare` as the build command. It publishes that output with `npm run deploy:cloudflare`. A new D1 environment needs schema setup before the API serves traffic. Follow the [Cloudflare operations guide](docs/CLOUDFLARE.md) for access and rollback. Generate event QR codes from the Cloudflare site so they link to the correct host.
 
-Earlier architecture and audit documents in Git history describe previous deployments.
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/src/` | Visitor and admin UI, navigation, and offline storage |
+| `frontend/worker/` | Cloudflare API and D1 schema |
+| `frontend/public/data/` | Baked graph, locations, and bootstrap road status |
+| `backend/data/` and `backend/scripts/` | Campus survey and source data, plus Python graph tools |
+| `scripts/routing_parity/` | Comparison of the JavaScript and Python routers |
+
+See [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Open issues](docs/ROADMAP.md), and [Contributing](CONTRIBUTING.md). Earlier phase notes and audits are historical references.
