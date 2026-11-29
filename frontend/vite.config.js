@@ -156,6 +156,10 @@ export default defineConfig(({ command, mode }) => {
         'data/graph.json',
         'data/locations.json',
         'data/closures.json',
+        'fonts/inter.woff2',
+        'fonts/inter-italic.woff2',
+        'fonts/jetbrains-mono.woff2',
+        'fonts/space-grotesk.woff2',
       ],
       manifest: {
         name: 'SSN Campus Navigator',
@@ -198,9 +202,8 @@ export default defineConfig(({ command, mode }) => {
         // for /api/* data instead lives at the app level now (src/api.js +
         // src/offline/*, an IndexedDB cache with its own explicit
         // freshness/fallback rules the app controls directly), the same
-        // layer EventsList's own cache already used. Fonts and images
-        // below are added because neither has that same conflict — a
-        // cached font file or poster image doesn't "go stale" the way an
+        // layer EventsList's own cache already used. The media cache
+        // below has no such conflict — a cached poster doesn't "go stale" the way an
         // event list or a route does.
         clientsClaim: true,
         skipWaiting: false,
@@ -219,34 +222,6 @@ export default defineConfig(({ command, mode }) => {
           ...tilesCaching,
           ...shellCaching,
           ...snapshotCaching,
-          {
-            // Google Fonts' CSS file (index.html's <link> tag) — this is
-            // the small stylesheet listing @font-face rules, not the font
-            // binaries themselves (those are the gstatic.com rule below).
-            // Google occasionally updates which specific font files a
-            // given CSS request maps to, so this one prefers the network
-            // when available and only falls back to cache when it can't
-            // be reached — unlike the webfont files themselves, which are
-            // immutable per URL and safe to cache-first.
-            urlPattern: ({ url }) => url.hostname === 'fonts.googleapis.com',
-            handler: 'StaleWhileRevalidate',
-            options: { cacheName: 'google-fonts-stylesheets' },
-          },
-          {
-            // The actual .woff2 font files. Standard workbox recipe for
-            // Google Fonts: each URL is content-addressed/immutable, so
-            // CacheFirst with a long expiration is safe, and
-            // cacheableResponse is required since these are cross-origin
-            // (opaque) responses that would otherwise never be considered
-            // "successful" enough to cache.
-            urlPattern: ({ url }) => url.hostname === 'fonts.gstatic.com',
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-webfonts',
-              cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
-            },
-          },
           {
             // Poster and venue menu image files hosted by the app.
             // Stale-while-revalidate: show whatever's cached immediately

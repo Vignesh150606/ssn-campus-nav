@@ -4,6 +4,8 @@
    All classNames used by existing JSX are preserved.
 ===================================================================== */
 
+@import './fonts.css';
+
 /* ---------- Tokens ---------- */
 :root {
   /* SSN institutional palette — sourced from the SSN crest navy */

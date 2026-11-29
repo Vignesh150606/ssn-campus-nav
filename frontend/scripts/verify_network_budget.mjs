@@ -11,10 +11,6 @@ process.env.PLAYWRIGHT_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'
 const { chromium } = require(playwright)
 const budget = JSON.parse(await readFile(new URL('./network-budget.json', import.meta.url), 'utf8'))
 const { current, targets, staticVersionPolls } = budget
-const bytesByHost = {
-  'fonts.googleapis.com': { body: Buffer.alloc(0), type: 'text/css' },
-  'fonts.gstatic.com': { body: Buffer.alloc(0), type: 'font/woff2' },
-}
 const start = { latitude: 12.75137, longitude: 80.204085, accuracy: 5 }
 const requests = { worker: [], static: [], mocked: [] }
 const isTilePath = path => /^\/tiles\/\d+\/\d+\/\d+\.png$/.test(path)
@@ -72,7 +68,7 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
   context.on('request', request => {
     const url = new URL(request.url())
     if (isExternal(url)) external.push({ host: url.host, phase })
-    if (isExternal(url) && !Object.hasOwn(bytesByHost, url.hostname)) {
+    if (isExternal(url)) {
       issues.add('Unmocked external request: ' + url.host + url.pathname)
     }
   })
@@ -83,15 +79,8 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
   })
   await context.route(isExternal, async route => {
     const url = new URL(route.request().url())
-    if (url.protocol !== 'https:' || !Object.hasOwn(bytesByHost, url.hostname)) {
-      issues.add('Unmocked external request: ' + url.host + url.pathname)
-      return route.abort()
-    }
-    const { body, type } = bytesByHost[url.hostname]
-    requests.mocked.push({ host: url.host, path: url.pathname, method: route.request().method(), phase, bytes: body.length })
-    await route.fulfill({ status: 200, contentType: type, body, headers: {
-      'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=604800',
-    } })
+    issues.add('Unmocked external request: ' + url.host + url.pathname)
+    await route.abort()
   })
   const page = await context.newPage()
   watchPage(page)
@@ -134,6 +123,23 @@ async function loadedTiles(page, zoom) {
     return img.naturalWidth === 256 && url.origin === location.origin &&
       (zoom == null || url.pathname.startsWith('/tiles/' + zoom + '/'))
   }), zoom ?? null)
+}
+
+async function expectLocalFonts(page) {
+  const available = await page.evaluate(async () => {
+    const faces = [
+      ['400 16px Inter', 'Inter', 'normal'],
+      ['italic 400 16px Inter', 'Inter', 'italic'],
+      ['700 16px "Space Grotesk"', 'Space Grotesk', 'normal'],
+      ['500 16px "JetBrains Mono"', 'JetBrains Mono', 'normal'],
+    ]
+    return Promise.all(faces.map(async ([query, family, style]) => {
+      const fonts = await document.fonts.load(query, 'Campus A1')
+      return fonts.some(face => face.status === 'loaded' && face.style === style &&
+        face.family.replace(/['"]/g, '') === family)
+    }))
+  })
+  assert.deepEqual(available, [true, true, true, true], 'All four self-hosted font faces must render')
 }
 
 async function during(page, milliseconds, action) {
@@ -244,6 +250,7 @@ try {
     await home(page)
     await controlled(page)
     await expectClosure(page)
+    await expectLocalFonts(page)
     assert.equal(countSnapshots(['cold']), 1, 'Cold load must fetch one static pointer')
     assert.equal(countPayloads(['cold']), 1, 'Cold load must fetch one static payload')
   })
@@ -359,6 +366,7 @@ try {
       await maps.page.reload()
       await home(maps.page)
       await loadedTiles(maps.page, 17)
+      await expectLocalFonts(maps.page)
     })
   } finally { await maps.context.close() }
   await run('tileMissing', async () => {
@@ -385,6 +393,7 @@ try {
   const admin = await context.newPage()
   await run('adminLogin', async () => {
     await admin.goto(fixture.origin + '/admin')
+    await expectLocalFonts(admin)
     await admin.getByRole('textbox', { name: 'Username' }).fill('owner')
     await admin.getByLabel('Access key').fill(fixture.password)
     await responseTo(admin, 'POST', '/api/admin/login', () => admin.getByRole('button', { name: 'Sign in', exact: true }).click())
@@ -842,6 +851,7 @@ const table = Object.entries(current).map(([name, ceiling]) => {
   }
 })
 console.table(table)
+console.log('Third-party requests across all phases (including setup): ' + external.length)
 if (scenarioError) throw scenarioError
 if (scenarioFailures.length) {
   for (const error of scenarioFailures) console.error(error.toString())
