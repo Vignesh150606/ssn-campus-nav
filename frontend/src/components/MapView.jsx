@@ -25,6 +25,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { CATEGORY_META } from '../constants'
 import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
+import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
 
 function CacheVisibleTilesAfterInstall() {
   const map = useMap()
@@ -36,9 +37,13 @@ function CacheVisibleTilesAfterInstall() {
       // First-visit images may have loaded BEFORE the worker took control.
       // Reuse the browser HTTP cache for only the already displayed tiles;
       // Workbox then saves them. No redraw, bulk prefetch or forced reload.
-      const urls = new Set(Array.from(map.getContainer().querySelectorAll('img.leaflet-tile'), img => img.src))
+      const loaded = map.getContainer().querySelectorAll('img.leaflet-tile-loaded')
+      const urls = new Set(Array.from(loaded).filter(img => img.complete && img.naturalWidth > 0).map(img => img.src))
       for (const src of urls) {
-        if (isCampusTile(new URL(src))) fetch(src, { mode: 'cors' }).catch(() => {})
+        const url = new URL(src)
+        if (isCampusTile({ url, sameOrigin: url.origin === window.location.origin })) {
+          fetch(src, { cache: 'force-cache' }).catch(() => {})
+        }
       }
     }
     worker.addEventListener('controllerchange', cacheViewed)
@@ -346,7 +351,7 @@ function UserLocationMarker({ position, acquiring, heading }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ZOOM_WALK   = 17      // default walking zoom
-const ZOOM_CLOSE  = 18.5   // near turn or destination
+const ZOOM_CLOSE  = campusMapOptions.maxZoom // near turn or destination
 const TURN_ZOOM_M = 50     // metres to turn → trigger close zoom
 const DEST_ZOOM_M = 80     // metres to dest → trigger close zoom
 const EARTH_R     = 6371000
@@ -885,7 +890,7 @@ export default function MapView({
     <MapContainer
       center={center || CAMPUS_CENTER}
       zoom={zoom}
-      minZoom={15}
+      {...campusMapOptions}
       style={{ height: '100%', width: '100%' }}
       zoomControl={true}
       /* leaflet-rotate: enable bearing/rotation support */
@@ -927,9 +932,7 @@ export default function MapView({
           false avoids extra tile churn mid-gesture. */}
       <CacheVisibleTilesAfterInstall />
       <TileLayer
-        crossOrigin="anonymous"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        {...campusTileOptions}
         keepBuffer={8}
         updateWhenZooming={false}
       />

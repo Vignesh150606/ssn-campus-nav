@@ -16,6 +16,7 @@ import { MapContainer, TileLayer, CircleMarker, Polyline, Marker, Circle, Popup 
 import 'leaflet/dist/leaflet.css'
 import { adminFetch, pill, inputStyle, selectStyle } from './adminShared'
 import { API_BASE } from '../../apiBase'
+import { campusMapOptions, campusTileOptions } from '../../map/campusBasemap'
 
 const CAMPUS_CENTER = [12.7510, 80.1970]
 
@@ -30,7 +31,7 @@ const TOOLS = [
 ]
 
 function TileBase() {
-  return <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+  return <TileLayer {...campusTileOptions} />
 }
 
 // ── 1. Graph Viewer ─────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ function GraphViewer({ token }) {
   return (
     <div className="devtools-split">
       <div className="devtools-map">
-        <MapContainer center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
+        <MapContainer {...campusMapOptions} center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
           <TileBase />
           {graph.edges.map((e, i) => (
             <Polyline key={i} positions={e.path.map(p => [p.lat, p.lng])} pathOptions={{ color: '#3A6EA5', weight: 2, opacity: 0.7 }} />
@@ -217,7 +218,7 @@ function SnapDebug({ token }) {
         )}
       </div>
       <div className="devtools-map">
-        <MapContainer center={[parseFloat(lat)||CAMPUS_CENTER[0], parseFloat(lng)||CAMPUS_CENTER[1]]} zoom={18} style={{ height: '100%', width: '100%' }}>
+        <MapContainer {...campusMapOptions} center={[parseFloat(lat)||CAMPUS_CENTER[0], parseFloat(lng)||CAMPUS_CENTER[1]]} zoom={18} style={{ height: '100%', width: '100%' }}>
           <TileBase />
           {lat && lng && !isNaN(parseFloat(lat)) && <Marker position={[parseFloat(lat), parseFloat(lng)]} />}
           {result && <CircleMarker center={[result.snapped_node.lat, result.snapped_node.lng]} radius={8} pathOptions={{ color: 'white', weight: 2, fillColor: '#D7263D', fillOpacity: 1 }} />}
@@ -286,7 +287,7 @@ function RouteInspector({ token }) {
         )}
       </div>
       <div className="devtools-map">
-        <MapContainer center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
+        <MapContainer {...campusMapOptions} center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
           <TileBase />
           {result && (
             <Polyline positions={result.hops.filter(h => h.lat != null).map(h => [h.lat, h.lng])} pathOptions={{ color: '#D7263D', weight: 4 }} />
@@ -409,7 +410,7 @@ function RouteReplay() {
         )}
       </div>
       <div className="devtools-map">
-        <MapContainer center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
+        <MapContainer {...campusMapOptions} center={CAMPUS_CENTER} zoom={17} style={{ height: '100%', width: '100%' }}>
           <TileBase />
           {trace && <Polyline positions={trace.slice(0, step + 1).map(p => [p.lat, p.lng])} pathOptions={{ color: '#3A6EA5', weight: 3 }} />}
           {current && <Marker position={[current.lat, current.lng]} />}

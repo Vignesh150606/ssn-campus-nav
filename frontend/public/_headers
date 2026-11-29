@@ -24,3 +24,5 @@
   Cache-Control: public, max-age=0, must-revalidate
 /data/snapshot.*
   Cache-Control: public, max-age=31536000, immutable
+/tiles/*
+  Cache-Control: public, max-age=31536000, immutable

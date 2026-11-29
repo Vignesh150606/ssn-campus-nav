@@ -12,12 +12,13 @@ const { chromium } = require(playwright)
 const budget = JSON.parse(await readFile(new URL('./network-budget.json', import.meta.url), 'utf8'))
 const { current, targets, staticVersionPolls } = budget
 const bytesByHost = {
-  'tile.openstreetmap.org': { body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=', 'base64'), type: 'image/png' },
   'fonts.googleapis.com': { body: Buffer.alloc(0), type: 'text/css' },
   'fonts.gstatic.com': { body: Buffer.alloc(0), type: 'font/woff2' },
 }
 const start = { latitude: 12.75137, longitude: 80.204085, accuracy: 5 }
 const requests = { worker: [], static: [], mocked: [] }
+const isTilePath = path => /^\/tiles\/\d+\/\d+\/\d+\.png$/.test(path)
+const external = []
 const issues = new Set()
 const completedPhases = new Set()
 const scenarioFailures = []
@@ -70,6 +71,7 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
   const isExternal = url => ['http:', 'https:'].includes(url.protocol) && url.origin !== fixture.origin
   context.on('request', request => {
     const url = new URL(request.url())
+    if (isExternal(url)) external.push({ host: url.host, phase })
     if (isExternal(url) && !Object.hasOwn(bytesByHost, url.hostname)) {
       issues.add('Unmocked external request: ' + url.host + url.pathname)
     }
@@ -124,6 +126,14 @@ async function home(page) {
 
 async function controlled(page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+}
+
+async function loadedTiles(page, zoom) {
+  await page.waitForFunction(zoom => !document.querySelector('.leaflet-zoom-anim') && [...document.querySelectorAll('img.leaflet-tile-loaded')].some(img => {
+    const url = new URL(img.src)
+    return img.naturalWidth === 256 && url.origin === location.origin &&
+      (zoom == null || url.pathname.startsWith('/tiles/' + zoom + '/'))
+  }), zoom ?? null)
 }
 
 async function during(page, milliseconds, action) {
@@ -294,6 +304,83 @@ try {
       await page.goto(fixture.origin + '/event/' + eventId)
       await page.getByRole('heading', { name: eventName }).waitFor()
     })
+  })
+  phase = 'setup'
+  const maps = await openProfile(browser)
+  try {
+    await maps.page.goto(fixture.origin)
+    await home(maps.page)
+    await controlled(maps.page)
+    await loadedTiles(maps.page, 17)
+    await run('tileCoverage', async () => {
+      const tab = maps.page
+      const map = tab.locator('.leaflet-container').first()
+      const zoomOut = map.locator('.leaflet-control-zoom-out')
+      const zoomIn = map.locator('.leaflet-control-zoom-in')
+      await map.press('Minus')
+      await loadedTiles(tab, 16)
+      await map.press('Minus')
+      await loadedTiles(tab, 15)
+      assert.equal(await zoomOut.getAttribute('aria-disabled'), 'true')
+      await map.press('Minus')
+      for (let zoom = 15; zoom <= 18; zoom++) {
+        await loadedTiles(tab, zoom)
+        await map.press('ArrowLeft')
+        await map.press('ArrowRight')
+        if (zoom < 18) await map.press('Equal')
+      }
+      assert.equal(await zoomIn.getAttribute('aria-disabled'), 'true')
+      await map.press('Equal')
+      await loadedTiles(tab, 18)
+    })
+    await run('tileRotation', async () => {
+      await preview(maps.page)
+      await maps.page.getByRole('button', { name: 'Start Navigation', exact: true }).first().click()
+      await maps.page.locator('.nav-instruction-card').waitFor()
+      await maps.page.evaluate(() => {
+        for (const type of ['deviceorientationabsolute', 'deviceorientation']) {
+          window.dispatchEvent(new DeviceOrientationEvent(type, { alpha: 70, absolute: true }))
+        }
+      })
+      await maps.page.waitForFunction(() => {
+        const transform = document.querySelector('.leaflet-rotate-pane')?.style.transform || ''
+        return Math.abs(Number(/rotate\(([-.\d]+)rad\)/.exec(transform)?.[1])) > 0.1
+      })
+      await loadedTiles(maps.page)
+    })
+    await run('tileOffline', async () => {
+      // Check that the original view is in the service worker cache before
+      // making a fresh offline navigation to the app.
+      await maps.page.waitForFunction(async () => {
+        const cache = await caches.open('map-tiles-static-v1')
+        return (await cache.keys()).some(key => new URL(key.url).pathname.startsWith('/tiles/17/'))
+      })
+      await maps.context.setOffline(true)
+      await maps.page.reload()
+      await home(maps.page)
+      await loadedTiles(maps.page, 17)
+    })
+  } finally { await maps.context.close() }
+  await run('tileMissing', async () => {
+    const profile = await openProfile(browser)
+    let missing
+    let attempts = 0
+    try {
+      await profile.context.route(url => url.origin === fixture.origin && isTilePath(url.pathname), async route => {
+        const url = new URL(route.request().url())
+        missing ||= url.pathname
+        if (url.pathname !== missing) return route.continue()
+        attempts++
+        await route.fulfill({ status: 404, headers: { 'Cache-Control': 'no-store' } })
+      })
+      await profile.page.goto(fixture.origin)
+      await home(profile.page)
+      await loadedTiles(profile.page, 17)
+      await controlled(profile.page)
+      await advance(profile.page, 1)
+      assert.equal(attempts, 1, 'A missing tile must not retry while the user stays in the same view')
+      await preview(profile.page)
+    } finally { await profile.context.close() }
   })
   const admin = await context.newPage()
   await run('adminLogin', async () => {
@@ -742,10 +829,14 @@ try {
 const table = Object.entries(current).map(([name, ceiling]) => {
   const worker = rows('worker', [name])
   const staticFiles = rows('static', [name])
+  const tiles = staticFiles.filter(request => isTilePath(request.path))
   return {
     phase: name, static: staticFiles.length, worker: worker.length,
     versionPolls: countSnapshots([name]), versionCeiling: staticVersionPolls[name],
     payloads: countPayloads([name]), workerCeiling: ceiling,
+    tiles: tiles.length,
+    tileBytes: tiles.reduce((sum, request) => sum + request.bytes, 0),
+    thirdParty: external.filter(request => request.phase === name).length,
     mocked: rows('mocked', [name]).length,
     localBytes: [...worker, ...staticFiles].reduce((sum, request) => sum + request.bytes, 0),
   }

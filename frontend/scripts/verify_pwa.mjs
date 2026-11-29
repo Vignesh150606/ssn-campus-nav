@@ -12,11 +12,17 @@ for (let z = 14; z <= 19; z++) {
   const rad = 12.752 * Math.PI / 180
   const y = Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n)
   for (let dx = -5; dx <= 5; dx++) for (let dy = -5; dy <= 5; dy++) {
-    const url = new URL(`https://tile.openstreetmap.org/${z}/${x + dx}/${y + dy}.png`)
-    assert.equal(serialized({ url }), isCampusTile(url))
+    const url = new URL(`https://campus.test/tiles/${z}/${x + dx}/${y + dy}.png?v=release`)
+    const params = { url, sameOrigin: true }
+    assert.equal(serialized(params), isCampusTile(params))
+    assert.equal(serialized(params), z >= 15 && z <= 18)
   }
 }
-assert.equal(serialized({ url: new URL('https://other.invalid/17/1/1.png') }), false)
+assert.equal(serialized({ url: new URL('https://other.invalid/tiles/17/1/1.png'), sameOrigin: false }), false)
+assert.equal(serialized({ url: new URL('https://campus.test/17/1/1.png'), sameOrigin: true }), false)
+assert.equal(tiles[0].handler, 'CacheFirst')
+assert.equal(tiles[0].options.expiration.maxEntries, 260)
+assert.deepEqual(tiles[0].options.cacheableResponse.statuses, [200])
 const snapshotURL = new URL('https://campus.test/snapshots/campus.json')
 assert(snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: true }))
 assert(!snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: false }))
@@ -38,6 +44,7 @@ assert.equal(immutableRule.handler, 'CacheFirst')
 assert.equal(immutableRule.options.expiration.maxEntries, 2)
 assert.equal(ruleFor(new URL('/data/graph.json', snapshotURL)).handler, 'StaleWhileRevalidate')
 const built = readFileSync(new URL('../.cloudflare/output/v1/workers/default/assets/sw.js', import.meta.url), 'utf8')
+assert.doesNotMatch(built, /url:\s*["']\/?tiles\//, 'Runtime tiles must not be precached')
 assert.doesNotMatch(built, /url:\s*["']\/?data\/(?:version|snapshot\.[a-f0-9]{64})\.json["']/)
 
 const handlers = {}, store = new Map()

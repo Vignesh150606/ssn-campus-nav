@@ -35,7 +35,11 @@
     "publication": 0,
     "invalidRelease": 0,
     "staleCachedPointer": 0,
-    "serviceWorkerUpgrade": 0
+    "serviceWorkerUpgrade": 0,
+    "tileCoverage": 0,
+    "tileRotation": 0,
+    "tileOffline": 0,
+    "tileMissing": 0
   },
   "targets": {
     "cold": {
@@ -95,6 +99,10 @@
     "publication": 2,
     "invalidRelease": 5,
     "staleCachedPointer": 4,
-    "serviceWorkerUpgrade": 4
+    "serviceWorkerUpgrade": 4,
+    "tileCoverage": 0,
+    "tileRotation": 0,
+    "tileOffline": 0,
+    "tileMissing": 1
   }
 }
