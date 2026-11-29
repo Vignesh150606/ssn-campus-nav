@@ -599,6 +599,8 @@ try {
     try {
       await openSchedule(page)
       const saved = fixture.version()
+      // The schedule can render before the initial poll records its outcome.
+      await page.waitForFunction(key => Number.isFinite(JSON.parse(localStorage.getItem(key))?.savedAt), snapshotStateKey)
       const savedAt = (await snapshotState(page)).savedAt
       const mismatch = '1'.repeat(64)
       const invalidJson = '{"bad":'
@@ -618,12 +620,20 @@ try {
         await page.goto(fixture.origin + '/event/network-budget-missing-event')
         const retry = page.getByRole('button', { name: 'Retry', exact: true })
         await retry.waitFor()
+        const beforeRetry = await snapshotState(page)
+        const expectedFailures = beforeRetry.stopped ? 1 : beforeRetry.failures + 1
         await during(page, 30_001, tick => tick(30_001))
         await responseTo(page, 'GET', snapshotPath, () => retry.click())
+        // A response can arrive before the client validates it and stores backoff.
+        await page.waitForFunction(({ key, manualAllowedAt, failures }) => {
+          const state = JSON.parse(localStorage.getItem(key))
+          return state?.manualAllowedAt > manualAllowedAt && state.failures === failures
+        }, { key: snapshotStateKey, manualAllowedAt: beforeRetry.manualAllowedAt ?? 0, failures: expectedFailures })
         await retry.waitFor()
         await openSchedule(page)
-        assert.equal((await snapshotState(page)).savedAt, savedAt)
+        assert.equal((await snapshotState(page)).savedAt, savedAt, 'Rejected release must preserve the saved snapshot age')
       }
+      assert.equal(countSnapshots(['invalidRelease']), 5, 'All four invalid pointers must be tested after the opening poll')
       assert.equal(countPayloads(['invalidRelease']), 3, 'Unsupported and rolled-back pointers must not fetch their file')
     } finally {
       fixture.overrideVersion(undefined)
