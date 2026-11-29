@@ -1,9 +1,11 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { verifyReleaseSnapshot } from './verify_release_snapshot.mjs'
 
 const cli = fileURLToPath(new URL('../node_modules/cf/bin/cf', import.meta.url))
 const dev = process.argv[2] === 'dev'
+if (!dev) await verifyReleaseSnapshot()
 const args = dev ? ['dev', ...process.argv.slice(3)] : ['build', '--mode', 'production']
 const build = spawnSync(process.execPath, [cli, ...args], {
   env: { ...process.env, SSN_CLOUDFLARE_BUILD: '1' },

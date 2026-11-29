@@ -1,15 +1,9 @@
-// W3: guards that keep a long-lived PWA from running stale code, now that
-// more of the app is lazy-loaded.
-//
-// 1) A page that booted before a deploy asks for a lazy chunk whose hashed
-//    file no longer exists. Vite fires `vite:preloadError`; we reload ONCE
-//    (loop-guarded) so the page picks up the new index.html + chunks.
-// 2) Installed PWAs can sit in the background for days. Ask the browser to
-//    check for a new service worker when the app returns to the foreground,
-//    at most once per hour (one tiny request to /sw.js).
-
 const RELOAD_KEY = 'ssn-preload-reload-at'
-let navigationActive = false, pendingReload = false, refreshing = false
+let navigationActive = false
+let pendingReload = false
+let refreshing = false
+let handoff
+let applyOnForeground = false
 
 function reloadWhenIdle() {
   if (!pendingReload || navigationActive || refreshing) return
@@ -17,36 +11,95 @@ function reloadWhenIdle() {
   window.location.reload()
 }
 
-window.addEventListener('campus:navigation-state', (event) => {
+function showUpdateReady() {
+  let notice = document.getElementById('campus-update-ready')
+  if (notice) return
+  notice = document.createElement('div')
+  notice.id = 'campus-update-ready'
+  notice.className = 'pwa-update-notice'
+  notice.setAttribute('role', 'status')
+  document.body.append(notice)
+  notice.textContent = 'Update ready. It will apply the next time you open Campus Navigator.'
+}
+
+window.addEventListener('campus:navigation-state', event => {
   navigationActive = event.detail.active
   reloadWhenIdle()
 })
 
-window.addEventListener('vite:preloadError', (event) => {
+window.addEventListener('vite:preloadError', event => {
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0)
-    if (Date.now() - last < 30_000) return // already tried; don't loop
+    if (Date.now() - last < 30_000) return
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
-  } catch { return /* Cannot persist a safe reload guard. */ }
+  } catch { return }
   event.preventDefault()
   pendingReload = true
   reloadWhenIdle()
 })
 
-if ('serviceWorker' in navigator) {
-  let hadController = !!navigator.serviceWorker.controller
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // The first installed worker already matches this page. Subsequent worker
-    // and missing-chunk updates share one guard, preserving an active route.
-    if (!hadController) { hadController = true; return }
-    pendingReload = true
-    reloadWhenIdle()
+export function watchCampusWorker(registration) {
+  let updateCheck
+  const serviceWorker = navigator.serviceWorker
+  let previousController = serviceWorker.controller
+  let needsNewShell = false
+  let replyPort
+  const observeWaiting = () => {
+    if (!serviceWorker.controller || !registration.waiting) return
+    showUpdateReady()
+    if (!applyOnForeground || navigationActive || document.visibilityState !== 'visible') return
+    // Only opt in to immediate activation when the current worker (and its
+    // app shell) shipped the guarded update flow. Legacy tabs auto-reload on
+    // activation, so their replacement must wait for them to close.
+    replyPort?.close()
+    const controller = serviceWorker.controller
+    const { port1, port2 } = new MessageChannel()
+    replyPort = port1
+    port1.onmessage = event => {
+      port1.close()
+      if (controller !== serviceWorker.controller || event.data?.type !== 'SSN_GUARDED_UPDATE') return
+      if (!applyOnForeground || navigationActive || document.visibilityState !== 'visible' || !registration.waiting) return
+      handoff = registration.waiting
+      handoff.postMessage({ type: 'SKIP_WAITING' })
+    }
+    controller.postMessage({ type: 'SSN_CAN_ACTIVATE_SAFELY' }, [port2])
+  }
+  serviceWorker.addEventListener('controllerchange', () => {
+    const previous = previousController
+    previousController = serviceWorker.controller
+    if (!previous || !previousController || previous === previousController) return
+    const selected = handoff === previousController
+    handoff = undefined
+    needsNewShell = true
+    if (selected && !navigationActive && document.visibilityState === 'visible') {
+      pendingReload = true
+      reloadWhenIdle()
+    } else showUpdateReady()
   })
-  let lastCheck = Date.now()
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return
-    if (Date.now() - lastCheck < 60 * 60 * 1000) return
-    lastCheck = Date.now()
-    navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {})
-  })
+  function watchInstall(worker) {
+    worker?.addEventListener('statechange', observeWaiting)
+    observeWaiting()
+  }
+  registration.addEventListener('updatefound', () => watchInstall(registration.installing))
+  watchInstall(registration.installing)
+
+  function foreground() {
+    if (document.visibilityState !== 'visible') {
+      applyOnForeground = false
+      replyPort?.close()
+      return
+    }
+    applyOnForeground = !navigationActive
+    if (applyOnForeground && needsNewShell) {
+      pendingReload = true
+      reloadWhenIdle()
+      return
+    }
+    if (registration.waiting) observeWaiting()
+    else if (!updateCheck) {
+      updateCheck = registration.update().catch(() => {}).finally(() => { updateCheck = undefined })
+    }
+  }
+  document.addEventListener('visibilitychange', foreground)
+  if (registration.waiting) foreground()
 }

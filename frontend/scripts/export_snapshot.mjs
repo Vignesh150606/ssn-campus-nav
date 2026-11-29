@@ -127,8 +127,11 @@ async function atomicWrite(path, bytes) {
   } finally { await rm(temp, { force: true }) }
 }
 
-export async function exportSnapshot(snapshot, { since, dryRun = false, force = false, root = repo, directory = dataDir } = {}) {
+export async function exportSnapshot(snapshot, { since, dryRun = false, force = false, allowEmpty = false, root = repo, directory = dataDir } = {}) {
   validateSnapshot(snapshot)
+  if (!allowEmpty && !snapshot.schedule.data.length && !Object.keys(snapshot.menus.data).length) {
+    throw new Error('Snapshot has no events or menus. Use --allow-empty only for an intentional empty publication.')
+  }
   const generatedAt = snapshot.schedule.updated_at
   if (since !== undefined && (!timestamp(since) || Date.parse(generatedAt) <= Date.parse(since))) {
     throw new Error('Snapshot is stale. Expected a source revision newer than --since.')
@@ -148,6 +151,7 @@ export async function exportSnapshot(snapshot, { since, dryRun = false, force = 
     throw new Error('No public content changed. Use --force only for an intentional republish.')
   }
   const { bytes, pointer } = encodeSnapshot(snapshot, (previous?.sequence ?? 0) + 1)
+  if (allowEmpty) pointer.allowEmpty = true
   const changes = {
     events: diffRows(old?.schedule.data || [], snapshot.schedule.data),
     closures: diffRows(old?.closures.data || [], snapshot.closures.data),
@@ -182,7 +186,7 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]
     if (Object.hasOwn(args, flag)) throw new Error('Duplicate snapshot export option.')
-    if (['--dry-run', '--force'].includes(flag)) args[flag] = true
+    if (['--dry-run', '--force', '--allow-empty'].includes(flag)) args[flag] = true
     else if (['--from-file', '--url', '--since'].includes(flag) && argv[i + 1] && !argv[i + 1].startsWith('--')) args[flag] = argv[++i]
     else throw new Error('Unknown or incomplete snapshot export option.')
   }
@@ -198,7 +202,9 @@ async function main(argv) {
     if (!response.ok) throw new Error(`Snapshot source returned HTTP ${response.status}.`)
     raw = await response.text()
   }
-  const result = await exportSnapshot(JSON.parse(raw), { since: args['--since'], dryRun: args['--dry-run'], force: args['--force'] })
+  const result = await exportSnapshot(JSON.parse(raw), {
+    since: args['--since'], dryRun: args['--dry-run'], force: args['--force'], allowEmpty: args['--allow-empty'],
+  })
   console.log(JSON.stringify(result, null, 2))
 }
 

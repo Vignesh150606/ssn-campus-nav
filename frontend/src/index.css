@@ -4230,3 +4230,19 @@ select:-webkit-autofill {
     animation-iteration-count: infinite !important;
   }
 }
+.pwa-update-notice {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2000;
+  max-width: min(24rem, calc(100% - 2rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  text-align: center;
+  pointer-events: none;
+}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { eventId, eventName, pendingId, snapshotPath, startBudgetServer } from './fixtures/networkBudgetServer.mjs'
@@ -9,7 +10,7 @@ const playwright = process.env.PLAYWRIGHT_MODULE_PATH || 'playwright'
 process.env.PLAYWRIGHT_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'
 const { chromium } = require(playwright)
 const budget = JSON.parse(await readFile(new URL('./network-budget.json', import.meta.url), 'utf8'))
-const { current, targets, snapshotPaths } = budget
+const { current, targets, staticVersionPolls } = budget
 const bytesByHost = {
   'tile.openstreetmap.org': { body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=', 'base64'), type: 'image/png' },
   'fonts.googleapis.com': { body: Buffer.alloc(0), type: 'text/css' },
@@ -22,7 +23,7 @@ const completedPhases = new Set()
 const scenarioFailures = []
 const settle = () => new Promise(resolve => setTimeout(resolve, 350))
 const minute = 60_000
-const snapshotStateKey = 'ssn_campus_snapshot_refresh_v1'
+const snapshotStateKey = 'ssn_campus_static_snapshot_refresh_v1'
 let phase = 'setup'
 
 const fixture = await startBudgetServer({
@@ -36,7 +37,7 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
     viewport: { width: 390, height: 844 },
     permissions: ['geolocation'], geolocation: start, serviceWorkers: 'allow',
   })
-  await context.addInitScript(({ locks, random, snapshotStateKey }) => {
+  await context.addInitScript(({ locks, random, snapshotStateKey, snapshotPath }) => {
     Math.random = () => random
     if (!locks) Object.defineProperty(navigator, 'locks', { value: undefined })
     globalThis.budgetDeadlineWrites = []
@@ -44,7 +45,7 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
     const fetch = window.fetch
     window.fetch = function (resource, options) {
       const url = new URL(resource instanceof Request ? resource.url : resource, location.origin)
-      if (url.pathname === '/snapshots/campus.json') snapshotInProgress = true
+      if (url.pathname === snapshotPath) snapshotInProgress = true
       return fetch.call(this, resource, options)
     }
     const setItem = Storage.prototype.setItem
@@ -65,7 +66,7 @@ async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
       visibility = next
       document.dispatchEvent(new Event('visibilitychange'))
     }
-  }, { locks, random, snapshotStateKey })
+  }, { locks, random, snapshotStateKey, snapshotPath })
   const isExternal = url => ['http:', 'https:'].includes(url.protocol) && url.origin !== fixture.origin
   context.on('request', request => {
     const url = new URL(request.url())
@@ -209,8 +210,11 @@ function rows(type, phases) {
 }
 
 function countSnapshots(phases) {
-  return [...rows('worker', phases), ...rows('static', phases)]
-    .filter(request => snapshotPaths.includes(request.path)).length
+  return rows('static', phases).filter(request => request.path === snapshotPath).length
+}
+
+function countPayloads(phases) {
+  return rows('static', phases).filter(request => /^\/data\/snapshot\.[a-f0-9]{64}\.json$/.test(request.path)).length
 }
 
 let browser
@@ -230,6 +234,8 @@ try {
     await home(page)
     await controlled(page)
     await expectClosure(page)
+    assert.equal(countSnapshots(['cold']), 1, 'Cold load must fetch one static pointer')
+    assert.equal(countPayloads(['cold']), 1, 'Cold load must fetch one static payload')
   })
   await run('warm', async () => {
     await page.reload()
@@ -332,22 +338,22 @@ try {
         }
         if (name === 'lateTab') {
           await openSchedule(profile.page)
-          await advance(profile.page, 4)
+          await advance(profile.page, 1)
           const before = countSnapshots([name])
           const deadline = (await snapshotState(profile.page)).nextAllowedAt
           assert.ok(await profile.page.evaluate(() => Date.now()) < deadline)
           await openSchedule(second)
           await settle()
-          assert.equal(countSnapshots([name]), before, 'The minute-four open must honor the shared deadline')
+          assert.equal(countSnapshots([name]), before, 'Late open must honor the shared deadline')
           assert.equal((await snapshotState(second)).nextAllowedAt, deadline)
-          await advance(profile.page, 6)
+          await advance(profile.page, 9)
         } else {
           await Promise.all([profile.page, second].map(openSchedule))
           if (oneHidden) await fixture.renamePublicEvent(eventName + ' Updated')
           await advance(profile.page, 10)
         }
         const shared = countSnapshots([name])
-        assert.ok(shared >= 2 && shared <= 3, name + ': two tabs must share one ten-minute refresh budget: ' + shared)
+        assert.ok(shared >= 2 && shared <= staticVersionPolls[name], name + ': two tabs must share one ten-minute refresh budget: ' + shared)
         if (fallback) {
           const writes = (await deadlineWrites(profile.page)).concat(await deadlineWrites(second))
           assert.ok(writes.some(write => write.claim), 'The storage-claim fallback must claim before fetching')
@@ -368,10 +374,20 @@ try {
       const profile = await openProfile(browser, { random: 0.75 })
       try {
         await openSchedule(profile.page)
-        await advance(profile.page, minutes)
+        await during(profile.page, minutes * minute, async tick => {
+          const end = await profile.page.evaluate(() => Date.now()) + minutes * minute
+          let now = await profile.page.evaluate(() => Date.now())
+          while (now < end) {
+            const state = await snapshotState(profile.page)
+            assert.ok(state.nextAllowedAt > now, 'A visible session must schedule its next poll')
+            await tick(Math.min(end - now, state.nextAllowedAt - now))
+            now = await profile.page.evaluate(() => Date.now())
+          }
+        })
         const writes = await deadlineWrites(profile.page)
-        assertDeadline(writes[0], 330_000, 'Healthy snapshot refresh must apply +10% jitter')
-        assert.equal(countSnapshots([name]), 1 + Math.floor(minutes * minute / 330_000), name + ' includes the opening fetch')
+        assertDeadline(writes[0], 132_000, 'Healthy snapshot refresh must apply +10% jitter')
+        assert.equal(countSnapshots([name]), 1 + Math.floor(minutes * minute / 132_000), name + ' includes the opening fetch')
+        assert.equal(countPayloads([name]), 1, 'Unchanged version never re-downloads the snapshot file')
       } finally { await profile.context.close() }
     })
   }
@@ -393,7 +409,7 @@ try {
         assert.equal(countSnapshots(['invalidDeadlines']), before + 1, 'An invalid stored deadline must permit the opening fetch')
         const state = await snapshotState(profile.page)
         const now = await profile.page.evaluate(() => Date.now())
-        assert.ok(state.nextAllowedAt > now && state.nextAllowedAt <= now + 5 * minute, 'Rewrite a sane shared deadline')
+        assert.ok(state.nextAllowedAt > now && state.nextAllowedAt <= now + 2 * minute, 'Rewrite a sane shared deadline')
       } finally { await profile.context.close() }
     }
   })
@@ -427,16 +443,16 @@ try {
     const profile = await openProfile(browser, { locks: false })
     try {
       const claimant = profile.page
-      await claimant.addInitScript(() => {
+      await claimant.addInitScript(snapshotPath => {
         const fetcher = window.fetch
         window.fetch = function (resource, options) {
-          if (new URL(resource, location.origin).pathname === '/snapshots/campus.json') {
+          if (new URL(resource, location.origin).pathname === snapshotPath) {
             globalThis.budgetClaimedBeforeFetch = true
             return new Promise(() => {})
           }
           return fetcher.call(this, resource, options)
         }
-      })
+      }, snapshotPath)
       await claimant.goto(fixture.origin + '/events')
       await claimant.waitForFunction(() => globalThis.budgetClaimedBeforeFetch)
       const claim = await snapshotState(claimant)
@@ -447,7 +463,7 @@ try {
       await successor.goto(fixture.origin + '/events')
       await successor.getByRole('link', { name: 'Fest Schedule' }).waitFor()
       const until = claim.nextAllowedAt - await successor.evaluate(() => Date.now())
-      assert.ok(until > 0 && until <= 5 * minute, 'The abandoned claim must expire within one interval')
+      assert.ok(until > 0 && until <= 2 * minute, 'The abandoned claim must expire within one interval')
       await during(successor, until + 750, tick => tick(until + 750))
       await successor.getByText(eventName, { exact: true }).waitFor()
       assert.equal(countSnapshots(['abandonedClaim']), 1, 'A surviving tab recovers within one scheduled interval')
@@ -465,7 +481,7 @@ try {
       await openSchedule(tab)
       assert.equal(countSnapshots(['storageUnavailable']), 1, 'Fresh IndexedDB snapshot survives reload with storage denied')
       await advance(tab, 10)
-      assert.equal(countSnapshots(['storageUnavailable']), 3, 'Storage-denied tab must refresh on its own deadline')
+      assert.ok(countSnapshots(['storageUnavailable']) >= 5, 'Storage-denied tab must refresh on its own deadline')
       await tab.getByText(eventName, { exact: true }).waitFor()
     } finally { await profile.context.close() }
   })
@@ -481,26 +497,53 @@ try {
     outageProfiles.push({ ...profile, tabs })
   }
 
-  fixture.setOutage()
-  const fresh = await openProfile(browser)
-  await run('outageCold', async () => {
-    await fresh.page.goto(fixture.origin)
-    await home(fresh.page)
-    await fresh.page.locator('.leaflet-tile-loaded').first().waitFor()
-    await controlled(fresh.page)
-    await preview(fresh.page)
-    await fresh.page.getByRole('button', { name: 'Start Navigation', exact: true }).first().click()
-    await fresh.page.locator('.nav-instruction-card').waitFor()
-    await advance(fresh.page, 1)
-    await fresh.page.locator('.nav-instruction-card').waitFor()
-    await fresh.context.close()
+  for (const [name, status] of [['outageCold', 429], ['outageCold500', 500]]) {
+    fixture.setOutage(status)
+    await run(name, async () => {
+      const fresh = await openProfile(browser)
+      try {
+        await fresh.page.goto(fixture.origin)
+        await home(fresh.page)
+        await fresh.page.locator('.leaflet-tile-loaded').first().waitFor()
+        await controlled(fresh.page)
+        await expectClosure(fresh.page)
+        await fresh.page.getByRole('link', { name: 'Fest Schedule' }).click()
+        await fresh.page.getByText(eventName, { exact: true }).waitFor()
+        await fresh.page.locator('a.brand[href="/"]').click()
+        await home(fresh.page)
+        await preview(fresh.page)
+        await fresh.page.getByRole('button', { name: 'Start Navigation', exact: true }).first().click()
+        await fresh.page.locator('.nav-instruction-card').waitFor()
+        await advance(fresh.page, 1)
+        await fresh.page.locator('.nav-instruction-card').waitFor()
+      } finally { await fresh.context.close() }
+    })
+  }
+  fixture.setOutage(429)
+  await run('quotaWorkerPaths', async () => {
+    const profile = await openProfile(browser)
+    try {
+      await openSchedule(profile.page)
+      for (const [path, method] of [
+        ['/api/events/' + eventId + '/qr', 'GET'],
+        ['/media/fixture', 'GET'],
+        ['/api/admin/snapshots/publish', 'POST'],
+      ]) {
+        const status = await profile.page.evaluate(async ({ path, method }) => (await fetch(path, { method })).status,
+          { path, method })
+        assert.equal(status, 429, 'The local quota failure must reach ' + path)
+      }
+      await profile.page.getByText(eventName, { exact: true }).waitFor()
+    } finally { await profile.context.close() }
   })
+  fixture.setOutage(0)
+  fixture.setStaticOutage(true)
   await run('outageWarm', async () => {
     await page.goto(fixture.origin + '/events')
     await page.getByText(eventName, { exact: true }).waitFor()
     await advance(page, 30)
     const attempts = countSnapshots(['outageWarm'])
-    assert.equal(attempts, 3, 'Wait through three quota failures before suspending automatic refresh')
+    assert.equal(attempts, 3, 'Wait through three static refresh failures before suspending automatic refresh')
     await advance(page, 30)
     assert.equal(countSnapshots(['outageWarm']), attempts, 'Automatic refresh stays suspended')
     await page.getByText(eventName, { exact: true }).waitFor()
@@ -533,6 +576,152 @@ try {
       } finally { await profile.context.close() }
     })
   }
+  fixture.setStaticOutage(false)
+  await run('publication', async () => {
+    const profile = await openProfile(browser, { random: 0.75 })
+    try {
+      await openSchedule(profile.page)
+      const deadline = (await snapshotState(profile.page)).nextAllowedAt
+      await fixture.renamePublicEvent(eventName + ' Published')
+      const until = deadline - await profile.page.evaluate(() => Date.now())
+      assert.ok(until > 0 && until <= 144_000, 'A visible profile must check within one jittered interval')
+      await during(profile.page, until + 500, tick => tick(until + 500))
+      await profile.page.getByText(eventName + ' Published', { exact: true }).waitFor()
+      assert.equal(countSnapshots(['publication']), 2)
+      assert.equal(countPayloads(['publication']), 2)
+    } finally {
+      await profile.context.close()
+      await fixture.renamePublicEvent(eventName)
+    }
+  })
+  await run('invalidRelease', async () => {
+    const { context, page } = await openProfile(browser)
+    try {
+      await openSchedule(page)
+      const saved = fixture.version()
+      const savedAt = (await snapshotState(page)).savedAt
+      const mismatch = '1'.repeat(64)
+      const invalidJson = '{"bad":'
+      const corruptHash = createHash('sha256').update(invalidJson).digest('hex')
+      const contentPath = hash => 'snapshot.' + hash + '.json'
+      fixture.overridePayload(contentPath(mismatch), '{}')
+      fixture.overridePayload(contentPath(corruptHash), invalidJson)
+      for (const bad of [
+        { ...saved, sequence: saved.sequence - 1 },
+        { ...saved, sequence: saved.sequence + 1, schemaVersion: 2 },
+        { ...saved, sequence: saved.sequence + 1, hash: mismatch, file: contentPath(mismatch) },
+        { ...saved, sequence: saved.sequence + 1, hash: corruptHash, file: contentPath(corruptHash) },
+      ]) {
+        fixture.overrideVersion(JSON.stringify(bad))
+        // Opening a missing event gives access to the existing explicit Retry.
+        // Age the previous manual attempt before exercising the next failure.
+        await page.goto(fixture.origin + '/event/network-budget-missing-event')
+        const retry = page.getByRole('button', { name: 'Retry', exact: true })
+        await retry.waitFor()
+        await during(page, 30_001, tick => tick(30_001))
+        await responseTo(page, 'GET', snapshotPath, () => retry.click())
+        await retry.waitFor()
+        await openSchedule(page)
+        assert.equal((await snapshotState(page)).savedAt, savedAt)
+      }
+      assert.equal(countPayloads(['invalidRelease']), 3, 'Unsupported and rolled-back pointers must not fetch their file')
+    } finally {
+      fixture.overrideVersion(undefined)
+      await context.close()
+    }
+  })
+  await run('staleCachedPointer', async () => {
+    const profile = await openProfile(browser)
+    try {
+      await openSchedule(profile.page)
+      await controlled(profile.page)
+      // Let the active worker cache the current pointer before replacing it
+      // with a stale cache entry and losing the static network connection.
+      await advance(profile.page, 2)
+      const saved = (await snapshotState(profile.page)).savedAt
+      const old = { ...fixture.version(), sequence: fixture.version().sequence - 1 }
+      await profile.page.evaluate(async old => {
+        const cache = await caches.open('snapshot-version-v1')
+        await cache.put('/data/version.json', Response.json(old))
+      }, old)
+      let revalidations = 0
+      await profile.context.route(url => url.pathname === snapshotPath, async route => {
+        const request = route.request()
+        assert.ok(request.serviceWorker(), 'Network-first must revalidate from the service worker')
+        revalidations++
+        // Abort the real worker fetch before TCP. A dropped socket lets
+        // Chromium retry internally and obscures how many fetches Workbox issued.
+        const url = new URL(request.url())
+        requests.static.push({ host: url.host, path: url.pathname, method: request.method(), phase, bytes: 0 })
+        await route.abort('internetdisconnected')
+      })
+      await advance(profile.page, 3)
+      assert.equal((await snapshotState(profile.page)).savedAt, saved)
+      assert.equal((await snapshotState(profile.page)).failures, 1)
+      assert.equal(countPayloads(['staleCachedPointer']), 1)
+      assert.ok(countSnapshots(['staleCachedPointer']) <= staticVersionPolls.staleCachedPointer,
+        'staleCachedPointer exceeded its static version poll budget')
+      assert.equal(revalidations, 1, 'The worker revalidates at most once for the failed pointer poll')
+      await profile.page.getByText(eventName, { exact: true }).waitFor()
+    } finally {
+      await profile.context.close()
+    }
+  })
+  phase = 'setup'
+  fixture.setLegacyServiceWorker(true)
+  const upgrading = await openProfile(browser)
+  await openSchedule(upgrading.page)
+  await controlled(upgrading.page)
+  assert.equal(await upgrading.page.locator('html').getAttribute('data-build'), 'legacy-worker-snapshot')
+  assert.equal(rows('worker', ['setup']).filter(request => request.path === '/snapshots/campus.json').length, 1)
+  await run('serviceWorkerUpgrade', async () => {
+    const { context, page: legacy } = upgrading
+    try {
+      await fixture.renamePublicEvent(eventName + ' After upgrade')
+      fixture.updateServiceWorker()
+      fixture.setLegacyServiceWorker(false)
+      await legacy.evaluate(async () => (await navigator.serviceWorker.ready).update().then(() => null))
+      await legacy.waitForFunction(async () => Boolean((await navigator.serviceWorker.ready).waiting))
+      await legacy.getByText(eventName, { exact: true }).waitFor()
+      assert.equal(await legacy.locator('html').getAttribute('data-build'), 'legacy-worker-snapshot',
+        'A waiting worker must not cause legacy JavaScript to reload')
+      await legacy.close()
+      await fixture.waitForWorkerActivation()
+      const page = watchPage(await context.newPage())
+      await page.goto(fixture.origin + '/events')
+      await page.getByText(eventName + ' After upgrade', { exact: true }).waitFor()
+      await controlled(page)
+
+      // Exercise a later upgrade with the real guarded app and built worker.
+      // The existing navigation event is also emitted by a live route.
+      const nav = active => page.evaluate(active => window.dispatchEvent(new CustomEvent('campus:navigation-state', { detail: { active } })), active)
+      await nav(true)
+      await page.evaluate(() => { window.budgetUpgradePage = true })
+      await fixture.renamePublicEvent(eventName + ' Guarded update')
+      fixture.updateServiceWorker()
+      await page.evaluate(async () => (await navigator.serviceWorker.ready).update().then(() => null))
+      const notice = page.getByRole('status').filter({ hasText: 'Update ready' })
+      await notice.waitFor()
+      const foreground = () => page.evaluate(() => {
+        window.budgetSetVisibility('hidden')
+        window.budgetSetVisibility('visible')
+      })
+      await foreground()
+      assert.equal(await page.evaluate(() => window.budgetUpgradePage), true, 'Update cannot reload during active navigation')
+      assert.equal(await page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting)), true)
+      await nav(false)
+      assert.equal(await page.evaluate(() => window.budgetUpgradePage), true, 'End of navigation does not apply updates without another open')
+      await Promise.all([page.waitForEvent('domcontentloaded'), foreground()])
+      assert.equal(await page.evaluate(() => window.budgetUpgradePage), undefined, 'Idle foreground must apply the waiting update')
+      await advance(page, 3)
+      await page.getByText(eventName + ' Guarded update', { exact: true }).waitFor()
+      assert.equal(countPayloads(['serviceWorkerUpgrade']), 2, 'New app reads the current pointer and downloads each changed payload')
+    } finally {
+      fixture.setLegacyServiceWorker(false)
+      await context.close()
+      await fixture.renamePublicEvent(eventName)
+    }
+  })
 } catch (error) {
   // Playwright call logs from admin phases may include the fixture key.
   scenarioError = phase.startsWith('admin') ? new Error('Admin scenario failed: ' + phase + ' (' + error.name + ')') : error
@@ -545,7 +734,8 @@ const table = Object.entries(current).map(([name, ceiling]) => {
   const staticFiles = rows('static', [name])
   return {
     phase: name, static: staticFiles.length, worker: worker.length,
-    snapshot: countSnapshots([name]), ceiling,
+    versionPolls: countSnapshots([name]), versionCeiling: staticVersionPolls[name],
+    payloads: countPayloads([name]), workerCeiling: ceiling,
     mocked: rows('mocked', [name]).length,
     localBytes: [...worker, ...staticFiles].reduce((sum, request) => sum + request.bytes, 0),
   }
@@ -558,17 +748,19 @@ if (scenarioFailures.length) {
 }
 assert.equal(issues.size, 0, [...issues].join('\n'))
 assert.equal(completedPhases.size, Object.keys(current).length, 'Some budget scenarios did not run')
-for (const row of table) assert.ok(row.worker <= row.ceiling, row.phase + ' exceeded its Worker budget')
+for (const row of table) {
+  assert.ok(row.worker <= row.workerCeiling, row.phase + ' exceeded its Worker budget')
+  assert.ok(row.versionPolls <= row.versionCeiling, row.phase + ' exceeded its static version poll budget')
+}
 for (const type of Object.keys(requests)) assert.equal(rows(type, ['exitNavigation']).length, 0, 'Exiting navigation must make zero ' + type + ' requests')
 assert.equal(requests.worker.filter(request => request.path === '/api/analytics/events').length, 0, 'Analytics must be off by default')
 assert.equal(requests.worker.filter(request => ['/api/route', '/api/graph'].includes(request.path)).length, 0, 'Navigation must not call the route or graph API')
 
 const visitor = Object.keys(current).filter(name => !name.startsWith('admin'))
 const allowedVisitorCalls = new Set([
-  'GET ' + snapshotPath,
   'GET /api/events/' + eventId + '/qr',
 ])
-for (const request of rows('worker', visitor)) {
+for (const request of rows('worker', visitor.filter(name => name !== 'quotaWorkerPaths'))) {
   const endpoint = request.method + ' ' + request.path
   assert.ok(allowedVisitorCalls.has(endpoint), 'Unexpected visitor Worker path: ' + endpoint)
 }
@@ -577,8 +769,7 @@ const actual = {
   warm: rows('worker', ['warm']).length,
   route: rows('worker', ['route', 'reroute']).length,
   gps: rows('worker', ['gps']).length,
-  snapshotsPerForegroundSession: Math.max(countSnapshots(['cold']),
-    countSnapshots(['warm', 'route', 'gps', 'reroute', 'exitNavigation', 'location', 'scheduleClosures', 'eventQr'])),
+  snapshotsPerForegroundSession: rows('worker', visitor).filter(request => request.path.startsWith('/snapshots/')).length,
 }
 let unexpected = false
 for (const [name, { ceiling, expected }] of Object.entries(targets)) {

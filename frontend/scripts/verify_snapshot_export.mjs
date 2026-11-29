@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { publicData } from '../worker/snapshots.js'
 import { publicEventStatus, scheduleQuery, serializeEvent, venues } from '../worker/events.js'
-import { exportSnapshot, validateSnapshot } from './export_snapshot.mjs'
+import { encodeSnapshot, exportSnapshot, validateSnapshot } from './export_snapshot.mjs'
+import { verifyReleaseSnapshot } from './verify_release_snapshot.mjs'
 
 const version = Date.parse('2026-11-29T08:00:00.000Z')
 const approved = {
@@ -90,6 +91,20 @@ try {
   await assert.rejects(exportSnapshot(source, { ...options, since: source.schedule.updated_at }), /stale/)
   const written = await exportSnapshot(source, options)
   assert.equal(written.pointer.hash, first.pointer.hash)
+  const assetDir = pathToFileURL(directory + '/')
+  const pointerPath = join(directory, 'version.json')
+  assert.deepEqual(await verifyReleaseSnapshot(assetDir), written.pointer)
+  await writeFile(pointerPath, JSON.stringify({ ...written.pointer, source: 'bootstrap' }))
+  await assert.rejects(verifyReleaseSnapshot(assetDir), /Bootstrap or fixture/)
+  const testOnly = structuredClone(source)
+  testOnly.schedule.data[0].id = 'local-fixture-event'
+  testOnly.schedule.meta.qr_ids = ['local-fixture-event']
+  const testAsset = encodeSnapshot(testOnly, 1)
+  await writeFile(join(directory, testAsset.pointer.file), testAsset.bytes)
+  await writeFile(pointerPath, JSON.stringify(testAsset.pointer))
+  await assert.rejects(verifyReleaseSnapshot(assetDir), /reserved fixture/)
+  await rm(join(directory, testAsset.pointer.file))
+  await writeFile(pointerPath, JSON.stringify(written.pointer))
   commit()
   await assert.rejects(exportSnapshot(source, options), /No public content changed/)
   const repeat = await exportSnapshot(source, { ...options, force: true, dryRun: true })
@@ -111,6 +126,18 @@ try {
   assert.equal(third.pointer.sequence, 4)
   assert.equal(third.changes.closures.changed, 1)
   assert.deepEqual((await readdir(directory)).sort(), ['version.json', second.pointer.file, third.pointer.file].sort())
+  const empty = structuredClone(source)
+  empty.schedule.data = []
+  empty.schedule.meta.qr_ids = []
+  const emptyFile = encodeSnapshot(empty, 4)
+  await writeFile(join(directory, emptyFile.pointer.file), emptyFile.bytes)
+  await writeFile(pointerPath, JSON.stringify(emptyFile.pointer))
+  await assert.rejects(verifyReleaseSnapshot(assetDir), /Empty release/)
+  await assert.rejects(exportSnapshot(empty, options), /no events or menus/)
+  const emptyExport = await exportSnapshot(empty, { ...options, allowEmpty: true })
+  assert.equal((await verifyReleaseSnapshot(assetDir)).allowEmpty, true)
+  assert.equal(emptyExport.pointer.allowEmpty, true)
+  console.log('PASS: release guard accepts a serializer-produced export, rejects bootstrap, and requires a recorded allow-empty opt-in.')
   console.log('PASS: public field allowlist, stale export refusal, deterministic hashes, dry run, monotonic sequence and retention of two snapshots.')
 } finally {
   await rm(root, { recursive: true, force: true })

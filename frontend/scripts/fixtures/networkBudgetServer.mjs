@@ -6,8 +6,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import config from '../../cloudflare.config.ts'
 import { digest, newKey } from '../../worker/auth.js'
+import { publicData } from '../../worker/snapshots.js'
+import { encodeSnapshot, validateSnapshot } from '../export_snapshot.mjs'
 
-export const snapshotPath = '/snapshots/campus.json'
+export const snapshotPath = '/data/version.json'
 export const eventId = 'budget-fixture-event'
 export const eventName = 'Network Budget Fixture Event'
 export const pendingId = 'budget-fixture-pending'
@@ -68,6 +70,10 @@ export async function startBudgetServer({ phase, record, onError }) {
     throw new Error('Cloudflare output missing. Run npm run build:cloudflare from frontend first.')
   })
   const { default: worker } = await import(new URL('bundle/index.js', output))
+  const pointer = JSON.parse(await readFile(new URL('assets/data/version.json', output), 'utf8'))
+  const payload = await readFile(new URL('assets/data/' + pointer.file, output), 'utf8')
+  assert.deepEqual(encodeSnapshot(validateSnapshot(JSON.parse(payload)), pointer.sequence), { bytes: payload, pointer },
+    'The production build must contain a consistent static pointer and payload')
   const routing = config.worker.assets
   const includes = routing.runWorkerFirst.filter(rule => !rule.startsWith('!/')).map(rule => new URLPattern({ pathname: rule }))
   const excludes = routing.runWorkerFirst.filter(rule => rule.startsWith('!/')).map(rule => new URLPattern({ pathname: rule.slice(1) }))
@@ -101,17 +107,59 @@ export async function startBudgetServer({ phase, record, onError }) {
 
   const previousCache = globalThis.caches
   globalThis.caches = { default: edgeCache() }
-  let outage = false
+  let outage = 0
+  let staticOutage = false
+  let legacyServiceWorker = false
+  let serviceWorkerRevision = 0
+  const activatedRevisions = new Set()
+  const activationListeners = new Map()
+  const releaseAssets = new Map()
+  let release, versionOverride
   const fixtureContext = { waitUntil(promise) { promise.catch(() => onError('Fixture cache operation failed')) } }
+
+  async function publish() {
+    const data = validateSnapshot(await publicData(env.DB))
+    release = encodeSnapshot(data, (release?.pointer.sequence ?? 0) + 1)
+    releaseAssets.set('/data/' + release.pointer.file, release.bytes)
+    versionOverride = undefined
+    return release.pointer
+  }
 
   async function staticAsset(request) {
     const url = new URL(request.url)
+    const activation = /^\/_budget\/sw-activated\/(\d+)$/.exec(url.pathname)
+    if (activation) {
+      const revision = Number(activation[1])
+      activatedRevisions.add(revision)
+      activationListeners.get(revision)?.()
+      return new Response(null, { status: 204 })
+    }
     const effective = redirects.find(({ match }) => match.test(url))?.target ?? url.pathname
     const relative = effective === '/' ? 'index.html' : effective.slice(1)
     const file = path.resolve(assets, relative)
     if (!path.relative(assets, file) || path.relative(assets, file).startsWith('..')) return new Response(null, { status: 404 })
     let base = file
-    let content = await readFile(file).catch(() => undefined)
+    let content
+    if (effective === snapshotPath) {
+      if (staticOutage) {
+        // An HTTP 429 counts as a failed poll. A connection failure separately
+        // exercises the old-pointer fallback in Workbox.
+        return new Response('Static data unavailable in fixture', { status: 429, headers: { 'Cache-Control': 'no-store' } })
+      }
+      content = versionOverride ?? JSON.stringify(release.pointer)
+    } else if (effective === '/sw.js') {
+      content = legacyServiceWorker
+        ? await readFile(new URL('./legacyServiceWorker.js', import.meta.url))
+        : (await readFile(file, 'utf8')) +
+          '\nself.addEventListener("activate", event => event.waitUntil(fetch("/_budget/sw-activated/' + serviceWorkerRevision + '")))\n'
+    } else if (legacyServiceWorker && effective === '/events') {
+      base = 'legacy.html'
+      content = '<!doctype html><html data-build="legacy-worker-snapshot"><main></main><script type="module" src="/legacy-client.js"></script></html>'
+    } else if (legacyServiceWorker && effective === '/legacy-client.js') {
+      content = await readFile(new URL('./legacySnapshotClient.mjs', import.meta.url))
+    } else {
+      content = releaseAssets.get(effective) ?? await readFile(file).catch(() => undefined)
+    }
     if (!content && routing.notFoundHandling === 'single-page-application' && request.headers.get('Sec-Fetch-Mode') === 'navigate') {
       base = path.join(assets, 'index.html')
       content = await readFile(base)
@@ -122,6 +170,7 @@ export async function startBudgetServer({ phase, record, onError }) {
   }
 
   const env = { DB: bindSqlite(sqlite), ASSETS: { fetch: staticAsset } }
+  await publish()
   const server = http.createServer(async (incoming, outgoing) => {
     const requestPhase = phase()
     try {
@@ -133,13 +182,10 @@ export async function startBudgetServer({ phase, record, onError }) {
       let response = workerFirst ? null : await staticAsset(request)
       const invoke = workerFirst || response.status === 404
       if (invoke) response = outage
-        ? new Response('Worker quota exhausted in fixture', { status: 429, headers: { 'Cache-Control': 'no-store' } })
+        ? new Response('Worker unavailable in fixture', { status: outage, headers: { 'Cache-Control': 'no-store' } })
         : await worker.fetch(request, env, fixtureContext)
       const responseBody = Buffer.from(await response.arrayBuffer())
       const headers = new Headers(response.headers)
-      // Count each scheduled snapshot refresh at the Worker boundary. The browser's
-      // HTTP cache can reduce that number in production. Workbox and the edge cache stay enabled.
-      if (url.pathname === snapshotPath) headers.set('Cache-Control', 'no-store')
       headers.set('Content-Length', String(responseBody.length))
       record({ host: url.host, path: url.pathname, method: request.method, phase: requestPhase, bytes: responseBody.length }, invoke ? 'worker' : 'static')
       outgoing.writeHead(response.status, Object.fromEntries(headers)).end(responseBody)
@@ -154,10 +200,32 @@ export async function startBudgetServer({ phase, record, onError }) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const origin = 'http://127.0.0.1:' + server.address().port
   return {
-    origin, password, closedRoad, setOutage() { outage = true },
+    origin, password, closedRoad, publish,
+    setOutage(status) { outage = status },
+    setStaticOutage(status) { staticOutage = status },
+    setLegacyServiceWorker(value) { legacyServiceWorker = value },
+    updateServiceWorker() { serviceWorkerRevision++ },
+    async waitForWorkerActivation() {
+      const revision = serviceWorkerRevision
+      if (activatedRevisions.has(revision)) return
+      let timeout
+      try {
+        await new Promise((resolve, reject) => {
+          activationListeners.set(revision, resolve)
+          timeout = setTimeout(() => reject(new Error('Fixture worker did not activate after legacy windows closed')), 12_000)
+        })
+      } finally {
+        clearTimeout(timeout)
+        activationListeners.delete(revision)
+      }
+    },
+    version() { return release.pointer },
+    overrideVersion(bytes) { versionOverride = bytes },
+    overridePayload(file, bytes) { releaseAssets.set('/data/' + file, bytes) },
     async renamePublicEvent(name) {
       sqlite.prepare("UPDATE events SET data=json_set(data,'$.name',?) WHERE id=?").run(name, eventId)
-      await caches.default.delete(new URL(snapshotPath, origin))
+      sqlite.prepare('UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1').run(Date.now())
+      return publish()
     },
     pendingEventWasApproved() {
       return sqlite.prepare('SELECT status FROM events WHERE id = ?').get(pendingId)?.status === 'verified'

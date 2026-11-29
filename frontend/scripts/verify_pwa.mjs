@@ -24,13 +24,30 @@ const fallbackPlugin = snapshots[0].options.plugins.find(p => p.cachedResponseWi
 const fallback = await fallbackPlugin.cachedResponseWillBeUsed({ cachedResponse: Response.json({ schema: 1, data: [] }) })
 assert.equal(fallback.headers.get('X-SSN-Snapshot-Source'), 'sw-cache')
 assert.equal(snapshots[0].options.expiration.maxAgeSeconds, 60)
+const versionURL = new URL('/data/version.json', snapshotURL)
+const payloadURL = new URL('/data/snapshot.' + 'a'.repeat(64) + '.json', snapshotURL)
+const ruleFor = url => snapshots.find(rule => rule.urlPattern({ url, sameOrigin: true }))
+const pointerRule = ruleFor(versionURL)
+assert.equal(pointerRule.handler, 'NetworkFirst')
+assert.equal(pointerRule.options.fetchOptions.cache, 'no-cache')
+assert.equal(pointerRule.options.expiration.maxEntries, 1)
+const cachedPointer = await pointerRule.options.plugins[0].cachedResponseWillBeUsed({ cachedResponse: Response.json({ sequence: 1 }) })
+assert.equal(cachedPointer.headers.get('X-SSN-Snapshot-Source'), 'sw-cache')
+const immutableRule = ruleFor(payloadURL)
+assert.equal(immutableRule.handler, 'CacheFirst')
+assert.equal(immutableRule.options.expiration.maxEntries, 2)
+assert.equal(ruleFor(new URL('/data/graph.json', snapshotURL)).handler, 'StaleWhileRevalidate')
+const built = readFileSync(new URL('../.cloudflare/output/v1/workers/default/assets/sw.js', import.meta.url), 'utf8')
+assert.doesNotMatch(built, /url:\s*["']\/?data\/(?:version|snapshot\.[a-f0-9]{64})\.json["']/)
 
 const handlers = {}, store = new Map()
+const guards = readFileSync(new URL('../src/pwa/updateGuards.js', import.meta.url), 'utf8')
+  .replace('export function watchCampusWorker', 'function watchCampusWorker')
 let reloads = 0, prevented = 0
 const context = { window: { addEventListener: (name, cb) => { handlers[name] = cb },
   location: { reload: () => reloads++ } }, navigator: {}, Date,
   sessionStorage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) } }
-vm.runInNewContext(readFileSync(new URL('../src/pwa/updateGuards.js', import.meta.url), 'utf8'), context)
+vm.runInNewContext(guards, context)
 handlers['vite:preloadError']({ preventDefault: () => prevented++ })
 assert.equal(reloads, 1); assert.equal(prevented, 1)
 handlers['vite:preloadError']({ preventDefault: () => prevented++ })
@@ -41,21 +58,50 @@ assert.equal(reloads, 1); assert.equal(prevented, 1)
 console.log('PASS: self-contained serialized tile matcher (726 cases), snapshot fallback provenance/TTL, guarded preload recovery')
 
 const navigationHandlers = {}, workerHandlers = {}
-let updateReloads = 0
-vm.runInNewContext(readFileSync(new URL('../src/pwa/updateGuards.js', import.meta.url), 'utf8'), { window: { addEventListener: (name, callback) => { navigationHandlers[name] = callback },
-  location: { reload: () => updateReloads++ } }, navigator: { serviceWorker: { controller: null,
-  addEventListener: (name, callback) => { workerHandlers[name] = callback } } },
-  document: { addEventListener() {} }, Date,
-  sessionStorage: { getItem: () => null, setItem() {} } })
+let updateReloads = 0, notices = 0, probes = 0, selected = 0, reply
+const serviceWorker = { controller: null, addEventListener: (name, callback) => { workerHandlers[name] = callback } }
+const document = { visibilityState: 'visible', addEventListener: (name, callback) => { navigationHandlers[name] = callback },
+  getElementById: () => notices, createElement: () => ({ setAttribute() {} }), body: { append() { notices++ } } }
+const registration = { waiting: null, addEventListener() {}, update: async () => {} }
+vm.runInNewContext(guards + '\nwatchCampusWorker(registration)', {
+  window: { addEventListener: (name, callback) => { navigationHandlers[name] = callback },
+    location: { reload: () => updateReloads++ } }, navigator: { serviceWorker }, document, registration, Date,
+  MessageChannel: class { constructor() { this.port1 = { close() {} }; this.port2 = this.port1 } },
+  sessionStorage: { getItem: () => null, setItem() {} },
+})
+serviceWorker.controller = { postMessage(_message, [port]) { probes++; reply = port } }
 workerHandlers.controllerchange()
 assert.equal(updateReloads, 0, 'initial installation must not reload')
 navigationHandlers['campus:navigation-state']({ detail: { active: true } })
-workerHandlers.controllerchange()
+registration.waiting = { postMessage() { selected++ } }
+navigationHandlers.visibilitychange()
+assert.equal(notices, 1, 'a waiting update is announced during navigation')
+assert.equal(probes, 0, 'navigation blocks update activation')
 assert.equal(updateReloads, 0, 'worker upgrade must preserve active navigation')
-navigationHandlers['vite:preloadError']({ preventDefault() {} })
-assert.equal(updateReloads, 0, 'missing lazy chunk must also preserve active navigation')
 navigationHandlers['campus:navigation-state']({ detail: { active: false } })
-assert.equal(updateReloads, 1, 'worker upgrade reloads once after navigation ends')
+assert.equal(updateReloads, 0, 'ending navigation leaves the update waiting')
+navigationHandlers.visibilitychange()
+assert.equal(probes, 1, 'the next idle foreground checks its controller')
+reply.onmessage({ data: { type: 'UNKNOWN' } })
+assert.equal(selected, 0, 'an unrelated reply must not activate a worker')
+reply.onmessage({ data: { type: 'SSN_GUARDED_UPDATE' } })
+assert.equal(selected, 1)
+serviceWorker.controller = registration.waiting
+workerHandlers.controllerchange()
+assert.equal(updateReloads, 1, 'idle foreground reloads once after activation')
 workerHandlers.controllerchange()
 assert.equal(updateReloads, 1)
-console.log('PASS: worker first-install; worker and missing-chunk reloads defer until navigation ends, once')
+console.log('PASS: worker first-install, nonblocking waiting update, navigation-safe foreground handoff')
+
+const lazyHandlers = {}
+let lazyReloads = 0
+vm.runInNewContext(guards, {
+  window: { addEventListener: (name, callback) => { lazyHandlers[name] = callback },
+    location: { reload: () => lazyReloads++ } }, Date,
+  sessionStorage: { getItem: () => null, setItem() {} },
+})
+lazyHandlers['campus:navigation-state']({ detail: { active: true } })
+lazyHandlers['vite:preloadError']({ preventDefault() {} })
+assert.equal(lazyReloads, 0, 'missing lazy chunk must preserve active navigation')
+lazyHandlers['campus:navigation-state']({ detail: { active: false } })
+assert.equal(lazyReloads, 1, 'missing lazy chunk reloads after navigation')

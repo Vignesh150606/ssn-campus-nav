@@ -2,7 +2,7 @@
  * The public data client loads the build's campus locations and graph plus
  * the published schedule, menus, closures and posters. It keeps the last
  * usable values in IndexedDB and revalidates subscribed datasets in the
- * background. The Cloudflare build reads the combined campus snapshot.
+ * background. The Cloudflare build polls a static version pointer.
  *
  * Split-host dev and test builds can set VITE_SNAPSHOT_BASE_URL and
  * optionally VITE_SNAPSHOT_BUCKET_SECONDS. Admin writes use the live API.
@@ -17,20 +17,21 @@ const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/,
 const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
 const BUCKET_S = Number(import.meta.env.VITE_SNAPSHOT_BUCKET_SECONDS) || 0
 const MIN = 60_000
-// Free Workers allow 100,000 requests/day, resetting at 00:00 UTC (05:30 IST).
-// One snapshot per two-minute visit is 30,000 requests for 10,000 visitors
-// opening three times. Longer foreground sessions share one jittered schedule.
+// Cloudflare static asset requests are free and unlimited. Snapshot refresh
+// uses static files. Event QR, media and admin actions still use the Worker.
 const SNAPSHOT_REFRESH = {
   openFreshMs: 2 * MIN,
-  intervalMs: 5 * MIN,
+  intervalMs: 2 * MIN,
+  retryBaseMs: 5 * MIN,
   jitter: 0.2,
   maximumBackoffMs: 30 * MIN,
   maximumFailures: 3,
   timeoutMs: 8_000,
   claimMs: 15_000,
   manualIntervalMs: 30_000,
-  storageKey: 'ssn_campus_snapshot_refresh_v1',
+  storageKey: 'ssn_campus_static_snapshot_refresh_v1',
 }
+const staticSnapshotKey = 'static-campus-snapshot'
 const DATASETS = {
   // baked: same-origin raw JSON, no envelope
   locations: { baked: true, file: '/data/locations.json', live: '/api/locations', idbKey: 'locations', ttl: 10 * MIN },
@@ -54,6 +55,7 @@ let lastBundleError
 let bundleOpened = false
 let bundleOpening = true
 let sharedStorageAvailable = true
+let staticSnapshot
 
 const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)))
 
@@ -135,6 +137,68 @@ function snapshotEnvelope(name, json, res) {
     revalidated: res.headers.get('X-SSN-Snapshot-Source') !== 'sw-cache' }
 }
 
+function validPointer(pointer) {
+  return pointer && Number.isSafeInteger(pointer.sequence) && pointer.sequence > 0 &&
+    pointer.schemaVersion === 1 && typeof pointer.hash === 'string' && /^[a-f0-9]{64}$/.test(pointer.hash) &&
+    pointer.file === 'snapshot.' + pointer.hash + '.json' &&
+    typeof pointer.generatedAt === 'string' && Number.isFinite(Date.parse(pointer.generatedAt))
+}
+
+function validStaticData(pointer, data) {
+  return data && bundleNames.every(name => {
+    const view = data[name]
+    if (name === 'schedule' && (!Array.isArray(view?.data) ||
+        !view.data.every(event => typeof event?.id === 'string' && typeof event.name === 'string'))) return false
+    return view?.schema === 1 && view.updated_at === pointer.generatedAt &&
+      view.version === Date.parse(pointer.generatedAt) && view.meta && typeof view.meta === 'object' &&
+      !Array.isArray(view.meta) && validShape(name, view.data)
+  })
+}
+
+async function fetchStaticSnapshot(timeoutMs) {
+  const { res, json: pointer } = await timedJSON('/data/version.json', { cache: 'no-cache' }, timeoutMs)
+  if (!res.ok) throw httpError('Campus version: HTTP ' + res.status, res.status)
+  if (res.headers.get('X-SSN-Snapshot-Source') === 'sw-cache') throw httpError('Campus version served from the offline cache.', 0)
+  if (!validPointer(pointer)) throw new Error('Unsupported or invalid campus version')
+  const previous = staticSnapshot?.pointer
+  if (previous && (pointer.sequence < previous.sequence ||
+      (pointer.sequence === previous.sequence && pointer.hash !== previous.hash))) {
+    throw new Error('Campus version is older than the saved copy')
+  }
+  if (pointer.sequence === previous?.sequence) return false
+  let data = staticSnapshot?.data
+  if (pointer.hash !== previous?.hash) {
+    data = await timedFetch('/data/' + pointer.file, {}, timeoutMs, async response => {
+      if (!response.ok) throw httpError('Campus snapshot: HTTP ' + response.status, response.status)
+      const bytes = await response.arrayBuffer()
+      if (globalThis.crypto?.subtle) {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+        const hash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
+        if (hash !== pointer.hash) throw new Error('Campus snapshot hash does not match the version')
+      }
+      return JSON.parse(new TextDecoder().decode(bytes))
+    })
+  }
+  if (!validStaticData(pointer, data)) throw new Error('Invalid campus snapshot')
+  const saved = { pointer, data, fetchedAt: Date.now() }
+  try {
+    // The deadline is shared when storage is available. Also guard durable
+    // writes when a tab has to refresh without shared scheduling.
+    await idbUpdate(STORE_BUNDLE_CACHE, staticSnapshotKey, current => {
+      const previous = current?.data
+      if (!validPointer(previous?.pointer) || !validStaticData(previous.pointer, previous.data) ||
+          previous.pointer.sequence < pointer.sequence) {
+        return { data: saved, cachedAt: saved.fetchedAt }
+      }
+    })
+  } catch { /* Keep the current session usable when storage is denied. */ }
+  const latest = await getCachedBundleResource(staticSnapshotKey)
+  const durableIsCurrent = validPointer(latest?.pointer) && latest.pointer.sequence >= pointer.sequence &&
+    validStaticData(latest.pointer, latest.data)
+  await applyStaticSnapshot(durableIsCurrent ? latest : saved)
+  return true
+}
+
 async function fetchLive(name, timeoutMs) {
   const def = DATASETS[name]
   if (!def.live) throw new Error(`no live fallback for ${name}`)
@@ -172,6 +236,25 @@ async function hydrate(name, update = false) {
 
 function notify(name, data) {
   listeners[name]?.forEach(fn => { try { fn(clone(data)) } catch { /* listener errors must not break loading */ } })
+}
+
+async function applyStaticSnapshot(saved) {
+  if (saved.pointer.sequence <= (staticSnapshot?.pointer.sequence ?? 0)) return
+  const previous = staticSnapshot
+  staticSnapshot = saved
+  const changed = previous?.pointer.hash !== saved.pointer.hash
+  const writes = []
+  for (const name of bundleNames) {
+    const { data, version, meta } = saved.data[name]
+    const { fetchedAt } = saved
+    mem[name] = { data, version, meta, fetchedAt, source: 'snapshot' }
+    // Keep the existing per-view cache available to clients on the old release.
+    if (changed) writes.push(cacheBundleResource(DATASETS[name].idbKey, data))
+    writes.push(cacheBundleResource('snapshot-meta:' + name, { version, fetchedAt, meta }))
+  }
+  setNavigationStatus({ closuresSyncedAt: saved.fetchedAt })
+  if (changed) for (const name of bundleNames) notify(name, mem[name].data)
+  await Promise.all(writes)
 }
 
 function commit(name, res, writes = []) {
@@ -258,8 +341,13 @@ function resumeBundle() {
   if (canRefreshBundle()) refreshBundle().catch(() => {})
 }
 
-function hydrateBundle() {
-  return Promise.all(bundleNames.map(name => hydrate(name, true)))
+async function hydrateBundle() {
+  const saved = await getCachedBundleResource(staticSnapshotKey)
+  if (validPointer(saved?.pointer) && Number.isFinite(saved?.fetchedAt) && validStaticData(saved.pointer, saved.data)) {
+    await applyStaticSnapshot(saved)
+  } else if (!staticSnapshot) {
+    await Promise.all(bundleNames.map(name => hydrate(name, true)))
+  }
 }
 
 function planBundleAttempt(shared, force, opening, claim) {
@@ -276,7 +364,7 @@ function planBundleAttempt(shared, force, opening, claim) {
     return { shared, wakeAt: Math.max(shared.nextAllowedAt, shared.claimUntil || 0) }
   }
   if (!force && opening && newest && now - newest < openFreshMs) {
-    return { shared, wakeAt: newest + jitteredDelay(intervalMs) }
+    return { shared, wakeAt: newest + Math.max(openFreshMs, jitteredDelay(intervalMs)) }
   }
   return { now, state: {
     ...shared, nextAllowedAt: now + jitteredDelay(intervalMs),
@@ -289,7 +377,7 @@ async function attemptBundle({ force, locked }) {
   if (!canRefreshBundle()) return
   const opening = bundleOpening
   bundleOpening = false
-  const { intervalMs, maximumFailures, timeoutMs, storageKey } = SNAPSHOT_REFRESH
+  const { retryBaseMs, maximumFailures, timeoutMs, storageKey } = SNAPSHOT_REFRESH
   const claim = locked ? undefined : crypto.randomUUID()
   const shared = readBundleState()
   let durable = !locked && sharedStorageAvailable
@@ -321,22 +409,16 @@ async function attemptBundle({ force, locked }) {
 
   let outcome
   try {
-    const { res, json } = await timedJSON('/snapshots/campus.json', {}, timeoutMs)
-    if (!res.ok) throw httpError(`Campus snapshot: HTTP ${res.status}`, res.status)
-    const entries = bundleNames.map(name => [name, snapshotEnvelope(name, json?.[name], res)])
-    const writes = []
-    for (const [name, entry] of entries) commit(name, entry, writes)
-    await Promise.all(writes)
-    if (!entries[0][1].revalidated) throw httpError('Campus snapshot served from the offline cache.', 0)
+    const applied = await fetchStaticSnapshot(timeoutMs)
     reportPublicReachability()
     lastBundleError = undefined
-    outcome = { nextAllowedAt, manualAllowedAt, failures: 0, stopped: false, savedAt: Date.now() }
+    outcome = { nextAllowedAt, manualAllowedAt, failures: 0, stopped: false, savedAt: applied ? Date.now() : state.savedAt }
   } catch (error) {
     lastBundleError = error
     reportSynchronizationFailure()
     const failures = state.failures + 1
     outcome = {
-      nextAllowedAt: now + jitteredDelay(intervalMs * 2 ** (failures - 1)),
+      nextAllowedAt: now + jitteredDelay(retryBaseMs * 2 ** (failures - 1)),
       manualAllowedAt, failures, stopped: failures >= maximumFailures, savedAt: state.savedAt,
     }
     throw error
@@ -412,8 +494,9 @@ function revalidate(name, timeoutMs = 6000) {
 
 async function load(name) {
   const def = DATASETS[name]
-  const st = mem[name] || (await hydrate(name))
   const combined = COMBINED && !def.baked
+  if (combined && !mem[name]) await hydrateBundle()
+  const st = mem[name] || (!combined && await hydrate(name))
   if (combined && st) {
     if (!bundleOpened) refreshBundle().catch(() => {})
     return st
@@ -449,6 +532,8 @@ async function load(name) {
 /** Successful admin writes expire, but never discard, public copies. This
  *  invalidates this browser's IndexedDB without bypassing the refresh budget. */
 export function noteAdminMutation(path, method) {
+  // Writes do not change the Cloudflare static release.
+  if (COMBINED) return
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method?.toUpperCase())) return
   const pathname = path.split('?')[0]
   const names = pathname === '/api/admin/snapshots/publish'

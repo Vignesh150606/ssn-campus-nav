@@ -138,7 +138,7 @@ export default defineConfig(({ command, mode }) => {
     leafletGlobalFix(),
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: false,
       // generateSW's default globPatterns only match built js/css/html, so
       // these public/ image assets (referenced from index.html/App.jsx/
@@ -203,7 +203,8 @@ export default defineConfig(({ command, mode }) => {
         // cached font file or poster image doesn't "go stale" the way an
         // event list or a route does.
         clientsClaim: true,
-        skipWaiting: true,
+        skipWaiting: false,
+        importScripts: ['pwa-update-protocol.js'],
         // Visitor SPA deep links (e.g. /event/abc123, /events) have no
         // precached HTML of their own — only '/' (start_url) does. Without
         // this, refreshing (or cold-launching) on one of those routes

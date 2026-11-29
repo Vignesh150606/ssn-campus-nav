@@ -14,7 +14,7 @@
 
 - **Unverified:** Verify the first Git-triggered release and the campus event QR flow on an actual phone. Check admin approval and publishing, cached reopening, closure refresh, and service worker updates during active navigation.
 - **Unverified:** Measure event-day snapshot traffic and headroom on Cloudflare before large campus use.
-- Review the snapshot version collision at UTC midnight reproduced against Cloudflare baseline `6217939`. If the first write shares the day's floor version, a subscriber can retain older schedule or closure data. See the version floor in [the Worker snapshot builder](../frontend/worker/snapshots.js) and the equal-version check in [the data client](../frontend/src/data/dataClient.js).
+- Keep `/snapshots/*` for the static exporter and legacy clients during the first static release. Before retiring the legacy path, give the exporter a supported public source and verify the old clients have migrated. The UTC-midnight revision collision reproduced at `6217939` can still affect legacy clients. The static visitor app orders changes by publication sequence.
 - Confirm public visibility rules for unapproved event media, and cover approval and image readability with isolated Worker fixtures.
 - Confirm route API response and error compatibility for any callers that still use the Worker endpoint. Review the separate analytics batch limits if optional analytics is enabled.
 
