@@ -3,8 +3,7 @@
 // themselves, so the <Route element={<EventPage />}> lines stay untouched.
 //
 // Only routes worth a separate file are lazy. Each lazy chunk is one more
-// file every NEW visitor's service worker downloads (and Vercel counts every
-// file as an edge request), so tiny pages (EventsList, ~3 KB) stay in the
+// file for a new visitor, so tiny pages (EventsList, ~3 KB) stay in the
 // main bundle.
 import { lazy, Suspense } from 'react'
 

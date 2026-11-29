@@ -134,7 +134,7 @@ async function headerLayout(page) {
     await page.locator('.location-card').first().waitFor()
     assert.equal((await graphRecord(page)).hash, record.hash, 'offline corrupt cache repairs only from validated precached graph')
     assert.equal(errors.length, 0, errors.join('\n'))
-    console.log('PASS: real IndexedDB + app-shell/data precache; offline reopen, GPS, destination, local route, instructions, off-route detection, reroute, arrival, exit and corrupt-cache repair; Render unavailable')
+    console.log('PASS: real IndexedDB + app-shell/data precache; offline reopen, GPS, destination, local route, instructions, off-route detection, reroute, arrival, exit and corrupt-cache repair; API unavailable')
     await context.close()
 
     const updates = await browser.newContext()
@@ -144,7 +144,7 @@ async function headerLayout(page) {
     await updatedPage.locator('.location-card').first().waitFor()
     const original = (await graphRecord(updatedPage)).hash
     // Simulate a valid graph saved by an older deployment. The current
-    // bundle replaces it from its precached static asset, never Render.
+    // bundle replaces it from its precached static asset, without a graph API call.
     await updatedPage.evaluate(() => new Promise((resolve, reject) => {
       const open = indexedDB.open('ssn-campus-offline', 3)
       open.onsuccess = () => {
@@ -326,6 +326,6 @@ async function headerLayout(page) {
     assert.equal(failed.length, 0, failed.map(r => r.reason.message).join('\n'))
     assert.equal(routeRequests, 0)
     assert.equal(healthRequests, 0)
-    console.log(`PASS: ${users} independent users simultaneously opened the app and calculated local routes in ${Date.now() - started}ms; ZERO Render route/health requests`)
+    console.log(`PASS: ${users} independent users simultaneously opened the app and calculated local routes in ${Date.now() - started}ms; zero route or health API requests`)
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

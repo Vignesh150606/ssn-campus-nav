@@ -45,19 +45,8 @@ def _node_degree():
 
 
 def _load():
-    # walkway_graph.json is build-time generated and never written to at
-    # runtime (see backend/data_access.py's header comment: "the walkway
-    # routing graph is never touched" by any admin action) -- unlike
-    # road_segments.json below, so it's safe to cache in memory rather than
-    # re-parsing ~45KB of JSON on every single /api/route call.
-    #
-    # road_segments.json is deliberately NOT cached here: it's a live
-    # mirror of Supabase's road open/closed state (see main.py's admin
-    # close/reopen endpoints -> data_access.set_segment_closed(), which
-    # rewrites this file), and reading it fresh on every call is exactly
-    # what makes an admin road closure take effect on the very next route
-    # request rather than requiring a server restart. Caching it here
-    # would silently break that.
+    # The surveyed graph is fixed for this process. Reload the road fixture
+    # for each request so parity and route-quality runs can use updated closures.
     global _graph_cache
     if _graph_cache is None:
         _graph_cache = json.load(open(GRAPH_PATH))

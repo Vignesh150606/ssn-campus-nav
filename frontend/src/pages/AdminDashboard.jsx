@@ -96,7 +96,7 @@ export default function AdminDashboard() {
         // real 401/403 from the server. A network/cold-start failure
         // (status 0, or no status at all) means we simply couldn't ask —
         // wiping a perfectly good token in that case used to force a
-        // needless re-login the moment Render's free tier was asleep.
+        // needless re-login during a temporary API outage.
         if (e.status === 401 || e.status === 403) {
           sessionStorage.removeItem(TOKEN_STORAGE_KEY)
           setToken('')
@@ -215,7 +215,7 @@ export default function AdminDashboard() {
 
   async function submitEvent() {
     // Phase 4.2.1 — P1: validate required fields before hitting the API so
-    // admins get a clear error instead of a silent Supabase constraint failure.
+    // admins get a clear error instead of a database constraint error.
     const required = { 'Event name': form.name, 'Date': form.date, 'Start time': form.start_time, 'End time': form.end_time, 'Description': form.description }
     const missing = Object.entries(required).filter(([, v]) => !v?.trim()).map(([k]) => k)
     if (missing.length) { flash(`Please fill in: ${missing.join(', ')}`, true); return }

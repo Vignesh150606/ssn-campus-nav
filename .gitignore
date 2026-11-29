@@ -53,11 +53,11 @@ backend/data/route_quality_report.json
 /tmp/pdfs/contact_*.png
 /tmp/pdfs/page_*.png
 
-# Supabase CLI generated linked-project/update metadata (not source).
-/supabase/.temp/
+# Local CLI scratch and linked-project metadata.
+**/.temp/
 
 # Private event-day recovery exports (may contain unpublished events/contacts).
 /backups/
 
-# Keep any local chatbot training data and exports out of Git.
+# Keep local model training data and exports out of Git.
 /ml/campus_intents/

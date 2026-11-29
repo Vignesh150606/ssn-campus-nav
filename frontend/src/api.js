@@ -1,4 +1,4 @@
-// Thin wrapper around the FastAPI backend.
+// Browser data, routing, and API entry points.
 //
 // In dev, Vite proxies /api/* to the backend (see vite.config.js dev server
 // proxy is not set up by default — instead we read VITE_API_BASE so this

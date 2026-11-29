@@ -67,7 +67,7 @@ const disabled = await createServer({ root, configFile: false, envDir: false,
   server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' })
 let requests = 0, writes = 0, timersCreated = 0, hideListeners = 0
 const beforeDisabled = { fetch, setTimeout, document: globalThis.document }
-globalThis.fetch = async () => { requests++; throw new Error('Render must not be contacted') }
+globalThis.fetch = async () => { requests++; throw new Error('the API must not be contacted') }
 globalThis.setTimeout = () => { timersCreated++; return 1 }
 globalThis.document = { addEventListener() { hideListeners++ } }
 try {

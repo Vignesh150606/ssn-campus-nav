@@ -5,26 +5,9 @@ import { subscribe } from '../data/dataClient'
 import { FEST_META, displayLocationName } from '../constants'
 import { SkeletonScheduleList } from '../components/Skeleton'
 
-// P1 — localStorage secondary cache.
-// Primary persistence is the backend API. The cache lets approved events
-// survive browser refresh / reopening the app while the network is briefly
-// unavailable. The cache is intentionally NOT the primary layer — it is
-// always superseded by the next successful API fetch, empty or not.
-//
-// Bug fix — "shows deleted events for a split second every time I open
-// Fest Schedule": this used to refuse to persist an empty result
-// ("never overwrite cache with empty list"), reasoning that a transient
-// empty response shouldn't wipe a good cache — written for the old
-// pre-Supabase architecture (see data_access.py's "Events (was:
-// events.json)") where a Render cold-start could wipe an ephemeral local
-// file. Events now live in Supabase, a persistent store unaffected by
-// backend restarts, so a `getEvents()` call that reaches this function
-// (i.e. resolved via .then(), never .catch()) is a confirmed real answer,
-// not a guess — including a confirmed-empty one, e.g. because every event
-// was deliberately deleted. Refusing to persist that meant the stale
-// pre-deletion snapshot lived in localStorage forever (or until the 48h
-// TTL below), so EVERY visit to this page re-seeded the initial render
-// from it and had to visibly self-correct once the real fetch landed.
+// Secondary cache for the first paint when reopening the schedule. Replace it
+// on each successful read, including an empty schedule after all events are
+// removed, so a reopen does not briefly show deleted events.
 const EVENTS_CACHE_KEY = 'ssn_campus_events_v1'
 
 function loadEventsCache() {
@@ -45,9 +28,7 @@ function saveEventsCache(events) {
   } catch { /* storage quota exceeded or private mode — silently ignore */ }
 }
 
-// Phase 4.2.1 — P1 fix: format a Supabase `date` column value for display.
-// Supabase returns `date` columns as "YYYY-MM-DD" strings via PostgREST.
-// We convert to "12 Sep 2026" for readability.
+// Format a YYYY-MM-DD date for display in local time.
 function formatDate(raw) {
   if (!raw) return '—'
   try {

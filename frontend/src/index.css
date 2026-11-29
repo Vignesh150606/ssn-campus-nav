@@ -3734,7 +3734,7 @@ select:-webkit-autofill {
 
 /* =====================================================================
    PHASE 4A.1 — Boot gate (startup / retry screen)
-   Shown until the backend + Supabase are confirmed reachable.
+   Shown while required startup data loads or needs a retry.
    Priority 4 (PWA polish) — always a plain white background with the
    blue SSN logo centered above the wordmark, matching the app icon and
    the native install splash screen (manifest background_color) rather

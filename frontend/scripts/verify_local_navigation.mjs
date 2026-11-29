@@ -37,7 +37,7 @@ globalThis.fetch = async url => {
   if (String(url).endsWith('/snapshots/closures.json')) return Response.json({ schema: 1, version: ++closureVersion, data: liveClosures, meta: {} })
   if (String(url).endsWith('/api/graph')) return Response.json(backendGraph)
   if (String(url).endsWith('/api/road-segments')) return Response.json(liveClosures)
-  throw new TypeError('Render completely unavailable')
+  throw new TypeError('API unavailable')
 }
 const vite = await createServer({ root, configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, entries: [] },
   define: { 'import.meta.env.VITE_API_BASE': JSON.stringify('https://api.invalid'),
@@ -87,7 +87,7 @@ try {
   data._state().closures.fetchedAt = 0
   await data.getClosures()
   await new Promise(resolve => setTimeout(resolve, 10))
-  assert.match(api.getRouteSync('main-gate', 'cse-block').warning, /Test Road/, 'public closure snapshot reaches the router subscription without Render')
+  assert.match(api.getRouteSync('main-gate', 'cse-block').warning, /Test Road/, 'public closure snapshot reaches the router subscription without API calls')
   liveClosures = closures; data._state().closures.fetchedAt = 0
   await data.getClosures(); await new Promise(resolve => setTimeout(resolve, 10))
   assert.equal(api.getRouteSync('main-gate', 'cse-block').warning, baseline.warning)
@@ -133,7 +133,7 @@ try {
     connectivity.reportPublicReachability()
     assert.equal(connectivity.getOfflineStatus().online, true, 'a fresh public snapshot establishes actual reachability')
   } finally { Date.now = realNow }
-  console.log('PASS: bootstrap, integrity (11 malformed updates including snap-ID renumbering), atomic abort, versions, Render-down routing, 100 users, local search and closure refresh')
+  console.log('PASS: bootstrap, integrity (11 malformed updates including snap-ID renumbering), atomic abort, versions, routing with the API unavailable, 100 users, local search and closure refresh')
 } finally {
   intervals.forEach(clearInterval)
   globalThis.setInterval = realInterval

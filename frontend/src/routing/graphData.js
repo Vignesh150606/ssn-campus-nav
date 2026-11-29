@@ -101,7 +101,7 @@ export function syncGraph() {
 export function startGraphSync() {
   // Static graph updates ship with the app. A cached graph renders immediately;
   // only a new bundled graph version needs a same-origin download/validation.
-  // Explicit syncGraph() remains available, but normal visits never poll Render.
+  // Explicit syncGraph() remains available, but normal visits never poll the graph API.
   if (bundledVersion && record?.bootstrapVersion !== bundledVersion && !bootstrapSyncing) {
     // Shared repository work, independent of any mounted screen. Strict Mode
     // remounts reuse the download rather than starting another request.

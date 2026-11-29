@@ -39,7 +39,7 @@ try {
     await repo.loadGraph(locations)
     for (let i = 0; i < 100; i++) repo.startGraphSync()()
     await settle()
-    assert.equal(calls.length, 0, 'Unchanged deployed graph must not download or poll Render')
+    assert.equal(calls.length, 0, 'Unchanged deployed graph must not download or poll the graph API')
   })
   await scenario(hash(updated), async repo => {
     await repo.loadGraph(locations)

@@ -35,8 +35,8 @@ function leafletGlobalFix() {
   }
 }
 
-// Vite's dev/preview servers do not read vercel.json. Match its admin entry
-// rewrite locally, including /admin without a trailing slash.
+// Match the deployed admin entry in Vite dev and preview, including /admin
+// without a trailing slash.
 function adminEntryRewrite(server) {
   server.middlewares.use((request, _response, next) => {
     if (/^\/admin(?:\/|\?|$)/.test(request.url || '')) {
@@ -55,12 +55,8 @@ export default defineConfig(({ command, mode }) => {
   // in the browser if a production build shipped without VITE_API_BASE,
   // but that only surfaces the problem to the first real visitor, after
   // the broken build has already deployed. Checked here too because this
-  // file runs as actual Node.js during `vite build` itself (unlike
-  // application code, which is only ever bundled, never executed, at
-  // build time) — so a misconfigured Vercel deploy now fails the BUILD
-  // STEP directly, the same way a misconfigured Render deploy fails at
-  // backend startup (see qr_generator.py's FRONTEND_BASE_URL guard), and
-  // never goes live at all.
+  // file runs during the Vite build. Reject invalid split-host configuration
+  // before the bundle is published.
   if (command === 'build' && mode === 'production' && !cloudflareBuild) {
     const env = loadEnv(mode, process.cwd(), 'VITE_')
     if (!env.VITE_API_BASE) {

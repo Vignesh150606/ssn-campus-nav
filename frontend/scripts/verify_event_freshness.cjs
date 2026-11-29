@@ -18,7 +18,7 @@ let renderRequests = [], storageRequests = 0
     const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
     await context.route('https://api.invalid/**', route => {
       renderRequests.push(route.request().url())
-      return route.fulfill({ status: 503, json: { detail: 'Render asleep' } })
+      return route.fulfill({ status: 503, json: { detail: 'API unavailable' } })
     })
     await context.route('https://storage.invalid/**', route => {
       storageRequests++
@@ -54,7 +54,7 @@ let renderRequests = [], storageRequests = 0
     events = [{ ...event, name: 'QA Reapproved' }]; version++
     await page.getByRole('button', { name: 'Retry', exact: true }).click()
     await page.getByRole('heading', { name: 'QA Reapproved', exact: true }).waitFor()
-    console.log('PASS: missing/pending event -> approval recovery -> edit -> deletion -> explicit retry, without Render.')
+    console.log('PASS: missing/pending event -> approval recovery -> edit -> deletion -> explicit retry, without API calls.')
 
     await page.goto(`${base}/events`)
     await page.getByText('QA Reapproved', { exact: true }).waitFor()
@@ -66,7 +66,7 @@ let renderRequests = [], storageRequests = 0
     await page.getByText('QA Schedule Update', { exact: true }).waitFor()
     await page.reload()
     await page.getByText('QA Schedule Update', { exact: true }).waitFor()
-    assert.equal(renderRequests.length, 0, 'Old real IndexedDB data must protect Render during Storage outage/reopen')
+    assert.equal(renderRequests.length, 0, 'Old real IndexedDB data must avoid API calls when the snapshot is unavailable after reopening')
     unavailable = false; events = []; version++
     await page.clock.fastForward(31_000)
     await page.getByText('No events posted yet', { exact: false }).waitFor()
@@ -104,7 +104,7 @@ let renderRequests = [], storageRequests = 0
     await page.locator('.location-card').filter({ hasText: 'CSE' }).first().getByRole('button', { name: 'Directions' }).click()
     await page.getByRole('button', { name: 'Start Navigation', exact: true }).first().waitFor()
     assert.equal(await page.locator('.closure-banner').filter({ hasText: 'QA Closed Road' }).count(), 0)
-    console.log('PASS: published closure/reopening changes the next local route; no frozen closure copy or Render requests.')
+    console.log('PASS: published closure/reopening changes the next local route; no frozen closure copy or API requests.')
     // Cross the analytics flush interval, hide and reconnect: still no telemetry.
     await page.clock.fastForward(61_000)
     await page.evaluate(() => {
@@ -113,7 +113,7 @@ let renderRequests = [], storageRequests = 0
     })
     assert.equal(renderRequests.length, 0)
     assert.deepEqual(errors, [])
-    console.log(`PASS: route preview with tile server unavailable; zero Render requests including analytics/QR; ${storageRequests} isolated Storage requests.`)
+    console.log(`PASS: route preview with tile server unavailable; zero API requests including analytics/QR; ${storageRequests} isolated snapshot-host requests.`)
     await context.close()
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

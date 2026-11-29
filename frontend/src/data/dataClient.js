@@ -1,30 +1,11 @@
 /**
- * frontend/src/data/dataClient.js  --  W2: snapshot-first data layer
+ * The public data client loads the build's campus locations and graph plus
+ * the published schedule, menus, closures and posters. It keeps the last
+ * usable values in IndexedDB and revalidates subscribed datasets in the
+ * background. The Cloudflare build reads the combined campus snapshot.
  *
- * Read-mostly datasets come from static JSON instead of the FastAPI backend:
- *   baked at build time: /data/locations.json and /data/graph.json
- *   published together by the Worker: /snapshots/campus.json
- *
- * Every function resolves to EXACTLY the shape the matching api.js function resolved to
- * before (arrays of venues / events / road segments, the raw graph object, one menu row),
- * so components don't change.
- *
- * Strategy per dataset (see DATASETS):
- *   1. memory fresh (< ttl)           -> return it, no network
- *   2. older memory/IndexedDB copy    -> return it NOW, revalidate in the background
- *                                         (stale-while-revalidate; subscribers get the update)
- *   3. no usable copy                  -> wait for snapshot, then the live API (short timeout)
- *   Network order: snapshot URL first; live API only when no usable data is cached.
- *   Only if both fail and nothing is cached
- *   does the call reject (same error behaviour as the old api.js).
- *
- * Writes the same IndexedDB keys the existing offline code already reads
- * ('locations', 'events', 'road-segments', 'graph' in offline/offlineBundle.js), so offline routing and
- * the old fallbacks keep working. Admin screens do NOT use this file; they stay on the live API.
- *
- * Env: VITE_SNAPSHOT_BASE_URL for split-host development and test fixtures
- *      VITE_SNAPSHOT_BUCKET_SECONDS (optional)  if > 0, appends ?b=<time bucket> to live-snapshot URLs
- *                                    to bound staleness when the CDN won't revalidate (see handoff).
+ * Split-host dev and test builds can set VITE_SNAPSHOT_BASE_URL and
+ * optionally VITE_SNAPSHOT_BUCKET_SECONDS. Admin writes use the live API.
  */
 import { API_BASE } from '../apiBase'
 import { cacheBundleResource, getCachedBundleResource, setNavigationStatus,
@@ -201,7 +182,7 @@ function revalidate(name, timeoutMs = 6000) {
         res = await fetchSnapshot(name, timeoutMs)
       } catch (error) {
         // A snapshot outage must not turn every cached visitor's 30-second
-        // refresh into a request to Render. Empty schedules are valid caches.
+        // refresh into a per-dataset API request. Empty schedules are valid caches.
         // Hydrate here too: a subscriber can refresh before the first getter.
         const cached = mem[name] || await hydrate(name)
         if (cached || (COMBINED && !DATASETS[name].baked)) throw error
@@ -225,7 +206,7 @@ async function load(name) {
   if (st && age < def.ttl) return st
   if (st) {
     // All public pages use known-good data immediately. Snapshot subscriptions
-    // refresh it independently; a cold Render is never part of that refresh
+    // refresh it independently without a per-dataset API request
     // when this dataset is already available, however old the cache is.
     if (typeof navigator === 'undefined' || navigator.onLine !== false) revalidate(name).catch(() => {})
     return st
@@ -300,8 +281,8 @@ export async function getEvent(id, { refresh = false } = {}) {
   // protection in revalidate(). Subscription callbacks never force a refresh.
   if (refresh) await revalidate('schedule').catch(() => {})
   const ev = (await load('schedule')).data.find((e) => e.id === id)
-  // An absent id is not a reason to wake Render. Newly published events arrive
-  // through the schedule subscription, including recovery on the QR page.
+  // An absent ID does not trigger a separate event API request. Newly
+  // published events arrive through the schedule subscription.
   if (!ev) throw httpError('This event is not in the published schedule. It may be awaiting approval or have been removed.', 404)
   const out = clone(ev)
   try {
@@ -334,8 +315,7 @@ export async function getVenueMenu(venueId, date) {
     const { date_from: from, date_to: to, future_complete: complete } = state?.meta || {}
     return !!(from && d >= from && (complete === true || (to && d <= to)))
   }
-  // An expired legacy snapshot must not send every food-court visitor to
-  // Render. If load() started a TTL refresh, await that shared Storage read
+  // If an expired snapshot triggers a refresh, await that shared snapshot read
   // before deciding whether the new publisher has extended coverage.
   if (st && !coversDate(st) && inflight.menus) {
     try { st = await inflight.menus } catch { /* Keep the usable cached snapshot. */ }
@@ -355,9 +335,8 @@ export async function getPosters() {
   return clone((await load('posters')).data)
 }
 
-/** QR image: use Storage when snapshots are configured, never an automatic
- *  Render image request because a cached envelope lacks qr_ids. The admin QR
- *  download still uses the authenticated dashboard's live endpoint. */
+/** Event QR URLs are same-origin in the Cloudflare build. Split-host builds
+ *  can use a configured snapshot host or the API base. */
 export function qrUrl(eventId) {
   if (COMBINED) return `/api/events/${encodeURIComponent(eventId)}/qr`
   if (SNAP_BASE) return `${SNAP_BASE}/qr/${encodeURIComponent(eventId)}.png`

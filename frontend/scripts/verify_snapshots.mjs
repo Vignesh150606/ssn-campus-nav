@@ -54,7 +54,7 @@ try {
   const off = data.subscribe('schedule', () => {})
   await data.getSchedule()
   await new Promise(resolve => setTimeout(resolve, 50))
-  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'cached visitor must not fall back to Render on malformed snapshot')
+  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'cached visitor must not fall back to the API on malformed snapshot')
   off()
   now += 31_000; mode = 'snapshot'; eventName = 'Updated'
   let notification
@@ -67,7 +67,7 @@ try {
   calls = []
   await assert.rejects(data.getEvent('removed'), e => e.status === 404)
   await assert.rejects(data.getLocation('unknown'), e => e.status === 404)
-  assert.equal(calls.length, 0, 'missing IDs in usable public data do not wake Render')
+  assert.equal(calls.length, 0, 'missing IDs in usable public data do not make API calls')
   const currentVersion = data._state().schedule.version
   const admin = await vite.ssrLoadModule('/src/pages/admin/adminShared.js')
   await admin.adminFetch('/api/admin/events/e1', 'PATCH', { name: 'Edited' }, 'dummy-test-token')
@@ -84,7 +84,7 @@ try {
   assert.equal((await data.getSchedule())[0].name, 'Updated')
   assert.deepEqual(await data.getClosures(), closures)
   await new Promise(resolve => setTimeout(resolve, 50))
-  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'even very old caches must never wake Render in a refresh')
+  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'even very old caches must never make API calls in a refresh')
   await assert.rejects(data.getVenueMenu('main-gate'), /offline/)
   mode = 'absent'
   await assert.rejects(data.getVenueMenu('main-gate'), e => e.status === 404)
@@ -95,7 +95,7 @@ try {
   calls = []
   await Promise.all(Array.from({ length: 25 }, () =>
     assert.rejects(data.getVenueMenu('food-rishabhs', '2026-11-01'), e => e.status === 503)))
-  assert.equal(calls.length, 0, 'fresh legacy metadata must not cause repeated Storage or Render calls')
+  assert.equal(calls.length, 0, 'fresh legacy metadata must not cause repeated snapshot or API calls')
   menuMeta = { ...menuMeta, future_complete: true }
   menuData = { 'food-rishabhs': { '2026-11-01': { id: 'future-menu', description: 'Future lunch' } } }
   version++; now += 61_000; calls = []
@@ -105,14 +105,14 @@ try {
   assert(!calls.some(x => x.startsWith('https://api.invalid')))
   mode = 'offline'; now += 61_000; calls = []
   assert.equal((await data.getVenueMenu('food-rishabhs', '2026-11-01')).id, 'future-menu')
-  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'an offline menu cache must protect Render too')
+  assert(!calls.some(x => x.startsWith('https://api.invalid')), 'an offline menu cache must avoid API calls too')
   mode = 'snapshot'
   await admin.adminFetch('/api/admin/snapshots/publish', 'POST', null, 'dummy-test-token')
   await Promise.resolve()
   for (const name of ['schedule', 'closures', 'menus']) assert.equal(data._state()[name].fetchedAt, 0)
   assert.equal(data._state().menus.data['food-rishabhs']['2026-11-01'].id, 'future-menu')
   console.log('PASS: expired legacy menu protection, 25 concurrent cached readers, future-complete menus beyond 14 days, offline retention and explicit publication invalidation')
-  console.log('PASS: baked data, cold live fallback, no cached Render fallback, TTL/subscriptions, admin invalidation, Storage QR, missing IDs, venue enrichment, offline data and menu errors')
+  console.log('PASS: baked data, cold live fallback, no API fallback with cached data, TTL/subscriptions, admin invalidation, Storage QR, missing IDs, venue enrichment, offline data and menu errors')
 } finally {
   globalThis.fetch = realFetch; Date.now = realNow
   await vite.close()

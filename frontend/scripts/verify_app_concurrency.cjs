@@ -56,6 +56,6 @@ const count = Number(process.env.NAV_TEST_USERS || 100)
     assert.equal(results.filter(r => r.status === 'rejected').length, 0, results.filter(r => r.status === 'rejected').map(r => r.reason.message).join('\n'))
     assert.equal(errors.length, 0, errors.join('\n'))
     assert.equal(routeRequests, 0); assert.equal(healthRequests, 0)
-    console.log(`PASS: ${count} complete app pages opened simultaneously, ${count} independent real IndexedDB graphs, GPS + route + turn instructions; ZERO Render route/health requests; ${Date.now() - started}ms. Shared browser processes/app assets; independent navigation/data state.`)
+    console.log(`PASS: ${count} complete app pages opened simultaneously, ${count} independent real IndexedDB graphs, GPS + route + turn instructions; zero route or health API requests; ${Date.now() - started}ms. Shared browser processes/app assets; independent navigation/data state.`)
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

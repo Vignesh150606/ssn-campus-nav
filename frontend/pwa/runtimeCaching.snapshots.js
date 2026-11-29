@@ -1,26 +1,11 @@
 /**
- * frontend/pwa/runtimeCaching.snapshots.js  --  W2
+ * Workbox rules for the same-origin public bundle, event QR responses, and
+ * baked campus JSON. Workbox uses the first matching rule. Keep matchers and
+ * plugins self-contained because vite-plugin-pwa serializes them.
  *
- * Workbox runtimeCaching entries for the static snapshots. Default export = array; the merge
- * chat concatenates it with the other lanes' arrays inside vite.config.js:
- *
- *     import snapshotCaching from './pwa/runtimeCaching.snapshots.js'
- *     runtimeCaching: [...snapshotCaching, ...tilesCaching, ...existingEntries]
- *
- * ORDER MATTERS: workbox uses the first matching entry. The existing 'supabase-images' rule in
- * vite.config.js matches every *.supabase.co/storage/ URL, so these entries MUST come BEFORE it
- * or the snapshot JSON would be cached as an "image" (StaleWhileRevalidate, 80 entries).
- *
- * vite-plugin-pwa serialises these functions into the service worker, so every function below
- * is self-contained (no references to outer variables).
- *
- * Strategy notes:
- *  - live snapshots: NetworkFirst with a 3 s timeout. dataClient.js already does its own
- *    stale-while-revalidate + IndexedDB last-known-good; a SWR service worker on top would add a
- *    second layer of staleness. This entry's job is the offline / flaky-network fallback.
- *    The cache key ignores the query string (VITE_SNAPSHOT_BUCKET_SECONDS cache-buster).
- *  - qr/*.png: immutable per event, CacheFirst.
- *  - /data/*.json (baked): StaleWhileRevalidate, same-origin, served by Vercel.
+ * The public bundle uses NetworkFirst with a three-second timeout. A cached
+ * response is tagged so the data client can distinguish it from a fresh read.
+ * The cache key ignores query strings. Baked data uses StaleWhileRevalidate.
  */
 export default [
   {

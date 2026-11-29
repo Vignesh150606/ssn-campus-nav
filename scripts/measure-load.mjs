@@ -3,8 +3,8 @@
 //   cd scripts
 //   npm install
 //   npx playwright install chromium
-//   node measure-load.mjs https://your-app.vercel.app/            (cold + warm)
-//   node measure-load.mjs https://your-app.vercel.app/ --json
+//   node measure-load.mjs https://your-app.example/            (cold + warm)
+//   node measure-load.mjs https://your-app.example/ --json
 //   node measure-load.mjs http://localhost:4173/ --headed         (vite preview)
 //
 // COLD = brand-new browser profile, no service worker, no HTTP cache.
@@ -12,7 +12,7 @@
 // WARM = same profile, second visit after the SW is active.
 //
 // "Origin requests" = requests that actually left the browser for the page's
-// own origin (what Vercel bills as edge requests; a 304 revalidation counts).
+// own origin, including a 304 revalidation.
 // Requests answered from the SW cache or the HTTP cache are listed separately.
 //
 // Needs Chromium: service-worker network events are enabled through the
@@ -98,7 +98,7 @@ if (asJson) {
 } else {
   for (const [label, s] of [['COLD (first visit)', cold], ['WARM (repeat visit)', warm]]) {
     console.log(`\n=== ${label} ===`)
-    console.log(`origin requests (Vercel edge):   ${s.originRequests}   (${s.originKB} KB)`)
+    console.log(`same-origin requests:            ${s.originRequests}   (${s.originKB} KB)`)
     console.log(`third-party requests:            ${s.thirdPartyRequests}   (${s.thirdPartyKB} KB)  ${s.thirdPartyHosts.join(', ')}`)
     console.log(`served from SW cache:            ${s.servedFromServiceWorkerCache}`)
     console.log(`cached/zero-byte (HTTP cache):   ${s.zeroByteOrCached}`)

@@ -12,7 +12,7 @@
  *                        (offline support): a previous "Offline-First
  *                        Experience" used to keep a version of this same
  *                        idea (see git history / PRODUCTION_AUDIT_REPORT.md
- *                        §10.1) but was removed as dead code because its
+ *                        offline cache history) but was removed because its
  *                        only caller (api.js's fallback logic) had already
  *                        been removed first — the store itself was never
  *                        the problem. See offlineBundle.js and api.js for

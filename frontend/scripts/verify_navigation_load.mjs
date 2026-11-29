@@ -69,5 +69,5 @@ try {
   assert.equal(results.reduce((n, r) => n + r.routeRequests, 0), 0)
   const values = results.flatMap(r => r.samples).sort((a, b) => a - b)
   const percentile = p => values[Math.floor((values.length - 1) * p)].toFixed(1)
-  console.log(`PASS: 100 simultaneous isolated clients, 100 independent IndexedDB databases, 1000 routes + 1000 reroutes, ZERO Render route requests. Route + reroute pair p50=${percentile(0.5)}ms p95=${percentile(0.95)}ms max=${values.at(-1).toFixed(1)}ms. Concurrent bootstrap max=${Math.max(...results.map(r => r.loadedMs)).toFixed(1)}ms.`)
+  console.log(`PASS: 100 simultaneous isolated clients, 100 independent IndexedDB databases, 1000 routes + 1000 reroutes, zero route API requests. Route + reroute pair p50=${percentile(0.5)}ms p95=${percentile(0.95)}ms max=${values.at(-1).toFixed(1)}ms. Concurrent bootstrap max=${Math.max(...results.map(r => r.loadedMs)).toFixed(1)}ms.`)
 } finally { await browser?.close(); await server.close() }
