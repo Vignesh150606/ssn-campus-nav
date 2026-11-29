@@ -10,6 +10,11 @@ const fields = {
   building: 120, room_number: 80, floor: 80, wing: 80,
 }
 const required = new Set(['name', 'fest', 'department', 'location_id', 'date', 'start_time', 'end_time'])
+export const publicEventFields = Object.freeze([
+  'id', 'location', 'status', ...Object.keys(fields).filter(key => key !== 'contact_info'),
+  'photo_urls', 'open_to_external', 'created_at',
+])
+export const publicEventStatus = 'verified'
 const query = `SELECT e.id,e.status,e.owner,e.revision,e.data,a.username AS created_by_username
   FROM events e LEFT JOIN admins a ON a.id=e.owner`
 
@@ -54,8 +59,8 @@ function eventInput(input, create = false) {
 export function serializeEvent(row, privateView = false) {
   const data = JSON.parse(row.data)
   const event = { id: row.id, location: venues.get(data.location_id) || null, status: row.status }
-  for (const field of [...Object.keys(fields), 'photo_urls', 'open_to_external', 'created_at']) {
-    if (field === 'contact_info' && !privateView) continue
+  const dataFields = privateView ? [...publicEventFields.slice(3), 'contact_info'] : publicEventFields.slice(3)
+  for (const field of dataFields) {
     if (field in data) event[field] = data[field]
   }
   if (privateView) Object.assign(event, {
@@ -66,7 +71,7 @@ export function serializeEvent(row, privateView = false) {
   return event
 }
 
-export const publicEventPredicate = "e.status='verified'"
+export const publicEventPredicate = `e.status='${publicEventStatus}'`
 export const scheduleQuery = `SELECT e.id, e.status, e.data FROM events e WHERE ${publicEventPredicate}
   ORDER BY json_extract(e.data,'$.date'), json_extract(e.data,'$.start_time'), e.id`
 
