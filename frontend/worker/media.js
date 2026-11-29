@@ -1,6 +1,7 @@
 import { onlySuper } from './auth.js'
 import { dateValue, getEvent, publicEventPredicate, requireOwner, venues } from './events.js'
 import { body, fail, first, json, rows, stmt, text } from './http.js'
+import { publicMenuSince } from './snapshots.js'
 
 const maxImageBytes = 1024 * 1024
 const ascii = (bytes, offset, value) => [...value].every((c, i) => bytes[offset + i] === c.charCodeAt(0))
@@ -42,8 +43,8 @@ export async function serveMedia(db, id) {
   const media = await first(db, `SELECT m.mime, m.bytes FROM media m
     LEFT JOIN events e ON e.id=m.event_id
     WHERE m.id=? AND (${publicEventPredicate} OR (
-      m.event_id IS NULL AND EXISTS (SELECT 1 FROM menus WHERE media_id=m.id)
-    ))`, id)
+      m.event_id IS NULL AND EXISTS (SELECT 1 FROM menus WHERE media_id=m.id AND date>=?)
+    ))`, id, publicMenuSince())
   return media ? imageResponse(media, 'public, max-age=60') : publicImageNotFound()
 }
 

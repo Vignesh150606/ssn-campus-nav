@@ -3,6 +3,7 @@ import { scheduleQuery, serializeEvent } from './events.js'
 import { json, rows, stmt } from './http.js'
 
 export const isoDay = date => new Date(date).toISOString().slice(0, 10)
+export const publicMenuSince = () => isoDay(Date.now() - 86400000)
 
 function currentClosures(overrides) {
   const byId = new Map(overrides.map(row => [row.id, Boolean(row.closed)]))
@@ -16,7 +17,7 @@ export async function getClosures(db) {
 }
 
 export async function publicData(db) {
-  const since = isoDay(Date.now() - 86400000)
+  const since = publicMenuSince()
   // All four views get the same committed version and consistent data.
   const [state, eventRows, closed, menuRows] = await db.batch([
     stmt(db, 'SELECT version FROM snapshot_state WHERE id=1'),

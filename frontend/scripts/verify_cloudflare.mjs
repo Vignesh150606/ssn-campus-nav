@@ -136,6 +136,33 @@ assert.equal((await call('/snapshots/campus.json')).menus.data[venue][uploaded.d
 assert.deepEqual(new Uint8Array(await (await call(new URL(uploaded.image_url).pathname)).arrayBuffer()), png)
 await call(`/api/admin/locations/${venue}/menu?date=${uploaded.date}`, { method: 'DELETE', token: owner })
 await call(new URL(uploaded.image_url).pathname, { status: 404 })
+const realNow = Date.now
+const menuTestTime = realNow()
+const daysFromNow = days => new Date(menuTestTime + days * 86400000).toISOString().slice(0, 10)
+Date.now = () => menuTestTime
+try {
+  const boundaryMenus = [
+    [daysFromNow(-1), 200],
+    [daysFromNow(-2), 404],
+    [daysFromNow(7), 200],
+  ]
+  for (const [date, status] of boundaryMenus) {
+    menu.set('date', date)
+    const item = await call(`/api/admin/locations/${venue}/menu`, { method: 'POST', token: owner, input: menu, status: 201 })
+    const snapshot = (await call('/snapshots/campus.json')).menus
+    assert.equal(snapshot.meta.date_from, daysFromNow(-1))
+    const path = new URL(item.image_url).pathname
+    if (status === 200) {
+      assert.equal(snapshot.data[venue][date].id, item.id)
+      assert.deepEqual(new Uint8Array(await (await call(path)).arrayBuffer()), png, date)
+    } else {
+      assert.equal(snapshot.data[venue]?.[date], undefined)
+      assert.deepEqual(await public404(path), missingImage, date)
+    }
+  }
+} finally {
+  Date.now = realNow
+}
 const feedback = await call('/api/feedback', { method: 'POST', input: { rating: 4, arrived: true }, status: 201 })
 await call(`/api/admin/feedback/${feedback.id}`, { method: 'PATCH', token: owner, input: { status: 'reviewed' } })
 assert.equal((await call('/api/admin/feedback?status=reviewed', { token: owner }))[0].id, feedback.id)
