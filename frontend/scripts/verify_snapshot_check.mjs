@@ -4,12 +4,13 @@ import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 let missing = false, renamed = false, removed = false, closed = false
 const server = createServer((request, response) => {
-  const menus = request.url.endsWith('/menus.json')
-  if (missing && menus) { response.writeHead(400); response.end('Bucket not found'); return }
+  assert.equal(request.url, '/snapshots/campus.json')
   response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=60' })
-  const data = menus ? {} : request.url.endsWith('/schedule.json') ? removed ? [] : [{ id: 'qa-event', name: renamed ? 'Edited' : 'Original' }]
-    : request.url.endsWith('/closures.json') ? [{ id: 'qa-road', closed }] : []
-  response.end(JSON.stringify({ schema: 1, version: 1, updated_at: '2026-10-06T00:00:00Z', meta: {}, data }))
+  const wrap = data => ({ schema: 1, version: 1, updated_at: '2026-10-06T00:00:00Z', meta: {}, data })
+  response.end(JSON.stringify({
+    schedule: wrap(removed ? [] : [{ id: 'qa-event', name: renamed ? 'Edited' : 'Original' }]),
+    closures: wrap([{ id: 'qa-road', closed }]), posters: wrap([]), menus: missing ? undefined : wrap({}),
+  }))
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const script = fileURLToPath(new URL('./check_public_snapshots.mjs', import.meta.url))
@@ -30,7 +31,7 @@ try {
   missing = true
   const bad = await run()
   assert.equal(bad.code, 1)
-  assert.match(bad.stderr, /FAIL menus: HTTP 400/)
+  assert.match(bad.stderr, /FAIL menus: Missing dataset/)
   assert.equal(bad.stdout.match(/PASS/g)?.length, 3)
-  console.log('PASS: read-only snapshot check detects missing files, unpublished creation/edit/deletion and closure/reopening; never requests Render.')
+  console.log('PASS: published snapshot check detects missing datasets, event changes, and road closure/reopening.')
 } finally { await new Promise(resolve => server.close(resolve)) }

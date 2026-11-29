@@ -197,7 +197,7 @@ export default function AdminDashboard() {
       const res = await adminFetch(path, method, null, token)
       flash(res.message)
       reload()
-      // Task 2 — broadcast to EventsList + Copilot that a new event is approved
+      // Task 2 — broadcast to EventsList that a new event is approved
       if (path.includes('/verify')) {
         window.dispatchEvent(new CustomEvent('campus:eventApproved'))
       }
@@ -254,7 +254,7 @@ export default function AdminDashboard() {
         ref={usernameRef} onKeyDown={e=>e.key==='Enter'&&login()}
         className="admin-input"
         style={{...inputStyle, width:260}} />
-      <input type="password" aria-label="Password" placeholder="Password" defaultValue="" autoComplete="current-password"
+      <input type="password" aria-label="Access key" placeholder="Access key" defaultValue="" autoComplete="current-password"
         ref={passwordRef} onKeyDown={e=>e.key==='Enter'&&login()}
         className="admin-input"
         style={{...inputStyle, width:260}} />
@@ -398,7 +398,7 @@ export default function AdminDashboard() {
           </div>
           <div style={{fontSize:'0.8rem',color:'var(--muted)',marginBottom:16,lineHeight:1.5}}>
             Upload or replace the daily menu image for each food court.
-            Students see today's menu on the venue card and via Campus Copilot.
+            Students see today's menu on the venue card.
           </div>
           <VenueMenuAdmin venues={venues} token={token} />
         </div>

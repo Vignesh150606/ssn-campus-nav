@@ -1,0 +1,136 @@
+import locations from '../public/data/locations.json' with { type: 'json' }
+import { audit, onlySuper } from './auth.js'
+import { fail, first, json, readJSON, rows, stmt, text } from './http.js'
+
+export const venues = new Map(locations.map(item => [item.id, item]))
+const fields = {
+  name: 160, fest: 80, department: 100, location_id: 80, date: 10,
+  start_time: 5, end_time: 5, description: 4000, organizer: 160,
+  category: 80, contact_info: 160, registration_link: 2048, poster_url: 2048,
+  building: 120, room_number: 80, floor: 80, wing: 80,
+}
+const required = new Set(['name', 'fest', 'department', 'location_id', 'date', 'start_time', 'end_time'])
+const query = `SELECT e.id,e.status,e.owner,e.revision,e.data,a.username AS created_by_username
+  FROM events e LEFT JOIN admins a ON a.id=e.owner`
+
+export function dateValue(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+    fail(422, 'Enter a valid date (YYYY-MM-DD).')
+  }
+  return value
+}
+
+function safeURL(value) {
+  if (!value) return ''
+  let url
+  try { url = new URL(value) } catch { fail(422, 'Enter a valid web URL.') }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) fail(422, 'Use an HTTP or HTTPS URL.')
+  return url.href
+}
+
+function eventInput(input, create = false) {
+  const out = {}
+  for (const [key, max] of Object.entries(fields)) {
+    if (!(key in input) && !create) continue
+    let value = text(input[key], key, max, required.has(key))
+    if (key === 'date') value = dateValue(value)
+    if (key === 'location_id' && !venues.has(value)) fail(422, 'Choose a campus venue.')
+    if (key.endsWith('_time') && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) fail(422, 'Enter valid event times.')
+    if (key === 'registration_link' || key === 'poster_url') value = safeURL(value)
+    out[key] = value
+  }
+  if ('photo_urls' in input) {
+    if (input.photo_urls != null && (!Array.isArray(input.photo_urls) || input.photo_urls.length > 10)) fail(422, 'Use at most ten photo URLs.')
+    out.photo_urls = (input.photo_urls || []).map(i => safeURL(text(i, 'Photo URL', 2048, true)))
+  }
+  if (create || 'open_to_external' in input) {
+    if ('open_to_external' in input && typeof input.open_to_external !== 'boolean') fail(422, 'Invalid admission setting.')
+    out.open_to_external = input.open_to_external ?? true
+  }
+  return out
+}
+
+export function serializeEvent(row, privateView = false) {
+  const data = JSON.parse(row.data)
+  const event = { id: row.id, location: venues.get(data.location_id) || null, status: row.status }
+  for (const field of [...Object.keys(fields), 'photo_urls', 'open_to_external', 'created_at']) {
+    if (field === 'contact_info' && !privateView) continue
+    if (field in data) event[field] = data[field]
+  }
+  if (privateView) Object.assign(event, {
+    created_by: row.owner, created_by_username: row.created_by_username,
+    ...Object.fromEntries(['review_notes', 'rejection_reason', 'reviewed_at', 'reviewed_by_username']
+      .filter(key => key in data).map(key => [key, data[key]])),
+  })
+  return event
+}
+
+export const scheduleQuery = "SELECT id, status, data FROM events WHERE status='verified' ORDER BY json_extract(data,'$.date'), json_extract(data,'$.start_time'), id"
+
+export async function getEvent(db, id) {
+  return first(db, query + ' WHERE e.id=?', id)
+}
+
+export function requireOwner(row, admin) {
+  if (!row) fail(404, 'Event not found.')
+  if (admin.role !== 'superadmin' && row.owner !== admin.id) fail(404, 'Event not found.')
+}
+
+export async function adminEvents(request, url, db, admin, id, action) {
+  if (!id && request.method === 'GET') {
+    const visible = admin.role === 'superadmin'
+      ? await rows(db, query + ' ORDER BY e.rowid DESC')
+      : await rows(db, query + ' WHERE e.owner=? ORDER BY e.rowid DESC', admin.id)
+    return json(visible.map(row => serializeEvent(row, true)))
+  }
+  if (!id && request.method === 'POST') {
+    const input = eventInput(await readJSON(request), true)
+    const label = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 65) || 'event'
+    const newId = `${label}-${crypto.randomUUID().slice(0, 8)}`
+    await db.batch([
+      stmt(db, "INSERT INTO events (id,owner,status,data) VALUES (?,?,'pending',?)",
+        newId, admin.id, JSON.stringify({ ...input, created_at: new Date().toISOString() })),
+      audit(db, admin, 'fest_submitted', 'event', newId),
+    ])
+    return json({ id: newId, event_id: newId, status: 'pending', message: 'Event submitted for review.' }, 201)
+  }
+  if (!id) fail(404, 'Endpoint not found.')
+  const row = await getEvent(db, id)
+  requireOwner(row, admin)
+  if (!action && request.method === 'DELETE') {
+    onlySuper(admin)
+    await db.batch([stmt(db, 'DELETE FROM events WHERE id=?', id), audit(db, admin, 'fest_deleted', 'event', id)])
+    return json({ message: 'Event deleted.' })
+  }
+  if (request.method !== 'PATCH') fail(404, 'Endpoint not found.')
+  let patch, nextStatus, auditAction
+  if (!action) {
+    if (admin.role !== 'superadmin' && row.status === 'verified') fail(403, 'An approved event can only be edited by a Super Admin.')
+    patch = eventInput(await readJSON(request))
+    nextStatus = admin.role === 'superadmin' ? row.status : 'pending'
+    auditAction = 'fest_updated'
+  } else {
+    onlySuper(admin)
+    const transitions = {
+      verify: ['verified', 'fest_approved'],
+      reject: ['rejected', 'fest_rejected'],
+      'request-changes': ['needs_changes', 'fest_needs_changes'],
+    }
+    if (!Object.hasOwn(transitions, action)) fail(404, 'Endpoint not found.')
+    ;[nextStatus, auditAction] = transitions[action]
+    patch = {
+      review_notes: text(url.searchParams.get('notes'), 'Notes', 1500),
+      rejection_reason: text(url.searchParams.get('reason'), 'Reason', 1500),
+      reviewed_at: new Date().toISOString(), reviewed_by_username: admin.username,
+    }
+  }
+  const [update] = await db.batch([
+    stmt(db, 'UPDATE events SET status=?, data=json_patch(data,?), revision=revision+1 WHERE id=? AND revision=?',
+      nextStatus, JSON.stringify(patch), id, row.revision),
+    stmt(db, `INSERT INTO audit (actor_username,action,target_type,target_id)
+      SELECT ?,?,'event',? WHERE changes()>0`, admin.username, auditAction, id),
+  ])
+  if (!update.meta.changes) fail(409, 'The event changed. Reload it and retry.')
+  return json({ status: nextStatus, message: 'Event updated.' })
+}

@@ -1,5 +1,7 @@
 # Fest readiness and recovery
 
+> Historical record of the retired deployment. See [Cloudflare operations](CLOUDFLARE.md) for the current system.
+
 Visitor traffic should use Vercel's shell/static campus data, on-device routing
 and Copilot, and public Supabase snapshots. Render is for admin actions,
 deliberate feedback submissions, and a live-data fallback only when the

@@ -60,7 +60,7 @@
      before useElementHeightVar's first measurement lands; JS keeps these
      in sync with the real DOM from then on (see hooks/useElementHeightVar). */
   --sheet-h: 0px;
-  --fab-stack-h: 56px;
+  --recenter-h: 0px;
 
   /* Priority — Safe Area Support: left/right insets for Android gesture
      navigation + display cutouts in LANDSCAPE (top/bottom insets were
@@ -375,17 +375,7 @@ input, select, textarea { font-family: inherit; color: inherit; }
 
 /* ── P4: Move zoom controls to bottom-right (Google Maps style) ──
    Leaflet defaults to top-left which overlaps the search bar.
-   Phase 4.2: stacked dynamically above the floating-control column
-   (--fab-stack-h) and the active sheet (--sheet-h) — see
-   hooks/useElementHeightVar — instead of a hardcoded guess that drifted
-   out of sync whenever the sheet or stack's real height changed.
-   Priority 2 (Phase 4.2.3): the gap above the FAB stack was 26px — nearly
-   double the 14px gap .copilot-fab-stack itself uses above the sheet —
-   which left the zoom controls floating noticeably higher than the rest
-   of the right-side column, especially on Home where a tall browse sheet
-   pushes everything up further still. Matching that same 14px gap brings
-   it back down in line with the rest of the stack while still sitting
-   cleanly above the FAB column (never overlapping it).
+   Position the zoom controls above the recenter button when visible.
    Priority 8 (Phase 4.2.5): this `bottom` formula had no ceiling — on a
    short viewport with a tall results sheet (--sheet-h can reach ~38% of
    the screen on Home), the computed offset could climb high enough to
@@ -417,18 +407,9 @@ input, select, textarea { font-family: inherit; color: inherit; }
      which always starts at the 128px collapsed tier — matching that here
      avoids a first-frame flash lower than its correct resting position. */
   bottom: min(
-    calc(var(--sheet-h, 128px) + var(--fab-stack-h, 56px) + 14px + env(safe-area-inset-bottom, 0px)),
+    calc(var(--sheet-h, 128px) + var(--recenter-h, 0px) + 14px + env(safe-area-inset-bottom, 0px)),
     calc(100dvh - var(--header-h, 60px) - 120px)
   );
-  /* Priority 1 (Phase 4.7) root-cause fix — see .nav-exit-btn and
-     .copilot-fab-stack below for the full explanation: `bottom` here is
-     driven by --sheet-h / --fab-stack-h, both written every animation
-     frame while a sheet is being dragged or snapping. A CSS transition on
-     `bottom` fights those per-frame writes and makes this control visibly
-     lag behind (and briefly overlap) the sheet it's meant to clear. All
-     three sheets (nav/preview/browse) are now the same JS-driven
-     useDraggableSheet, so nothing left needs a CSS-eased `bottom` here —
-     removed instead of retuning the duration/easing yet again. */
 }
 @media (max-width: 430px) {
   .leaflet-container .leaflet-top.leaflet-left {
@@ -1049,13 +1030,7 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   inset: 0;
   background: rgba(0,0,0,0.4);
   backdrop-filter: blur(4px);
-  /* Priority 8 (Phase 4.2.5) root cause: this was z-index 60 — far below
-     .copilot-fab-stack's 3500 (the highest of the floating nav controls),
-     so the chatbot FAB visually sat on top of this "modal" dialog instead
-     of behind it. A true modal overlay needs to outrank every floating
-     control it's meant to block interaction with, not just visually
-     resemble one; 4000 clears all of them (max in use is 3500) while
-     staying below the reserved boot-gate/lightbox tier (9999). */
+  /* Keep the modal above all floating navigation controls. */
   z-index: 4000;
   display: flex;
   align-items: flex-end;
@@ -2412,13 +2387,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   box-shadow: 0 2px 10px rgba(220,38,38,0.4);
 }
 
-/* ── Phase 14: Recenter button ──
-   Phase 4.2: no longer independently positioned — it's a flex child
-   inside `.copilot-fab-stack` now (see that rule + Home.jsx), so it can
-   never collide with the Copilot FAB and always moves with it as one
-   unit. Visual styling only lives here; layout styling moved up to the
-   PHASE 4A section is removed — search PHASE 4A for the up-to-date rule. ── */
-
 /* ── Phase 4.2.2: Draggable 3-snap-point navigation bottom sheet ──
    Height is a FIXED 86dvh (== the 'full' snap point, the tallest of the
    three) so JS never resizes the box — it only translates it via
@@ -2436,7 +2404,7 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
    resolves against the large viewport instead, so on a physical device
    the two disagreed by however much the browser chrome was currently
    showing — the sheet's real visible edge would sit above where
-   --sheet-h said it was, and the Exit / Copilot buttons (positioned from
+   --sheet-h said it was, and the Exit / Recenter buttons (positioned from
    --sheet-h) would end up under it. dvh tracks the same dynamic
    reference as window.innerHeight, so box height and translateY now
    agree. Desktop devtools device emulation doesn't reproduce a real
@@ -2553,13 +2521,7 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
    where a transition is exactly what smooths things out. So: while the
    nav sheet is driving (`html.nav-sheet-driving`, toggled in Home.jsx for
    exactly as long as navMode is on), those transitions are switched off
-   for the controls listed as needing 1:1 tracking — Copilot + Recenter
-   (one column, `.copilot-fab-stack`), Zoom Controls, and Exit Navigation —
-   so they move in the exact same frame, with the exact same easing
-   (useDraggableSheet's own EASE_OUT_CUBIC), as the sheet itself. */
-html.nav-sheet-driving .copilot-fab-stack {
-  transition: none;
-}
+   so zoom and exit stay aligned with the sheet. */
 html.nav-sheet-driving .leaflet-container .leaflet-top.leaflet-left {
   transition: none;
 }
@@ -2643,9 +2605,7 @@ html.nav-sheet-driving .map-layer {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Priority 8 (Phase 4.2.5): was 1200 — same root-cause overlap as the
-     Navigation Settings dialog (below .copilot-fab-stack's 3500). Shared
-     "blocking modal" tier — see .voice-settings-overlay's comment. */
+  /* Share the settings modal tier so floating controls stay behind it. */
   z-index: 4000;
   animation: fade-in 0.3s ease;
   padding: 24px;
@@ -3100,7 +3060,7 @@ html.nav-sheet-driving .map-layer {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 4000; /* Priority 8 (Phase 4.2.5): was below .copilot-fab-stack (3500), same shared "blocking modal" tier fix */
+  z-index: 4000;
   animation: fade-in 0.2s ease;
   padding: 16px;
 }
@@ -3307,7 +3267,7 @@ html.nav-sheet-driving .map-layer {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 4000; /* Priority 8 (Phase 4.2.5): was below .copilot-fab-stack (3500), same shared "blocking modal" tier fix */
+  z-index: 4000;
   animation: fade-in 0.18s ease;
   touch-action: manipulation;
 }
@@ -3405,403 +3365,13 @@ html.nav-sheet-driving .map-layer {
 }
 
 
-/* =====================================================================
-   Campus Copilot (Phase 1) — floating chat button + bottom-sheet chat.
-   Additive only: doesn't touch any existing rule above. The map and all
-   existing UI stay exactly as they were; this just floats on top.
-
-   Note on bottom-right real estate: .dev-panel-chip (dev/localhost only)
-   also lives at bottom:16/right:16. The two can visually overlap when
-   dev mode is on — acceptable since dev mode never ships to production;
-   z-index is kept just under the dev panel's so dev tools always win.
-===================================================================== */
-
-/* ── Task 4 / Phase 4.2: floating-control stack wrapper.
-   Single source of truth for the right-side column — holds the Recenter
-   button (when shown) above the Copilot FAB, both moving together.
-   `bottom` tracks the live height of whichever sheet is on screen via
-   --sheet-h (see useElementHeightVar), so it's never hardcoded against
-   a specific sheet state and never drifts out of sync. ── */
-.copilot-fab-stack {
+/* Keep recenter above the active navigation sheet, including during drags. */
+.nav-recenter-control {
   position: fixed;
-  /* Same fix as .nav-exit-btn / zoom control above — this stack is shared
-     between browse mode (where the browse sheet defaults to ~38% of
-     viewport, not 128px) and nav mode (128px collapsed). Nav mode is the
-     more failure-prone case (recenter-btn + Exit sit close together
-     there), so it gets the safer fallback; browse mode's actual sheet
-     height overwrites this within one JS tick regardless. */
   bottom: calc(var(--sheet-h, 128px) + 14px + env(safe-area-inset-bottom, 0px));
   right: calc(20px + var(--safe-r));
   z-index: 3500;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  /* Priority 1 (Phase 4.7) root-cause fix — same issue as .nav-exit-btn
-     and the zoom-control container above: `bottom` tracks --sheet-h,
-     written every animation frame during a drag/snap, so a CSS
-     transition here fights those writes and lags the stack behind the
-     sheet's real edge (worse on a real device, where touch drags fire
-     many more pointermove events than a mouse ever does). Removed rather
-     than retuned — no code path needs a CSS-eased `bottom` any more, now
-     that nav/preview/browse are all the same JS-driven draggable sheet. */
 }
-
-/* ── Copilot FAB ── */
-.copilot-fab {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: #fff;
-  border: none;
-  font-size: 1.5rem;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-lg);
-  cursor: pointer;
-  position: relative;
-  /* Task 10 — smooth entry */
-  transition: transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s ease;
-  animation: copilot-fab-in 0.25s cubic-bezier(0.34,1.56,0.64,1);
-}
-@keyframes copilot-fab-in {
-  from { transform: scale(0.6); opacity: 0; }
-  to   { transform: scale(1);   opacity: 1; }
-}
-.copilot-fab:hover { transform: scale(1.06); box-shadow: var(--shadow-lg), 0 0 0 4px var(--brand-soft); }
-.copilot-fab:active { transform: scale(0.91); }
-
-.copilot-fab-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--danger);
-  border: 2px solid var(--surface);
-}
-.copilot-fab-unread { animation: copilot-pulse 1.6s ease-in-out infinite; }
-@keyframes copilot-pulse {
-  0%, 100% { box-shadow: var(--shadow-lg); }
-  50% { box-shadow: var(--shadow-lg), 0 0 0 8px var(--brand-soft); }
-}
-
-/* ── Task 4: Floating My Location button ── */
-.copilot-location-fab {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--surface-translucent);
-  backdrop-filter: blur(14px) saturate(140%);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  font-size: 1.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-md);
-  cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-  animation: copilot-fab-in 0.25s cubic-bezier(0.34,1.56,0.64,1);
-}
-.copilot-location-fab:hover { background: var(--surface); box-shadow: var(--shadow-lg); }
-.copilot-location-fab:active { transform: scale(0.91); }
-.copilot-location-fab--active {
-  background: var(--brand);
-  color: #fff;
-  border-color: var(--brand);
-  box-shadow: var(--shadow-md), 0 0 0 3px var(--brand-soft);
-}
-
-/* ── Copilot sheet ── */
-.copilot-sheet {
-  position: fixed;
-  left: var(--safe-l);
-  right: var(--safe-r);
-  bottom: 0;
-  z-index: 3499;
-  max-height: 74vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  box-shadow: var(--shadow-sheet);
-  border-top: 1px solid var(--line);
-  /* Task 10 — smoother slide-in */
-  animation: copilot-sheet-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes copilot-sheet-in {
-  from { transform: translateY(28px); opacity: 0; }
-  to   { transform: translateY(0);    opacity: 1; }
-}
-
-.copilot-sheet-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
-}
-.copilot-sheet-title { display: flex; align-items: center; gap: 10px; }
-.copilot-sheet-avatar {
-  width: 36px; height: 36px;
-  border-radius: 50%;
-  background: var(--brand-soft);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 1.1rem;
-  flex-shrink: 0;
-}
-.copilot-sheet-title-text { font-family: var(--font-display); font-weight: 700; font-size: 0.95rem; color: var(--ink); }
-.copilot-sheet-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 1px; transition: color 0.2s ease; }
-/* Task 5 — single close button, well-styled */
-.copilot-sheet-close {
-  width: 34px; height: 34px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--canvas);
-  color: var(--muted);
-  font-size: 0.9rem;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.copilot-sheet-close:hover { background: var(--line); color: var(--ink); }
-.copilot-sheet-close:active { transform: scale(0.91); }
-
-.copilot-sheet-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 200px;
-  scroll-behavior: smooth;
-}
-
-/* Task 7 — Welcome onboarding screen */
-.copilot-welcome {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 8px 4px 4px;
-  animation: copilot-fade-up 0.3s ease;
-}
-@keyframes copilot-fade-up {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.copilot-welcome-icon {
-  font-size: 2.2rem;
-  margin-bottom: 6px;
-}
-.copilot-welcome-title {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1rem;
-  color: var(--ink);
-  margin-bottom: 4px;
-}
-.copilot-welcome-subtitle {
-  font-size: 0.78rem;
-  color: var(--muted);
-  margin-bottom: 10px;
-}
-.copilot-welcome-features {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  width: 100%;
-  margin-bottom: 14px;
-}
-.copilot-welcome-feature {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 7px 10px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--ink-2);
-  text-align: left;
-  transition: background 0.15s ease;
-}
-/* Task 8 — starters below welcome */
-.copilot-welcome-hint {
-  font-size: 0.74rem;
-  color: var(--muted);
-  margin-bottom: 8px;
-  align-self: flex-start;
-}
-.copilot-welcome .copilot-starters {
-  padding: 0;
-  justify-content: flex-start;
-}
-
-.copilot-msg { display: flex; gap: 8px; max-width: 100%; animation: copilot-msg-in 0.18s ease; }
-@keyframes copilot-msg-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.copilot-msg-user { justify-content: flex-end; }
-.copilot-msg-avatar {
-  width: 26px; height: 26px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: #fff;
-  font-size: 0.65rem;
-  font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.copilot-msg-bubble-wrap { display: flex; flex-direction: column; gap: 8px; max-width: 84%; }
-.copilot-msg-user .copilot-msg-bubble-wrap { align-items: flex-end; max-width: 80%; }
-.copilot-msg-bubble {
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  font-size: 0.88rem;
-  line-height: 1.46;
-  background: var(--canvas);
-  color: var(--ink);
-}
-.copilot-msg-user .copilot-msg-bubble { background: var(--brand); color: #fff; }
-
-/* Task 9 — Typing indicator, polished */
-.copilot-msg-typing-row { align-items: flex-start; }
-.copilot-msg-typing {
-  display: flex; gap: 5px; align-items: center;
-  padding: 12px 16px;
-  min-width: 60px;
-  background: var(--canvas);
-  border-radius: var(--radius-md);
-}
-.copilot-msg-typing span {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--muted);
-  animation: copilot-typing 1.2s ease-in-out infinite;
-  flex-shrink: 0;
-}
-.copilot-msg-typing span:nth-child(2) { animation-delay: 0.18s; }
-.copilot-msg-typing span:nth-child(3) { animation-delay: 0.36s; }
-@keyframes copilot-typing {
-  0%, 55%, 100% { opacity: 0.25; transform: translateY(0); }
-  28% { opacity: 1; transform: translateY(-4px); }
-}
-
-.copilot-quick-replies, .copilot-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.copilot-starters { padding: 0 14px 10px; }
-
-/* Task 10 — chip animations */
-.copilot-chip {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink-2);
-  border-radius: 999px;
-  padding: 7px 13px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.copilot-chip:hover { background: var(--canvas); border-color: var(--brand); color: var(--brand); }
-.copilot-chip:active { transform: scale(0.93); }
-.copilot-chip-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
-.copilot-chip-primary:hover { background: var(--brand-strong); }
-
-.copilot-cards { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.copilot-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-xs);
-  overflow: hidden;
-  display: flex;
-  /* Task 10 */
-  transition: box-shadow 0.15s ease, transform 0.12s ease;
-}
-.copilot-card:hover { box-shadow: var(--shadow-sm); }
-.copilot-card-location, .copilot-card-info { padding: 12px 14px; flex-direction: column; }
-.copilot-card-event { padding: 0; }
-.copilot-card-event .copilot-card-media {
-  width: 64px; flex-shrink: 0;
-  background: var(--brand-soft);
-  display: flex; align-items: center; justify-content: center;
-}
-.copilot-card-event .copilot-card-media img { width: 100%; height: 100%; object-fit: cover; }
-.copilot-card-media-fallback { font-size: 1.4rem; }
-.copilot-card-event .copilot-card-body { padding: 12px 14px; flex: 1; min-width: 0; }
-.copilot-card-body { display: flex; flex-direction: column; gap: 3px; }
-.copilot-card-title { font-weight: 700; font-size: 0.86rem; color: var(--ink); }
-.copilot-card-subtitle { font-size: 0.74rem; color: var(--muted); }
-.copilot-card-meta-row { display: flex; gap: 10px; font-size: 0.74rem; color: var(--brand); font-weight: 600; margin-top: 2px; }
-.copilot-card-desc { font-size: 0.78rem; color: var(--ink-2); line-height: 1.4; margin-top: 2px; }
-.copilot-card-desc-clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.copilot-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-
-/* Task 6 — Input row: comfortable spacing, always visible send */
-.copilot-sheet-input-row {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  flex-shrink: 0;
-  align-items: center;
-  background: var(--surface);
-}
-.copilot-input {
-  flex: 1;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 999px;
-  padding: 11px 18px;
-  font-size: 0.9rem;
-  background: var(--canvas);
-  color: var(--ink);
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.copilot-input::placeholder { color: var(--muted-2); }
-.copilot-input:focus {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px var(--brand-soft);
-}
-.copilot-send-btn {
-  width: 44px; height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: var(--brand);
-  color: #fff;
-  font-size: 1rem;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  opacity: 0.4;
-  transition: opacity 0.18s ease, transform 0.15s ease, background 0.15s ease;
-}
-.copilot-send-btn-active { opacity: 1; }
-.copilot-send-btn-active:hover { background: var(--brand-strong); }
-.copilot-send-btn:not(:disabled):active { transform: scale(0.88); }
-.copilot-send-btn:disabled { cursor: default; }
 
 /* Task 3 — Global dark-mode-safe inputs (comprehensive: caret, autofill, placeholder, selection) */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
@@ -3856,31 +3426,15 @@ select:-webkit-autofill {
   caret-color: var(--ink);
 }
 .admin-input::placeholder { color: var(--muted); opacity: 1; }
-/* Copilot chat input */
-.copilot-input {
-  color: var(--ink) !important;
-  caret-color: var(--ink) !important;
-}
-.copilot-input::placeholder { color: var(--muted-2) !important; opacity: 1 !important; }
-
 @media (min-width: 720px) {
-  .copilot-fab-stack {
+  .nav-recenter-control {
     right: calc(24px + var(--safe-r));
     bottom: calc(var(--sheet-h, 128px) + 18px + env(safe-area-inset-bottom, 0px));
-  }
-  .copilot-sheet {
-    left: auto;
-    right: calc(24px + var(--safe-r));
-    bottom: 100px;   /* above the 56px Copilot FAB + 24px bottom + gap */
-    width: 380px;
-    max-height: 68vh;
-    border-radius: var(--radius-xl);
-    border: 1px solid var(--line);
   }
 }
 
 /* P9 — Safe-area inset support for devices with home indicator / notch.
-   copilot-fab-stack / nav-exit-btn / recenter-btn safe-area handling now
+   Recenter and exit button safe-area handling
    lives directly in their own `bottom` formulas (Phase 4.2) instead of
    here, so there's one definition per element instead of two that can
    drift apart. */
@@ -3888,94 +3442,12 @@ select:-webkit-autofill {
   .nav-bottom-sheet {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .copilot-sheet-input-row {
-    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
-  }
   .results-sheet {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .schedule-page {
     padding-bottom: max(80px, calc(60px + env(safe-area-inset-bottom, 0px)));
   }
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   PHASE 2 — Campus Copilot Intelligence & Event Experience
-   ═══════════════════════════════════════════════════════════════ */
-
-/* ── P25: FAB stack above browse bottom sheet — Phase 4.2 superseded this
-   with the dynamic --sheet-h formula on .copilot-fab-stack itself (and
-   on .leaflet-top.leaflet-left near the top of this file), so the old
-   hardcoded `38%` / `80px` guesses that desynced from the sheet's real
-   height are gone rather than left as competing rules. ── */
-
-/* ── P27: Copilot sheet — keyboard-safe flex layout ───────────────────── */
-.copilot-sheet {
-  max-height: 72dvh;   /* dynamic viewport height shrinks with keyboard */
-  display: flex;
-  flex-direction: column;
-}
-.copilot-sheet-messages {
-  flex: 1;
-  min-height: 0;       /* required for flex child to scroll */
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-.copilot-sheet-input-row {
-  flex-shrink: 0;      /* never squash the input row */
-}
-
-/* ── P20: Compact welcome screen ──────────────────────────────────────── */
-.copilot-welcome {
-  padding: 20px 16px 8px;
-  text-align: center;
-}
-.copilot-welcome-icon { font-size: 2rem; margin-bottom: 6px; }
-.copilot-welcome-title { font-size: 1.1rem; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
-.copilot-welcome-subtitle { font-size: 0.8rem; color: var(--muted); margin-bottom: 14px; }
-.copilot-starters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-
-/* ── P19: Suggestion chips ─────────────────────────────────────────────── */
-.copilot-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-  padding-left: 2px;
-}
-.copilot-suggestion-chip {
-  font-size: 0.76rem;
-  padding: 5px 10px;
-  border-radius: 20px;
-  border: 1px solid var(--brand);
-  background: transparent;
-  color: var(--brand);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-  white-space: nowrap;
-}
-.copilot-suggestion-chip:hover,
-.copilot-suggestion-chip:active {
-  background: var(--brand);
-  color: #fff;
-}
-
-/* ── Event card: status badge + ETA ───────────────────────────────────── */
-.copilot-card-badge {
-  display: inline-block;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border-radius: 20px;
-  padding: 2px 8px;
-  margin-bottom: 4px;
-}
-.copilot-card-eta {
-  font-size: 0.74rem;
-  color: var(--brand);
-  font-weight: 600;
-  margin: 2px 0 4px;
 }
 
 /* ── P21: Arrival venue events ──────────────────────────────────────────── */
@@ -4067,19 +3539,6 @@ select:-webkit-autofill {
   font-size: 1.2rem;
   color: var(--muted);
   flex-shrink: 0;
-}
-
-/* ── P30: Info card polish ──────────────────────────────────────────────── */
-.copilot-card-info {
-  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
-  border-left: 3px solid var(--brand);
-}
-.copilot-card-info .copilot-card-title {
-  color: var(--brand);
-}
-.copilot-card-info .copilot-card-desc {
-  white-space: pre-line;
-  line-height: 1.55;
 }
 
 /* ── P28: Safe-area on arrival card buttons ─────────────────────────────── */
@@ -4198,11 +3657,7 @@ select:-webkit-autofill {
   color: #94A3B8;
 }
 
-/* ── Recenter button — Phase 4.2: now a flex child of .copilot-fab-stack
-   (see Home.jsx + that rule) instead of an independently `fixed`-position
-   element, so it physically cannot overlap the Copilot FAB — the flex
-   column's own `gap` keeps them apart, and one shared `bottom` on the
-   parent moves both together. ── */
+/* ── Recenter button ── */
 .recenter-btn {
   position: relative;
   z-index: 900;
@@ -4259,11 +3714,6 @@ select:-webkit-autofill {
 /* ── Heading-up: keep zoom controls readable ─────────────────────────────── */
 /* leaflet-rotate counter-rotates the controls automatically via the
    rotate-pane architecture — no additional CSS override needed */
-
-/* ── Recenter button positioning — Phase 4.2: fully dynamic now via
-   .copilot-fab-stack's `bottom: calc(var(--sheet-h, 0px) + ...)` formula;
-   no separate safe-area override needed since that formula already
-   includes env(safe-area-inset-bottom). ── */
 
 /* ── Mobile sizing ────────────────────────────────────────────────────────── */
 @media (max-width: 430px) {
@@ -4356,8 +3806,7 @@ select:-webkit-autofill {
 
 /* ═══════════════════════════════════════════════════════════════
    PHASE 4.2 — New component styles
-   (VenueMenuCard, PosterManager, VenueMenuAdmin, Copilot menu
-    card, and SSN logo integration)
+   (VenueMenuCard, PosterManager, VenueMenuAdmin, and SSN logo)
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── VenueMenuCard (route preview panel) ────────────────────────────────── */
@@ -4744,52 +4193,11 @@ select:-webkit-autofill {
   flex-wrap: wrap;
 }
 
-/* ── Copilot menu image in location card ────────────────────────────────── */
-.copilot-card-menu-img-wrap {
-  position: relative;
-  width: 100%;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  overflow: hidden;
-  max-height: 140px;
-}
-.copilot-card-menu-img {
-  display: block;
-  width: 100%;
-  height: 140px;
-  object-fit: cover;
-  object-position: top;
-}
-.copilot-card-menu-badge {
-  position: absolute;
-  bottom: 6px;
-  left: 8px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #fff;
-  background: rgba(0,0,0,0.5);
-  padding: 2px 8px;
-  border-radius: 999px;
-  backdrop-filter: blur(4px);
-}
-.copilot-card-menu-desc {
-  font-size: 0.78rem;
-  color: var(--ink-2);
-  margin-top: 2px;
-}
-.copilot-card-menu-empty {
-  font-size: 0.78rem;
-  color: var(--muted);
-  margin-top: 2px;
-}
-.copilot-card-menu-error {
-  color: var(--danger, #dc2626);
-}
-
 /* ---------- Reduced motion ---------- */
 /* Animation-smoothing pass: the app had zero prefers-reduced-motion
    support anywhere, across 55 transitions and 19 keyframe animations —
    including several infinite/looping ones (gps-pulse, dest-pulse,
-   accuracy-breathe, pulse-dot, copilot-pulse, copilot-typing,
+   accuracy-breathe, pulse-dot,
    skeleton-shimmer) that are exactly the category most likely to bother
    someone with vestibular motion sensitivity, or who's simply set this
    OS-level preference. Standard blanket reset — collapses every

@@ -17,8 +17,9 @@ for (let z = 14; z <= 19; z++) {
   }
 }
 assert.equal(serialized({ url: new URL('https://other.invalid/17/1/1.png') }), false)
-const snapshotURL = new URL('https://project.supabase.co/storage/v1/object/public/snapshots/closures.json')
-assert(snapshots[0].urlPattern({ url: snapshotURL }))
+const snapshotURL = new URL('https://campus.test/snapshots/campus.json')
+assert(snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: true }))
+assert(!snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: false }))
 const fallbackPlugin = snapshots[0].options.plugins.find(p => p.cachedResponseWillBeUsed)
 const fallback = await fallbackPlugin.cachedResponseWillBeUsed({ cachedResponse: Response.json({ schema: 1, data: [] }) })
 assert.equal(fallback.headers.get('X-SSN-Snapshot-Source'), 'sw-cache')

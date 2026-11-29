@@ -2,9 +2,8 @@
  * frontend/src/data/dataClient.js  --  W2: snapshot-first data layer
  *
  * Read-mostly datasets come from static JSON instead of the FastAPI backend:
- *   baked at build time (same-origin, served by Vercel):  /data/locations.json, /data/graph.json
- *   live snapshots (public Supabase Storage bucket `snapshots`, base URL from
- *   VITE_SNAPSHOT_BASE_URL):  schedule.json, menus.json, closures.json, posters.json
+ *   baked at build time: /data/locations.json and /data/graph.json
+ *   published together by the Worker: /snapshots/campus.json
  *
  * Every function resolves to EXACTLY the shape the matching api.js function resolved to
  * before (arrays of venues / events / road segments, the raw graph object, one menu row),
@@ -23,7 +22,7 @@
  * ('locations', 'events', 'road-segments', 'graph' in offline/offlineBundle.js), so offline routing and
  * the old fallbacks keep working. Admin screens do NOT use this file; they stay on the live API.
  *
- * Env: VITE_SNAPSHOT_BASE_URL   e.g. https://<ref>.supabase.co/storage/v1/object/public/snapshots
+ * Env: VITE_SNAPSHOT_BASE_URL for split-host development and test fixtures
  *      VITE_SNAPSHOT_BUCKET_SECONDS (optional)  if > 0, appends ?b=<time bucket> to live-snapshot URLs
  *                                    to bound staleness when the CDN won't revalidate (see handoff).
  */
@@ -33,7 +32,9 @@ import { cacheBundleResource, getCachedBundleResource, setNavigationStatus,
 import { loadGraph } from '../routing/graphData'
 
 const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/, '')
+const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
 const BUCKET_S = Number(import.meta.env.VITE_SNAPSHOT_BUCKET_SECONDS) || 0
+let bundleFetch
 
 const MIN = 60_000
 const DATASETS = {
@@ -110,12 +111,24 @@ function validShape(name, data) {
 // ── network sources ───────────────────────────────────────────────────────
 async function fetchSnapshot(name, timeoutMs) {
   const def = DATASETS[name]
-  if (!def.baked && !SNAP_BASE) throw new Error('VITE_SNAPSHOT_BASE_URL not set')
+  if (!def.baked && !SNAP_BASE && !COMBINED) throw new Error('VITE_SNAPSHOT_BASE_URL not set')
   let url = def.baked ? def.file : `${SNAP_BASE}${def.file}`
   if (!def.baked && BUCKET_S > 0) url += `?b=${Math.floor(Date.now() / (BUCKET_S * 1000))}`
   // Live snapshots: conditional request (cheap 304s) so the browser's own max-age can't add
   // another minute of staleness on top of the CDN's. Baked files use normal HTTP/SW caching.
-  const { res, json } = await timedJSON(url, def.baked ? {} : { cache: 'no-cache' }, timeoutMs)
+  let res, json
+  if (!def.baked && COMBINED) {
+    if (!bundleFetch || Date.now() - bundleFetch.started >= 4000) {
+      const current = { started: Date.now(), promise: timedJSON('/snapshots/campus.json', {}, timeoutMs) }
+      bundleFetch = current
+      current.promise.catch(() => { if (bundleFetch === current) bundleFetch = undefined })
+    }
+    const result = await bundleFetch.promise
+    res = result.res
+    json = result.json?.[name]
+  } else {
+    ;({ res, json } = await timedJSON(url, def.baked ? {} : { cache: 'no-cache' }, timeoutMs))
+  }
   if (!res.ok) throw httpError(`snapshot ${name}: HTTP ${res.status}`, res.status)
   if (def.baked) {
     if (!validShape(name, json)) throw new Error(`snapshot ${name}: bad data shape`)
@@ -191,7 +204,7 @@ function revalidate(name, timeoutMs = 6000) {
         // refresh into a request to Render. Empty schedules are valid caches.
         // Hydrate here too: a subscriber can refresh before the first getter.
         const cached = mem[name] || await hydrate(name)
-        if (cached) throw error
+        if (cached || (COMBINED && !DATASETS[name].baked)) throw error
         res = await fetchLive(name, timeoutMs)
       }
       return commit(name, res)
@@ -241,6 +254,7 @@ export function noteAdminMutation(path, method) {
     : pathname.startsWith('/api/admin/events') ? ['schedule', 'posters']
     : pathname.startsWith('/api/admin/road-segments') ? ['closures']
     : /^\/api\/admin\/locations\/[^/]+\/menu$/.test(pathname) ? ['menus'] : []
+  if (names.length) bundleFetch = undefined
   for (const name of names) {
     // Non-blocking storage invalidation, never a new live API call on a write.
     ;(async () => {
@@ -278,26 +292,6 @@ export async function getSchedule({ fest, date } = {}) {
   if (fest) list = list.filter((e) => (e.fest || '').toLowerCase() === fest.toLowerCase())
   if (date) list = list.filter((e) => e.date === date)
   return list
-}
-
-/** Chat reads only existing memory/IndexedDB data. Unlike load(), this never
- * revalidates, polls or falls back to Render, even on an empty device. */
-export async function getSavedSchedule() {
-  const st = mem.schedule || await hydrate('schedule')
-  if (!st) throw httpError('No schedule is saved on this phone yet. Open Fest Schedule while connected, then ask again.', 503)
-  return clone(st.data)
-}
-
-export async function getSavedVenueMenu(venueId, date) {
-  const d = date || utcToday()
-  const st = mem.menus || await hydrate('menus')
-  const { date_from: from, date_to: to, future_complete: complete } = st?.meta || {}
-  if (!st || !from || d < from || !(complete === true || (to && d <= to))) {
-    throw httpError('No menu information for this date is saved on this phone. Open the venue while connected to refresh it.', 503)
-  }
-  const row = st.data?.[venueId]?.[d]
-  if (!row) throw httpError("Today's menu has not been uploaded in the saved data.", 404)
-  return clone(row)
 }
 
 /** Same object as GET /api/events/{id}: location is the full venue row. 404 error if unknown. */
@@ -365,6 +359,7 @@ export async function getPosters() {
  *  Render image request because a cached envelope lacks qr_ids. The admin QR
  *  download still uses the authenticated dashboard's live endpoint. */
 export function qrUrl(eventId) {
+  if (COMBINED) return `/api/events/${encodeURIComponent(eventId)}/qr`
   if (SNAP_BASE) return `${SNAP_BASE}/qr/${encodeURIComponent(eventId)}.png`
   return `${API_BASE}/api/events/${encodeURIComponent(eventId)}/qr`
 }

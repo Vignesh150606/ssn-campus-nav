@@ -11,7 +11,7 @@
  *
  * Unchanged:
  *  - GPX / KML / Dijkstra / routing graph — not touched
- *  - Campus Copilot, Supabase, events, search — not touched
+ *  - Events and search are handled by their own components
  *  - Voice guidance, rerouting logic — not touched
  */
 

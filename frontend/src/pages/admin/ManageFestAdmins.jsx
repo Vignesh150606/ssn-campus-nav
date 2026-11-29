@@ -24,7 +24,7 @@ const ACTION_LABEL = {
 }
 
 // Shown once, right after creating an account or resetting a password —
-// bcrypt is one-way, so a freshly generated password can never be shown
+// Only the digest is stored, so a freshly generated access key is shown
 // again after this. copy-to-clipboard is a plain best-effort convenience;
 // falls back silently to "just select the text" on browsers/contexts
 // without Clipboard API access (e.g. non-HTTPS).
@@ -40,11 +40,11 @@ function GeneratedCredentialPanel({ username, password, onDismiss }) {
   return (
     <div style={{background:'#2E9E5B18',border:'1px solid #2E9E5B',borderRadius:12,padding:'14px 16px',marginBottom:14}}>
       <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.88rem',color:'var(--ink)',marginBottom:6}}>
-        Save these credentials now — the password won't be shown again
+        Save these credentials now. The access key is shown once.
       </div>
       <div style={{fontFamily:'monospace',fontSize:'0.88rem',color:'var(--ink)',marginBottom:2}}>Username: <strong>{username}</strong></div>
       <div style={{fontFamily:'monospace',fontSize:'0.88rem',color:'var(--ink)',display:'flex',alignItems:'center',gap:8}}>
-        Password: <strong style={{userSelect:'all'}}>{password}</strong>
+        Access key: <strong style={{userSelect:'all',overflowWrap:'anywhere'}}>{password}</strong>
         <button onClick={copy} style={{...pill,padding:'3px 10px',fontSize:'0.7rem',background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>
           {copied ? '✓ Copied' : 'Copy'}
         </button>
@@ -61,7 +61,6 @@ export default function ManageFestAdmins({ token, flash }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [newUsername, setNewUsername] = useState('')
-  const [newPassword, setNewPassword] = useState('')  // blank = auto-generate
   const [creating, setCreating] = useState(false)
   const [reveal, setReveal] = useState(null)  // {username, password} shown once after create/reset
   const [showAudit, setShowAudit] = useState(false)
@@ -91,9 +90,9 @@ export default function ManageFestAdmins({ token, flash }) {
     setCreating(true)
     try {
       const res = await adminFetch('/api/admin/fest-admins', 'POST',
-        { username, password: newPassword.trim() || null }, token)
+        { username }, token)
       flash?.(res.message)
-      setNewUsername(''); setNewPassword('')
+      setNewUsername('')
       if (res.generated_password) setReveal({ username: res.username, password: res.generated_password })
       load()
     } catch (e) { flash?.(e.message, true) }
@@ -109,11 +108,10 @@ export default function ManageFestAdmins({ token, flash }) {
   }
 
   async function resetPassword(a) {
-    const typed = window.prompt(`New password for '${a.username}'? Leave blank to auto-generate one.`, '')
-    if (typed === null) return  // cancelled
+    if (!window.confirm(`Replace the access key for '${a.username}' and end their active sessions?`)) return
     try {
       const res = await adminFetch(`/api/admin/fest-admins/${a.id}/reset-password`, 'POST',
-        { password: typed.trim() || null }, token)
+        {}, token)
       flash?.(res.message)
       if (res.generated_password) setReveal({ username: a.username, password: res.generated_password })
     } catch (e) { flash?.(e.message, true) }
@@ -146,8 +144,6 @@ export default function ManageFestAdmins({ token, flash }) {
         <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}}>
           <input type="text" placeholder="Username (e.g. cse-coordinator)" value={newUsername}
             onChange={e=>setNewUsername(e.target.value)} style={{...inputStyle,flex:'1 1 200px'}} />
-          <input type="text" placeholder="Password (blank = auto-generate)" value={newPassword}
-            onChange={e=>setNewPassword(e.target.value)} style={{...inputStyle,flex:'1 1 220px'}} />
         </div>
         <button onClick={createAdmin} disabled={creating}
           style={{...pill,background:'var(--brand)',color:'#fff',padding:'9px 20px'}}>
@@ -184,7 +180,7 @@ export default function ManageFestAdmins({ token, flash }) {
               </button>
               <button onClick={()=>resetPassword(a)}
                 style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>
-                🔑 Reset Password
+                Replace access key
               </button>
               <button onClick={()=>deleteAdmin(a)}
                 style={{...pill,background:'transparent',border:'1px solid #D7263D',color:'#D7263D'}}>

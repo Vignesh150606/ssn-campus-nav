@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { cloudflare } from '@cloudflare/vite-plugin'
 import snapshotCaching from './pwa/runtimeCaching.snapshots.js'
 import tilesCaching from './pwa/runtimeCaching.tiles.js'
 import shellCaching from './pwa/runtimeCaching.shell.js'
@@ -48,6 +49,7 @@ function adminEntryRewrite(server) {
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
+  const cloudflareBuild = process.env.SSN_CLOUDFLARE_BUILD === '1'
   const adminOnlyAssets = new Set(['admin/index.html'])
   // Item 18 (strengthened) — apiBase.js already throws at module-load time
   // in the browser if a production build shipped without VITE_API_BASE,
@@ -59,37 +61,47 @@ export default defineConfig(({ command, mode }) => {
   // STEP directly, the same way a misconfigured Render deploy fails at
   // backend startup (see qr_generator.py's FRONTEND_BASE_URL guard), and
   // never goes live at all.
-  if (command === 'build' && mode === 'production') {
+  if (command === 'build' && mode === 'production' && !cloudflareBuild) {
     const env = loadEnv(mode, process.cwd(), 'VITE_')
     if (!env.VITE_API_BASE) {
       throw new Error(
         'VITE_API_BASE is not set for this production build. Set it in ' +
-        "your deployment platform's environment variables (see README.md " +
-        '/ SUPABASE_MIGRATION.md) — without it the build would ship ' +
+        "your deployment environment or use npm run build:cloudflare. Without it the build would ship " +
         'permanently pointed at 127.0.0.1:8000, which does not exist for ' +
         'real visitors.'
       )
     }
   }
 
-  return {
-  build: {
+  const clientBuild = {
     rollupOptions: {
       input: {
         visitor: fileURLToPath(new URL('./index.html', import.meta.url)),
         admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
       },
     },
-  },
+  }
+  return {
+  ...(cloudflareBuild ? { environments: { client: { build: clientBuild } } } : { build: clientBuild }),
   // A deployment identifier, not a periodic backend graph request.
   define: {
+    ...(cloudflareBuild ? {
+      'import.meta.env.VITE_CLOUDFLARE': 'true',
+      'import.meta.env.VITE_API_BASE': '""',
+      'import.meta.env.VITE_SNAPSHOT_BASE_URL': '""',
+      'import.meta.env.VITE_SNAPSHOT_BUCKET_SECONDS': '""',
+      'import.meta.env.VITE_DEV_MODE': '"false"',
+      'import.meta.env.VITE_ANALYTICS_ENABLED': JSON.stringify(process.env.VITE_ANALYTICS_ENABLED === 'true' ? 'true' : 'false'),
+    } : {}),
     'import.meta.env.CAMPUS_GRAPH_VERSION': JSON.stringify(createHash('sha256')
       .update(JSON.stringify(JSON.parse(readFileSync(new URL('./public/data/graph.json', import.meta.url), 'utf8'))))
       .digest('hex')),
   },
   plugins: [
+    ...(cloudflareBuild ? [cloudflare()] : []),
     {
       name: 'isolate-admin-precache',
+      applyToEnvironment: env => env.name === 'client',
       configureServer: adminEntryRewrite,
       configurePreviewServer: adminEntryRewrite,
       generateBundle(_options, bundle) {
@@ -168,9 +180,6 @@ export default defineConfig(({ command, mode }) => {
         ],
       },
       workbox: {
-        // The small, content-hashed model binary is a local PWA asset. Worker
-        // JavaScript is already included by the default extension set.
-        globPatterns: ['**/*.{js,css,html,bin}'],
         manifestTransforms: [async entries => ({
           manifest: entries.filter(entry => !adminOnlyAssets.has(entry.url.replace(/^\//, ''))),
           warnings: [],
@@ -242,16 +251,16 @@ export default defineConfig(({ command, mode }) => {
             },
           },
           {
-            // Poster/venue-menu images served from Supabase Storage.
+            // Poster and venue menu image files hosted by the app.
             // Stale-while-revalidate: show whatever's cached immediately
             // (so a venue card never blocks on a slow image), refresh it
             // in the background for next time — appropriate here since,
             // unlike locations/events/routes, a slightly-stale poster
             // image has no correctness impact.
-            urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co') && url.pathname.includes('/storage/'),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/media/'),
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'supabase-images',
+              cacheName: 'campus-media-v1',
               expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },

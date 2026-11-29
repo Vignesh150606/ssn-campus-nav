@@ -12,13 +12,12 @@
 // main.py; fail loudly at load time instead, the same way.
 const envApiBase = import.meta.env.VITE_API_BASE
 
-if (import.meta.env.PROD && !envApiBase) {
+if (import.meta.env.PROD && !envApiBase && !import.meta.env.VITE_CLOUDFLARE) {
   throw new Error(
     'VITE_API_BASE is not set in this production build. Set it in your ' +
-    "deployment platform's environment variables (see README.md / " +
-    'SUPABASE_MIGRATION.md) and rebuild — without it every API call would ' +
+    "deployment environment or use npm run build:cloudflare. Without it every API call would " +
     'silently target 127.0.0.1:8000, which does not exist for real visitors.'
   )
 }
 
-export const API_BASE = envApiBase || 'http://127.0.0.1:8000'
+export const API_BASE = import.meta.env.VITE_CLOUDFLARE ? '' : (envApiBase || 'http://127.0.0.1:8000')

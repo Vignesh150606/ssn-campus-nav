@@ -361,6 +361,28 @@ function roundedEta(realDist) {
   return round1(realDist / WALKING_MPS / 60)
 }
 
+/** Diagnostics share the routing engine's exact weights and snap rules. */
+export function snapForDestination(graph, segments, lat, lng, to, accuracy) {
+  return nearestNode(graph, lat, lng, buildAdj(graph, segments, to), to, accuracy)
+}
+
+export function inspectRoute(graph, segments, from, to) {
+  const adj = buildAdj(graph, segments, to)
+  if (!adj.has(from) || !adj.has(to)) throw new Error('Location has no road connection.')
+  const { dist, prev } = dijkstra(adj, from, to)
+  if (!dist.has(to)) throw new Error('No path between these locations.')
+  const sequence = reconstruct(prev, from, to)
+  const { nodeById } = derive(graph)
+  return {
+    from, to, total_distance_m: round1(dist.get(to)), node_sequence: sequence,
+    hops: sequence.map((id, index) => {
+      const node = nodeById.get(id)
+      const link = adj.get(id)?.find(edge => edge[0] === sequence[index + 1])
+      return { node: id, lat: node?.lat ?? null, lng: node?.lng ?? null, distance_to_next_m: link ? round1(link[1]) : null }
+    }),
+  }
+}
+
 /** router.py find_route — same keys as Python's result. */
 export function findRoute(graph, roadSegments, fromId, toId) {
   const adj = buildAdj(graph, roadSegments, toId)

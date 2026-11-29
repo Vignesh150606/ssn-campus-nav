@@ -1,5 +1,7 @@
 # Local campus navigation
 
+> This records the earlier Vercel/Render rollout. The current app runs on Cloudflare and the chatbot has been removed. See [Cloudflare operations](CLOUDFLARE.md) for current checks.
+
 Core navigation no longer calls `/api/route`, location search, health or auth.
 `clientRouting.prepareClientRouting()` hydrates destinations and road status,
 then loads the latest valid IndexedDB graph. Later routes and GPS reroutes read

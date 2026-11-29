@@ -20,7 +20,7 @@
  * conditional content (which of the 3 tiers' markup is mounted) doesn't
  * thrash mid-gesture.
  *
- * Priority 1 (Phase 4.4) — root cause of "Exit / Campus Copilot buttons
+ * Priority 1 (Phase 4.4) — root cause of "Exit / map controls
  * overlap the sheet in certain tiers": Home.jsx mounts THREE of these
  * (nav / route-preview / browse), and React's rules of hooks mean all
  * three are always live — only one sheet's DOM is ever rendered at a
@@ -96,7 +96,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
   const [measuredBoxHeight, setMeasuredBoxHeight] = useState(null)
   const maxH = measuredBoxHeight ?? boxHeight ?? Math.max(snapPeeks.collapsed, snapPeeks.half, snapPeeks.full)
 
-  // Bug fix — root cause of "Home UI (chat FAB / tracking button / sheet
+  // Bug fix — root cause of "Home UI (tracking button / sheet
   // height) doesn't restore after Exit Navigation": this used to be a
   // `useRef` node + a `useEffect(..., [])` that bound the ResizeObserver
   // ONCE, to whichever node was on `sheetRef.current` at Home's very first
@@ -113,7 +113,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
   // first render (navMode starts false) and never gets a second attempt.
   // A callback ref re-fires on every attach/detach, so it self-heals on
   // every remount, not just the first mount — the same fix
-  // `useElementHeightVar` (driving `--fab-stack-h`) already uses for this
+  // `useElementHeightVar` (driving `--recenter-h`) already uses for this
   // identical scenario; see that hook's header comment.
   const sheetRef = useCallback((node) => {
     if (roRef.current) { roRef.current.disconnect(); roRef.current = null }
@@ -150,7 +150,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
     //
     // Bug fix (production UX hardening, round 2) — the forceZero effect
     // below patches ONE specific known cause (Home.jsx's .empty CSS
-    // class), but the report that the chat FAB/zoom control still go
+    // class), but the report that the zoom control still goes
     // stale after other transitions (e.g. viewing a location) means
     // there's at least one more case forceZero doesn't cover. Rather than
     // chase down and individually wire every CSS rule that can shrink a
@@ -187,12 +187,11 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
     }
   }, [active])
 
-  // Bug fix (production UX hardening) — root cause of "floating chat
-  // button jumps to the middle of the screen": Home.jsx forces the browse
+  // Bug fix (production UX hardening) — Home.jsx forces the browse
   // sheet's box to height:0 via a CSS class (.results-sheet.empty) when
   // there's nothing to show, but that's a CSS-only override this hook has
   // no way to know about — --sheet-h kept reporting whatever peek (e.g.
-  // ~300px for the 'half' tier) was last committed, so .copilot-fab-stack
+  // ~300px for the 'half' tier) was last committed, so .nav-recenter-control
   // and the zoom control, which both position themselves at
   // `bottom: calc(var(--sheet-h) + gap)`, kept floating that far above
   // the real (now zero-height) bottom edge instead of dropping down with

@@ -98,7 +98,7 @@ export const LOCATION_DISPLAY_NAMES = {
   'main-canteen':       'Main Canteen',
   // Priority 4 — these three always come from the single shared map in
   // constants.js so this list can't silently drift out of sync with the
-  // rest of the app (Fest Schedule, Copilot, Search, Map, Food Menu, etc).
+  // rest of the app (Fest Schedule, Search, Map, Food Menu, etc).
   ...LOCATION_NAME_OVERRIDES,
 }
 

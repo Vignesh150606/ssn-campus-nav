@@ -1,20 +1,2 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-qrcode[pil]==7.4.2
-
-# Phase 3 — Supabase production backend
-supabase==2.18.1
-python-dotenv==1.0.1
-PyJWT==2.10.1
-passlib[bcrypt]==1.7.4
-bcrypt==4.2.0
-python-multipart==0.0.9
-
-# Runtime: snapshot Storage uploads; also used by FastAPI TestClient.
-httpx==0.27.2
-
-# Doc-generation-only — needed by scripts/generate_graph_docs.py to render
-# graph.png/graph.svg. Not required to run the app itself; the node/edge
-# list, statistics, and Graphviz/Mermaid exports from that same script
-# work without it.
+# Optional graph document rendering (no production Python service).
 matplotlib==3.10.8

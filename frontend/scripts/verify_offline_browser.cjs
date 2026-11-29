@@ -8,7 +8,7 @@ const base = process.env.NAV_TEST_URL || 'http://127.0.0.1:4174'
 const data = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../public/data', `${name}.json`), 'utf8'))
 const graph = data('graph')
 let servedGraph = graph
-let routeRequests = 0, healthRequests = 0, graphRequests = 0, chatRequests = 0
+let routeRequests = 0, healthRequests = 0, graphRequests = 0
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2iEAAAAASUVORK5CYII=', 'base64')
 
 async function configure(context, backendHealthy = false) {
@@ -17,7 +17,6 @@ async function configure(context, backendHealthy = false) {
     if (url.includes('/api/route?')) routeRequests++
     if (url.includes('/api/health')) healthRequests++
     if (url.includes('/api/graph')) graphRequests++
-    if (url.includes('/api/copilot/chat')) chatRequests++
     if (backendHealthy && url.endsWith('/api/graph')) return route.fulfill({ json: servedGraph })
     return route.fulfill({ status: 503, json: { detail: 'Backend unavailable' } })
   })
@@ -63,17 +62,6 @@ async function headerLayout(page) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['geolocation'], geolocation: { latitude: 12.75137, longitude: 80.204085, accuracy: 5 } })
-    await context.addInitScript(() => {
-      // Observe responses from the real bundled Worker, without recording input.
-      const NativeWorker = window.Worker
-      window.modelResponses = []
-      window.Worker = class extends NativeWorker {
-        constructor(...args) {
-          super(...args)
-          this.addEventListener('message', event => window.modelResponses.push(event.data))
-        }
-      }
-    })
     await configure(context)
     let page = await context.newPage()
     const errors = []
@@ -98,7 +86,6 @@ async function headerLayout(page) {
     })
     assert(caches.some(c => c.urls.some(u => new URL(u).pathname === '/data/graph.json')))
     assert(caches.some(c => c.urls.some(u => new URL(u).pathname === '/data/closures.json')))
-    assert(caches.some(c => c.urls.some(u => new URL(u).pathname.endsWith('.bin'))), 'Model weights must be precached before offline reopen')
     await page.close()
     await context.setOffline(true)
     page = await context.newPage()
@@ -107,74 +94,6 @@ async function headerLayout(page) {
     await page.locator('.location-card').first().waitFor({ timeout: 10000 })
     assert.equal((await graphRecord(page)).hash, record.hash)
     await headerLayout(page)
-    // Seed the same IndexedDB records used by ordinary snapshot downloads.
-    // No app/API request is involved; the next offline session must hydrate them.
-    await page.evaluate(async ({ venue, png }) => {
-      const today = new Date().toISOString().slice(0, 10)
-      await new Promise((resolve, reject) => {
-        const open = indexedDB.open('ssn-campus-offline', 3)
-        open.onsuccess = () => {
-          const db = open.result, tx = db.transaction('bundle-cache', 'readwrite'), store = tx.objectStore('bundle-cache')
-          const put = (key, data) => store.put({ data, cachedAt: Date.now() }, key)
-          put('events', [{ id: 'saved-chat-event', name: 'Saved chat event', date: today,
-            start_time: '09:00', end_time: '17:00', location_id: venue.id, location: venue,
-            poster_url: 'https://images.invalid/uncached-poster.png' }])
-          put('snapshot-meta:schedule', { version: 1, fetchedAt: 0, meta: {} })
-          put('snapshot-menus', { [venue.id]: { [today]: { image_url: 'https://images.invalid/saved-menu.png', description: 'Saved menu description' } } })
-          put('snapshot-meta:menus', { version: 1, fetchedAt: 0, meta: { date_from: today, date_to: today } })
-          tx.oncomplete = () => { db.close(); resolve() }
-          tx.onabort = () => reject(tx.error)
-        }
-        open.onerror = () => reject(open.error)
-      })
-      const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0))
-      await (await caches.open('chat-test-images')).put('https://images.invalid/saved-menu.png', new Response(bytes, { headers: { 'Content-Type': 'image/png' } }))
-    }, { venue: data('locations').find(l => l.id === 'main-canteen'), png: png.toString('base64') })
-    await page.reload()
-    await page.locator('.location-card').first().waitFor()
-    await page.getByRole('button', { name: 'Open campus assistant' }).click()
-    const chatNetwork = []
-    const recordChatRequest = request => {
-      if (/\/api\/|storage\.invalid|images\.invalid/.test(request.url())) chatNetwork.push(request.url())
-    }
-    page.on('request', recordChatRequest)
-    const chat = page.locator('.copilot-input')
-    await chat.fill('Does this work offline?'); await chat.press('Enter')
-    await page.locator('.copilot-msg-assistant').filter({ hasText: 'Open the app once with internet' }).waitFor()
-    await chat.fill('Where is the library?'); await chat.press('Enter')
-    await page.locator('.copilot-cards').filter({ hasText: 'Library' }).waitFor()
-    for (const [question, expected] of [
-      ['Thanks!', /You.re welcome/],
-      ['Tell me more about it', /Main library with reading halls/],
-      ['I do not want to cancel navigation', /won.t change your navigation/],
-      ['How are you?', /ready to help you get around SSN/],
-      ['Can I use this without internet?', /Open the app once with internet/],
-      ['What time does the library close?', /do not have verified opening hours/],
-      ['Where is CSE?', /CSE Block/],
-    ]) {
-      await chat.fill(question); await chat.press('Enter')
-      await page.locator('.copilot-msg-assistant').last().filter({ hasText: expected }).waitFor()
-      assert(await page.getByRole('dialog', { name: 'Campus Copilot chat' }).isVisible(), 'Negated actions must not close chat')
-    }
-    assert.equal(await page.locator('.copilot-msg-assistant').last().locator('.copilot-card').count(), 1, 'Exact CSE request must not include ECE/auditorium')
-    await page.waitForFunction(() => window.modelResponses.some(r => r.type === 'prediction'))
-    const modelReply = await page.evaluate(() => window.modelResponses.find(r => r.type === 'prediction'))
-    assert.equal(modelReply.result.accepted, false, 'Prototype must not override rule-based replies')
-    assert(await page.evaluate(() => window.modelResponses.some(r => r.type === 'ready' && r.labels === 39)))
-    await chat.fill('My bottle is empty, any refill spot?'); await chat.press('Enter')
-    await page.locator('.copilot-msg-assistant').last().filter({ hasText: "I'm not certain I understood" }).waitFor()
-    await page.locator('.copilot-msg-assistant').last().getByRole('button', { name: 'Find drinking water', exact: true }).click()
-    await page.locator('.copilot-msg-assistant').last().filter({ hasText: /water station/ }).waitFor()
-    assert(await page.getByRole('dialog', { name: 'Campus Copilot chat' }).isVisible(), 'Model confirmation must not start navigation')
-    await chat.fill('fest schedule'); await chat.press('Enter')
-    await page.locator('.copilot-card-title').filter({ hasText: 'Saved chat event' }).waitFor()
-    await chat.fill('show main canteen menu'); await chat.press('Enter')
-    await page.locator('.copilot-card-menu-desc').filter({ hasText: 'Saved menu description' }).waitFor()
-    await page.waitForFunction(() => document.querySelector('.copilot-card-menu-img')?.src.startsWith('blob:'))
-    assert.deepEqual(chatNetwork, [], 'Chat turns and cached images must never request API, Storage or remote images')
-    page.off('request', recordChatRequest)
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
-    assert.equal(chatRequests, 0, 'Offline chatbot must not request backend classification')
     if (!await page.locator('.location-btn.active').count()) await page.locator('.location-btn').click()
     await page.locator('.location-btn.active').waitFor()
     await directions(page)
@@ -273,7 +192,7 @@ async function headerLayout(page) {
     assert.equal(graphRequests, 0)
     await updates.close()
     servedGraph = graph
-    console.log('PASS: real IndexedDB deployment graph update; offline chat/cards; reconnect preserves active navigation; ZERO backend graph/chat requests')
+    console.log('PASS: real IndexedDB deployment graph update; reconnect preserves active navigation; ZERO backend graph requests')
 
     const empty = await browser.newContext()
     await configure(empty)

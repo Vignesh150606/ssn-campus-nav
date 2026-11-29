@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { displayLocationName } from '../constants'
 import { noteAdminMutation } from '../data/dataClient'
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000'
+import { API_BASE } from '../apiBase'
 
 async function apiFetch(path, options = {}, token) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -161,16 +161,15 @@ export default function VenueMenuAdmin({ venues, token }) {
         {diag && diag !== undefined && (
           <ul className="venue-menu-admin-diag-list">
             <li className={diag.client_ok ? 'ok' : 'fail'}>
-              {diag.client_ok ? '✓' : '✗'} Supabase client
+              {diag.client_ok ? '✓' : '✗'} Database connection
               {diag.client_error && <> — <code>{diag.client_error}</code></>}
             </li>
             <li className={diag.table_exists ? 'ok' : 'fail'}>
-              {diag.table_exists ? '✓' : '✗'} <code>venue_menus</code> table
+              {diag.table_exists ? '✓' : '✗'} Menu table
               {diag.table_error && <> — <code>{diag.table_error}</code></>}
             </li>
             <li className={diag.bucket_exists ? 'ok' : 'fail'}>
-              {diag.bucket_exists ? '✓' : '✗'} Storage bucket <code>{diag.expected_bucket_name}</code>
-              {diag.bucket_exists && ` (public: ${diag.bucket_public})`}
+              {diag.bucket_exists ? '✓' : '✗'} Image storage <code>{diag.expected_bucket_name}</code>
               {diag.bucket_error && <> — <code>{diag.bucket_error}</code></>}
             </li>
           </ul>

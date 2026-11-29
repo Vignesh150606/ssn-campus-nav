@@ -4,8 +4,8 @@
  * A few event fields (registration_link, poster_url, photo_urls) are
  * admin-supplied text the admin dashboard lets someone paste an external
  * URL into, not just a file upload. Several places render these straight
- * into <a href> / <img src> (EventPage.jsx, the Copilot chat widget's event
- * cards). A `javascript:` URL there would run in a visitor's browser. The
+ * into <a href> / <img src>, for example on the event page.
+ * A `javascript:` URL there would run in a visitor's browser. The
  * backend now rejects anything but http(s) at the API boundary, but this
  * client-side check is a second layer that also covers any row written
  * before that validation existed.

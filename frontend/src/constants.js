@@ -39,7 +39,7 @@ export const LOCATION_NAME_OVERRIDES = {
 /** Canonical display name for a venue/location. Accepts either a location
  *  object ({id, name, ...}) or an id + fallback name pair. Always prefer
  *  this over reading `.name` directly when the value will be shown to a
- *  user (search, map, bottom sheet, navigation, copilot, admin, food menu,
+ *  user (search, map, bottom sheet, navigation, admin, food menu,
  *  route preview, share links — anywhere a venue name appears). */
 export function displayLocationName(locOrId, fallbackName) {
   if (locOrId && typeof locOrId === 'object') {

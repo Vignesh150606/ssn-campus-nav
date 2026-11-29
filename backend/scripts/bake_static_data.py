@@ -1,10 +1,10 @@
 """
-backend/scripts/bake_static_data.py -- bake the build-time datasets for Vercel.
+backend/scripts/bake_static_data.py -- bake the build-time campus datasets.
 
 Writes   frontend/public/data/graph.json       <- backend/data/walkway_graph.json
-         frontend/public/data/locations.json   <- backend/data/locations.json (or Supabase `venues`)
+         frontend/public/data/locations.json   <- backend/data/locations.json
          frontend/public/data/closures.json    <- backend/data/road_segments.json (bootstrap only)
-Vercel serves frontend/public/ at the site root, so these appear at /data/graph.json
+The Worker serves frontend/public/ at the site root, so these appear at /data/graph.json
 and /data/locations.json. The road-status copy is only an offline bootstrap;
 live closures still synchronize independently from snapshots/the API.
 
@@ -14,7 +14,6 @@ GET /api/locations (array of venue rows, sorted by name). Only whitespace is rem
 
 Usage (PowerShell, from the backend folder):
     python scripts/bake_static_data.py                  # locations from the local file
-    python scripts/bake_static_data.py --source db      # locations from Supabase (needs .env)
     python scripts/bake_static_data.py --check          # exit 1 if the baked files are stale
 Run it again whenever walkway_graph.json changes (build_walkway_graph.py) or venues change.
 """
@@ -46,24 +45,9 @@ def load_graph() -> dict:
     return g
 
 
-def load_locations(source: str) -> list:
-    if source == "db":
-        from dotenv import load_dotenv
-        load_dotenv(os.path.join(BACKEND, ".env"))
-        import data_access
-        rows = data_access.get_locations()
-        try:
-            with open(LOC_SRC, encoding="utf-8") as f:
-                file_ids = {l["id"] for l in json.load(f)}
-            db_ids = {l["id"] for l in rows}
-            if file_ids != db_ids:
-                print(f"NOTE: db vs file differ. only in db: {sorted(db_ids - file_ids)}; "
-                      f"only in file: {sorted(file_ids - db_ids)}")
-        except OSError:
-            pass
-    else:
-        with open(LOC_SRC, encoding="utf-8") as f:
-            rows = sorted(json.load(f), key=lambda l: (l.get("name") or "").casefold())  # = ORDER BY name
+def load_locations() -> list:
+    with open(LOC_SRC, encoding="utf-8") as f:
+        rows = sorted(json.load(f), key=lambda l: (l.get("name") or "").casefold())
     if not rows or any("id" not in r or "lat" not in r or "lng" not in r for r in rows):
         sys.exit("locations data looks wrong (empty or rows without id/lat/lng); refusing to bake")
     return rows
@@ -71,14 +55,13 @@ def load_locations(source: str) -> list:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=("file", "db"), default="file")
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--check", action="store_true", help="don't write; exit 1 if outputs differ")
     a = ap.parse_args()
 
     with open(os.path.join(BACKEND, "data", "road_segments.json"), encoding="utf-8") as f:
         closures = json.load(f)
-    outputs = {"graph.json": dumps(load_graph()), "locations.json": dumps(load_locations(a.source)),
+    outputs = {"graph.json": dumps(load_graph()), "locations.json": dumps(load_locations()),
                "closures.json": dumps(closures)}
     stale = False
     for name, text in outputs.items():

@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:cloudflare": "node scripts/prepare_cloudflare.mjs",
+    "dev:cloudflare": "node scripts/prepare_cloudflare.mjs dev",
+    "deploy:cloudflare": "cf deploy --prebuilt --mode production",
+    "test:cloudflare": "node scripts/verify_cloudflare.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
@@ -16,17 +20,20 @@
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-leaflet": "^5.0.0",
-    "react-router-dom": "^7.17.0"
+    "react-router-dom": "7.18.2"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.6",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "cf": "1.0.0-rc.6",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "qrcode-generator": "2.0.4",
     "vite": "^8.0.12",
     "vite-plugin-pwa": "^1.3.0"
   }

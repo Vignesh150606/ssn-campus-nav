@@ -25,7 +25,6 @@ import NearbyFacilities from '../components/NearbyFacilities'
 import CompassWidget from '../components/CompassWidget'
 import NavCompass from '../components/NavCompass'
 import NavSettingsPanel from '../components/NavSettingsPanel'
-import { ChatbotWidget } from '../lazy/components.jsx'
 import { getLocations, searchLocations, getRoute, getRouteFromCoords, getRoadSegments, getEvents } from '../api'
 import { useLocationContext } from '../context/LocationContext'
 import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
@@ -117,8 +116,7 @@ export default function Home() {
   const [routeEta, setRouteEta]           = useState(null)
   const [routeWarning, setRouteWarning]   = useState(null)
   const [routeError, setRouteError]       = useState(null)
-  // Priority 2 (Phase 4.8) — set whenever handleDirections/
-  // startNavigationFromCopilot had to fall back to routing from Main Gate
+  // Set whenever a route request falls back to routing from Main Gate
   // because live GPS position wasn't available yet at request time. See
   // the correction effect below (near handleStartNavigation) for why.
   const routeFromFallbackRef              = useRef(false)
@@ -134,7 +132,7 @@ export default function Home() {
   const [previewError, setPreviewError]     = useState(null)
   const [previewTrigger, setPreviewTrigger] = useState(0)
   // Monotonically-increasing id identifying the most recent
-  // handleDirections/startNavigationFromCopilot fetch. Any async response
+  // handleDirections fetch. Any async response
   // (success or error) whose captured id no longer matches this ref's
   // current value has been superseded by a newer request or a cancel, and
   // is discarded without touching state. See handleDirections for the
@@ -349,13 +347,7 @@ export default function Home() {
     half: Math.round(viewportH * (SHEET_HEIGHT / 100)),
     full: Math.min(Math.round(viewportH * 0.86), viewportH - HEADER_H - 120),
   }), [viewportH])
-  // Bug fix (production UX hardening) — root cause of "floating chat
-  // button jumps to the middle of the screen": see the forceZero note in
-  // useDraggableSheet.js. Passing sheetEmpty through here is what lets
-  // --sheet-h actually drop to 0 the instant this sheet visually
-  // collapses, instead of keeping stale --sheet-h controls (the copilot
-  // FAB stack, zoom control) floating wherever the last real tier left
-  // them.
+  // When the browse sheet is empty, reset --sheet-h so map controls also move.
   const browseSheet = useDraggableSheet(browseSheetPeeks, 'half', !navMode && !previewActive, undefined, sheetEmpty)
   // Bug fix — root cause of "returning to Home after navigating (or backing
   // out of a route preview) flashes an oversized panel that then collapses":
@@ -406,13 +398,8 @@ export default function Home() {
     return () => document.documentElement.classList.remove('app-navmode')
   }, [navMode])
 
-  // Phase 4.2 — Priority 1 / Priority X.1 (4.2.7): the floating button
-  // stack tracks its OWN real rendered height via ResizeObserver (still
-  // needed — its height genuinely varies with content). --sheet-h itself
-  // is now written directly by whichever draggable sheet is mounted (nav,
-  // route-preview, or browse — all three use useDraggableSheet), so a
-  // separate ResizeObserver-based measurement for it is no longer needed.
-  const fabStackHeightRef = useElementHeightVar('--fab-stack-h')
+  // Keep the zoom control clear of the visible recenter button.
+  const recenterHeightRef = useElementHeightVar('--recenter-h')
 
   // Phase 4 + 4A: compass heading + premium smoothing.
   // Bug 6 fix: also gated on `headingUp` — when the user has explicitly
@@ -525,7 +512,7 @@ export default function Home() {
   // `tracking` survives navigating away from and back to Home). If the
   // browser has no geolocation support or the user denies permission,
   // `error` is set and every route calculation below already falls back
-  // to Main Gate on its own (see handleDirections/startNavigationFromCopilot's
+  // to Main Gate on its own (see handleDirections'
   // `tracking && position` checks) — no separate fallback needed here.
   useEffect(() => {
     if (!tracking) startTracking()
@@ -615,7 +602,7 @@ export default function Home() {
   // While any of the three draggable sheets (nav, route-preview, or browse)
   // is mounted, it is the sole writer of --sheet-h, updating it every
   // animation frame (drag + snap). The floating controls that read
-  // --sheet-h (copilot-fab-stack, zoom control) have their own CSS
+  // --sheet-h (recenter button, zoom control) have their own CSS
   // `transition: bottom …` tuned for the OLD non-draggable sheets, which
   // updated --sheet-h in sparse discrete jumps rather than every frame.
   // Left on, that transition would fight our per-frame writes and visibly
@@ -830,7 +817,7 @@ export default function Home() {
   }
 
   // Priority 2 (Phase 4.8) root-cause fix — proven via runtime instrumentation:
-  // handleDirections/startNavigationFromCopilot above fall back to routing
+  // handleDirections falls back to routing
   // FROM MAIN GATE whenever the user taps a destination before their live
   // GPS position has resolved. That's a common race, not an edge case —
   // tracking starts the moment the app launches (see the effect below that
@@ -869,55 +856,6 @@ export default function Home() {
     return () => { cancelled = true }
   }, [position, accuracy, previewLoc, navMode, setRoute])
 
-  // Campus Copilot (Phase 1): start navigation directly from a chat card,
-  // skipping the preview-panel step. Mirrors handleDirections +
-  // handleStartNavigation above but fetches the route and applies it in
-  // one go (no reliance on intermediate state having flushed yet), and
-  // optionally carries classroom room/floor info into the existing
-  // arrival-screen mechanism (navEventInfo) used by event navigation.
-  async function startNavigationFromCopilot(loc, eventInfo = null) {
-    // Priority 3 (Phase 4.2.5) — same reasoning as handleStartNavigation;
-    // called first, synchronously, before any `await` below, since some
-    // browsers only honor requestPermission() as part of the original
-    // user-gesture call stack.
-    requestCompassPermission()
-    const requestId = ++previewRequestIdRef.current // see handleDirections for the race this guards against
-    try {
-      const usedFallback = !(tracking && position)
-      routeFromFallbackRef.current = usedFallback
-      const r = usedFallback
-        ? await getRoute(ENTRY_ID, loc.id)
-        : await getRouteFromCoords(position.lat, position.lng, loc.id, accuracy)
-      if (previewRequestIdRef.current !== requestId) return // superseded — discard
-      voice.resetForNewRoute()
-      setDestination(loc.id)
-      setPreviewLoc(loc)
-      setRoutePath(r.path)
-      setRouteDist(r.distance_m)
-      setRouteEta(r.eta_minutes)
-      setRouteWarning(r.warning || null)
-      setRouteError(null)
-      setRoute(r.path, loc.lat, loc.lng, loc.id)
-      voice.announceNavigationStart()
-      if (!tracking) startTracking()
-      setFollowUser(autoRecenter)
-      setPreviewActive(false)
-      setPreviewRoutes(null)
-      setNavMode(true)
-      setArrived(false)
-      setUserManuallyPanned(false)
-      // Priority 4 (Phase 4.2.5): don't force headingUp true here either —
-      // see the matching comment in handleStartNavigation above.
-      if (eventInfo) setNavEventInfo(eventInfo)
-      // Phase X — Feature 2 (Analytics)
-      tripStartRef.current = Date.now()
-      track('trip_started', { destination_id: loc.id, distance_m: r.distance_m })
-    } catch (e) {
-      if (previewRequestIdRef.current !== requestId) return // superseded — discard
-      setRouteError(e.message)
-    }
-  }
-
   function handleCancelPreview() {
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
     setPreviewActive(false)
@@ -932,7 +870,7 @@ export default function Home() {
     // Phase X — Feature 2 (Analytics) + Feature 3 (Route Feedback): this is
     // the one place every "navigation is over" path already funnels
     // through (End Navigation, the arrival screen's Done / Go Somewhere
-    // Else, the ✕ exit button, ChatbotWidget's cancel) — so it's also the
+    // Else, the ✕ exit button) — so it's also the
     // single, minimal hook point for both. Only fires for an actual
     // in-progress navigation (navMode true); clearing a not-yet-started
     // route preview does neither. Captured BEFORE the state below is
@@ -1659,28 +1597,14 @@ export default function Home() {
         onToggleDynamicZoom={setDynamicZoom}
       />
 
-      {/* Phase 4.2 — Priority 1: single floating-control stack (right side).
-          Recenter + Campus Copilot now live in ONE flex column, anchored
-          to the live sheet height via --sheet-h, so they can never
-          collide and always move together as the sheet expands/collapses. */}
-      <div className="copilot-fab-stack" ref={fabStackHeightRef}>
-        {navMode && !arrived && userManuallyPanned && (
+      {navMode && !arrived && userManuallyPanned && (
+        <div className="nav-recenter-control" ref={recenterHeightRef}>
           <button className="recenter-btn" onClick={handleRecenter} aria-label="Resume navigation follow">
             <span className="recenter-icon">⊙</span>
             <span className="recenter-label">Re-center</span>
           </button>
-        )}
-        <ChatbotWidget
-          locations={locations}
-          position={position}
-          arrivedLocationId={arrived ? previewLoc?.id : null}
-          arrivedLocationName={arrived ? (previewLoc ? displayLocationName(previewLoc) : null) : null}
-          onPreviewRoute={handleDirections}
-          onStartNavigation={startNavigationFromCopilot}
-          onViewEventDetails={(eventId) => navigate(`/event/${eventId}`)}
-          onCancelNavigation={handleClear}
-        />
-      </div>
+        </div>
+      )}
     </div>
   )
 }

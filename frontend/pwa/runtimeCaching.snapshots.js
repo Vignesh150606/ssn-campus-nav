@@ -24,9 +24,7 @@
  */
 export default [
   {
-    // https://<ref>.supabase.co/storage/v1/object/public/snapshots/{schedule,menus,closures,posters}.json
-    urlPattern: ({ url }) =>
-      url.pathname.includes('/storage/v1/object/public/snapshots/') && url.pathname.endsWith('.json'),
+    urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === '/snapshots/campus.json',
     handler: 'NetworkFirst',
     options: {
       cacheName: 'snapshots-live-v1',
@@ -55,8 +53,7 @@ export default [
     },
   },
   {
-    // .../snapshots/qr/<event_id>.png
-    urlPattern: ({ url }) => url.pathname.includes('/storage/v1/object/public/snapshots/qr/'),
+    urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/api\/events\/[^/]+\/qr$/.test(url.pathname),
     handler: 'CacheFirst',
     options: {
       cacheName: 'snapshots-qr-v1',
