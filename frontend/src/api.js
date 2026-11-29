@@ -30,27 +30,6 @@ import {
   setRoadSegmentsSnapshot, setLocationsSnapshot, prepareClientRouting,
 } from './routing/clientRouting'
 
-// Bound legitimate online operations (feedback/admin consumers), never routing.
-const DEFAULT_TIMEOUT_MS = 15000
-
-async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await fetch(url, { ...options, signal: controller.signal })
-  } catch (e) {
-    if (e.name === 'AbortError') {
-      const err = new Error('Request timed out — check your connection and try again.')
-      err.status = 0
-      err.timeout = true
-      throw err
-    }
-    throw e
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 export async function getLocations(category) {
   const data = await snap.getLocations(category)
   if (!category) setLocationsSnapshot(data)
@@ -168,29 +147,6 @@ export function getVenueMenu(venueId, date) {
 
 export function eventQrUrl(id) {
   return snap.qrUrl(id)
-}
-
-// ── Route feedback (Feature 3) ──────────────────────────────────────────
-
-async function postJSON(path, body) {
-  const res = await fetchWithTimeout(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const detail = await res.json().catch(() => ({}))
-    const err = new Error(detail.detail || `Request failed: ${res.status}`)
-    err.status = res.status
-    throw err
-  }
-  return res.json()
-}
-
-/** Submit route feedback (shown when navigation ends or the destination is
- *  reached). */
-export function submitFeedback(payload) {
-  return postJSON('/api/feedback', payload)
 }
 
 export { API_BASE }

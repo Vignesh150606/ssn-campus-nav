@@ -6,7 +6,7 @@
  * AdminDashboard's role branch — one login page, role determines
  * destination). Deliberately much smaller in scope than AdminDashboard:
  * a Fest Admin can only add/edit their own fest schedule entries and see
- * their status — no analytics, road closures, menus, feedback, or other
+ * their status — no analytics, road closures, menus, or other
  * admin accounts anywhere in this file.
  */
 import { useEffect, useState } from 'react'

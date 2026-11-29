@@ -2626,7 +2626,7 @@ html.nav-sheet-driving .map-layer {
    Arrived screen there uses a crafted checkmark badge with a "pop-in"
    entrance instead of a plain emoji. Reuses this app's own --success
    token (added above, replacing 3 scattered raw #2E9E5B hex values) and
-   plain inline SVG, matching how CompassWidget/RouteFeedbackDialog
+   plain inline SVG, matching how CompassWidget
    already do icons here — no new component or dependency. The entrance
    keyframe is automatically neutralized by the existing blanket
    prefers-reduced-motion rule further down this file (it zeroes every

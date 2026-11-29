@@ -11,7 +11,7 @@ const adminHTML = fs.readFileSync(path.join(dist, 'admin/index.html'), 'utf8')
 const adminEntry = adminHTML.match(/src="\/(assets\/admin-[^"]+\.js)"/)[1]
 assert(!sw.includes(`url:"${adminEntry}"`), 'Visitor precache must exclude admin entry')
 assert(!sw.includes('url:"admin/index.html"'), 'Visitor precache must exclude admin HTML')
-for (const name of ['FestAdminDashboard', 'AccountSettings', 'AdminAnalytics', 'AdminFeedback', 'ManageFestAdmins', 'DevTools']) {
+for (const name of ['FestAdminDashboard', 'AccountSettings', 'AdminAnalytics', 'ManageFestAdmins', 'DevTools']) {
   assert(!new RegExp(`url:"assets/${name}-`).test(sw), `${name} must not be precached`)
 }
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'))

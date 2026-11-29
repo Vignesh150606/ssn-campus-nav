@@ -182,12 +182,10 @@ try {
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('ssn-reroute-debug-log') || '[]')
       .some(entry => entry.responseSource === 'client' && entry.responsePathLength > 1))
   })
-  await run('feedback', async () => {
+  await run('exitNavigation', async () => {
     await page.getByRole('button', { name: 'Exit navigation' }).click()
-    const feedback = page.getByRole('dialog', { name: 'Route feedback' })
-    await feedback.getByRole('button', { name: '4 stars', exact: true }).click()
-    await responseTo(page, 'POST', '/api/feedback', () => feedback.getByRole('button', { name: 'Send feedback' }).click(), 201)
-    assert.equal(fixture.feedbackCount(), 1)
+    await page.locator('.nav-instruction-card').waitFor({ state: 'hidden' })
+    assert.equal(await page.getByRole('dialog', { name: 'Route feedback' }).count(), 0)
   })
   await run('location', async () => {
     await page.goto(fixture.origin + '/location/main-canteen')
@@ -270,10 +268,11 @@ if (scenarioError) throw scenarioError
 assert.equal(issues.size, 0, [...issues].join('\n'))
 assert.equal(completedPhases.size, Object.keys(current).length, 'Some budget scenarios did not run')
 for (const row of table) assert.ok(row.worker <= row.ceiling, row.phase + ' exceeded its Worker budget')
+for (const type of Object.keys(requests)) assert.equal(rows(type, ['exitNavigation']).length, 0, 'Exiting navigation must make zero ' + type + ' requests')
 assert.equal(requests.worker.filter(request => request.path === '/api/analytics/events').length, 0, 'Analytics must be off by default')
 assert.equal(requests.worker.filter(request => ['/api/route', '/api/graph'].includes(request.path)).length, 0, 'Navigation must not call the route or graph API')
 
-const visitor = ['cold', 'warm', 'route', 'gps', 'reroute', 'location', 'scheduleClosures', 'eventQr', 'outageCold', 'outageWarm']
+const visitor = ['cold', 'warm', 'route', 'gps', 'reroute', 'exitNavigation', 'location', 'scheduleClosures', 'eventQr', 'outageCold', 'outageWarm']
 const allowedVisitorCalls = new Set([
   'GET ' + snapshotPath,
   'GET /api/events/' + eventId + '/qr',
@@ -290,7 +289,7 @@ const actual = {
   route: rows('worker', ['route', 'reroute']).length,
   gps: rows('worker', ['gps']).length,
   snapshotsPerForegroundSession: Math.max(countSnapshots(['cold']),
-    countSnapshots(['warm', 'route', 'gps', 'reroute', 'feedback', 'location', 'scheduleClosures', 'eventQr'])),
+    countSnapshots(['warm', 'route', 'gps', 'reroute', 'exitNavigation', 'location', 'scheduleClosures', 'eventQr'])),
 }
 let unexpected = false
 for (const [name, { ceiling, expected }] of Object.entries(targets)) {

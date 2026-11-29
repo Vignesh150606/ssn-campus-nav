@@ -158,7 +158,6 @@ export async function startBudgetServer({ phase, record, onError }) {
     pendingEventWasApproved() {
       return sqlite.prepare('SELECT status FROM events WHERE id = ?').get(pendingId)?.status === 'verified'
     },
-    feedbackCount() { return sqlite.prepare('SELECT count(*) AS n FROM feedback').get().n },
     async close() {
       await new Promise(resolve => server.close(resolve))
       globalThis.caches = previousCache

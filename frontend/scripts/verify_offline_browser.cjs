@@ -25,8 +25,6 @@ async function configure(context, backendHealthy = false) {
   await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
 }
 async function directions(page) {
-  const feedback = page.getByRole('dialog', { name: 'Route feedback' })
-  if (await feedback.isVisible()) await feedback.getByRole('button', { name: 'Skip', exact: true }).click()
   await page.getByRole('textbox', { name: 'Search campus' }).fill('CSE')
   await page.locator('.location-card').filter({ hasText: 'CSE' }).first().getByRole('button', { name: 'Directions' }).click()
   await page.getByRole('button', { name: 'Start Navigation', exact: true }).first().waitFor()

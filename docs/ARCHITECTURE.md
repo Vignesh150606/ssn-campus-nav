@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare Worker serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, bundled location data, and walking graph. The Worker handles `/api`, `/snapshots`, and `/media`. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries, feedback, and optional analytics.
+One Cloudflare Worker serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, bundled location data, and walking graph. The Worker handles `/api`, `/snapshots`, and `/media`. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
 
 ## Visitor startup and routing
 

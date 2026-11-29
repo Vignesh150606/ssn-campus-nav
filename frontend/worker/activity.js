@@ -1,58 +1,6 @@
 import { digest, limit, onlySuper } from './auth.js'
-import { fail, json, readJSON, rows, run, stmt, text } from './http.js'
+import { fail, json, readJSON, stmt } from './http.js'
 import { isoDay } from './snapshots.js'
-
-export async function publicFeedback(request, db) {
-  const input = await readJSON(request)
-  if (input.rating != null && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5)) fail(422, 'Invalid rating.')
-  if (input.accurate != null && typeof input.accurate !== 'boolean') fail(422, 'Invalid accuracy feedback.')
-  if (input.categories != null && (!Array.isArray(input.categories) || input.categories.length > 8)) fail(422, 'Invalid categories.')
-  const data = {
-    destination_id: text(input.destination_id, 'Destination', 100),
-    destination_name: text(input.destination_name, 'Destination', 160),
-    rating: input.rating ?? null, accurate: input.accurate ?? null, arrived: input.arrived === true,
-    categories: (input.categories || []).map(value => text(value, 'Category', 40)),
-    comment: text(input.comment, 'Feedback', 1000), status: 'pending',
-    distance_m: Number.isFinite(input.distance_m) && input.distance_m >= 0 ? input.distance_m : null,
-  }
-  // Record a scoped hash instead of persisting visitor IP addresses.
-  await limit(db, `feedback:${await digest(request.headers.get('CF-Connecting-IP') || 'local')}`, 20, 600)
-  const id = crypto.randomUUID()
-  await run(db, 'INSERT INTO feedback (id,data) VALUES (?,?)', id, JSON.stringify(data))
-  return json({ id, message: 'Feedback saved.' }, 201)
-}
-
-export async function adminFeedback(request, url, db, admin, id) {
-  onlySuper(admin)
-  if (request.method === 'GET' && !id) {
-    const status = url.searchParams.get('status')
-    const sql = 'SELECT id,created_at,data FROM feedback'
-    const all = status
-      ? await rows(db, sql + " WHERE json_extract(data,'$.status')=? ORDER BY rowid DESC LIMIT 200", status)
-      : await rows(db, sql + ' ORDER BY rowid DESC LIMIT 200')
-    return json(all.map(row => ({ id: row.id, created_at: row.created_at, ...JSON.parse(row.data) })))
-  }
-  if (!id) fail(404, 'Feedback not found.')
-  let result
-  if (request.method === 'PATCH') {
-    const input = await readJSON(request)
-    const patch = {}
-    if ('status' in input) {
-      if (!['pending', 'reviewed', 'resolved'].includes(input.status)) fail(422, 'Invalid feedback status.')
-      patch.status = input.status
-    }
-    if ('resolution' in input) {
-      if (input.resolution != null && !['accepted', 'fixed', 'rejected'].includes(input.resolution)) fail(422, 'Invalid resolution.')
-      patch.resolution = input.resolution
-    }
-    if ('admin_notes' in input) patch.admin_notes = text(input.admin_notes, 'Notes', 1000)
-    result = await run(db, 'UPDATE feedback SET data=json_patch(data,?) WHERE id=?', JSON.stringify(patch), id)
-  } else if (request.method === 'DELETE') {
-    result = await run(db, 'DELETE FROM feedback WHERE id=?', id)
-  } else fail(404, 'Endpoint not found.')
-  if (!result.meta.changes) fail(404, 'Feedback not found.')
-  return json({ message: 'Feedback updated.' })
-}
 
 const types = {
   search: 'searches', route_requested: 'route_requests', reroute: 'reroutes',

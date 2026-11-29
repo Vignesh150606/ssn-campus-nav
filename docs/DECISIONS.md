@@ -2,6 +2,8 @@
 
 Moved from Vercel + Render + Supabase to Cloudflare static + Worker + D1 (Nov 2026).
 
+Ending navigation clears the active trip without an in-app feedback prompt or submission.
+
 ## Route in the browser by default
 
 Campus navigation should remain usable when the API is unreachable. The deployed graph is small enough to bundle, validate, and retain locally. The browser and Worker share one JavaScript route engine. The Python reference and parity checks help preserve the behavior of GPS snapping, closure penalties, and turn detection when either implementation changes.

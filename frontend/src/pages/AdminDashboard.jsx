@@ -11,7 +11,6 @@ import {
 // Phase X — lazy-loaded (PERFORMANCE: "lazy-load heavy admin pages"). Public
 // users never download either of these; even admins only do on demand.
 const AdminAnalytics   = lazy(() => import('./admin/AdminAnalytics'))
-const AdminFeedback    = lazy(() => import('./admin/AdminFeedback'))
 // RBAC redesign — Super Admin only, so also lazy: nobody downloads this
 // unless they're actually a Super Admin opening this specific tab.
 const ManageFestAdmins = lazy(() => import('./admin/ManageFestAdmins'))
@@ -309,7 +308,7 @@ export default function AdminDashboard() {
           textTransform:'uppercase',letterSpacing:'0.06em',marginRight:2}}>
           Role: Super Admin
         </span>
-        {[['events',`Events (${events.length})`],['roads','Road Closures'],['menus','🍴 Menus'],['analytics','📊 Analytics'],['feedback','💬 Feedback'],['festadmins','👥 Manage Fest Admins'],['devtools','🛠 Dev Tools'],['account','⚙ Account Settings'],['add','+ Add Event']].map(([t,label])=>(
+        {[['events',`Events (${events.length})`],['roads','Road Closures'],['menus','🍴 Menus'],['analytics','📊 Analytics'],['festadmins','👥 Manage Fest Admins'],['devtools','🛠 Dev Tools'],['account','⚙ Account Settings'],['add','+ Add Event']].map(([t,label])=>(
           <button key={t} onClick={()=>setTab(t)} style={{...pill,
             background:tab===t?'var(--ink)':'transparent',
             color:tab===t?'var(--canvas)':'var(--ink)',
@@ -428,13 +427,6 @@ export default function AdminDashboard() {
       {tab==='analytics' && (
         <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading analytics…</div>}>
           <AdminAnalytics token={token} />
-        </Suspense>
-      )}
-
-      {/* Phase X — Route Feedback */}
-      {tab==='feedback' && (
-        <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading feedback…</div>}>
-          <AdminFeedback token={token} />
         </Suspense>
       )}
 

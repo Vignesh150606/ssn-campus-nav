@@ -6,7 +6,7 @@ import { account, audit, authenticate, festAdmins, login, onlySuper } from './au
 import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, venues } from './events.js'
 import { HttpError, fail, first, json, rows, run, stmt } from './http.js'
 import { adminMenu, eventImages, publicImageNotFound, serveMedia, serveMenu } from './media.js'
-import { adminFeedback, analyticsSummary, publicFeedback, recordAnalytics } from './activity.js'
+import { analyticsSummary, recordAnalytics } from './activity.js'
 import { closureExists, getClosures, isoDay, publicData, snapshotResponse } from './snapshots.js'
 
 const locations = [...venues.values()]
@@ -142,7 +142,6 @@ async function adminAPI(request, url, db, parts, ctx) {
   }
   if (kind === 'account' && method === 'PATCH') return account(request, db, admin)
   if (kind === 'fest-admins') return festAdmins(request, db, admin, id, action)
-  if (kind === 'feedback') return adminFeedback(request, url, db, admin, id)
   onlySuper(admin)
   if (kind === 'snapshots' && id === 'publish' && method === 'POST') {
     await run(db, 'UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1', Date.now())
@@ -185,12 +184,14 @@ async function dispatch(request, env, ctx) {
     if (request.headers.has('Origin') && request.headers.get('Origin') !== url.origin) fail(403, 'Cross-site admin requests are disabled.')
     return adminAPI(request, url, db, parts, ctx)
   }
-  if (request.method === 'POST' && url.pathname === '/api/feedback') return publicFeedback(request, db)
   if (request.method === 'POST' && url.pathname === '/api/analytics/events') {
     if (env.ANALYTICS_ENABLED !== 'true') return json({ accepted: 0 })
     return recordAnalytics(request, db)
   }
-  if (request.method !== 'GET') fail(405, 'Method not allowed.')
+  if (request.method !== 'GET') {
+    if (request.method === 'POST' && url.pathname === '/api/feedback') fail(404, 'Endpoint not found.')
+    fail(405, 'Method not allowed.')
+  }
   if (root === 'media' && kind && !id) return serveMedia(db, kind)
   if (root === 'snapshots' && kind === 'campus.json' && !id) return snapshotResponse(request, db, ctx)
   if (root !== 'api') fail(404, 'Endpoint not found.')

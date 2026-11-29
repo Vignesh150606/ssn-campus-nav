@@ -163,9 +163,8 @@ try {
 } finally {
   Date.now = realNow
 }
-const feedback = await call('/api/feedback', { method: 'POST', input: { rating: 4, arrived: true }, status: 201 })
-await call(`/api/admin/feedback/${feedback.id}`, { method: 'PATCH', token: owner, input: { status: 'reviewed' } })
-assert.equal((await call('/api/admin/feedback?status=reviewed', { token: owner }))[0].id, feedback.id)
+await call('/api/feedback', { method: 'POST', input: { rating: 4, arrived: true }, status: 404 })
+await call('/api/admin/feedback', { token: owner, status: 404 })
 const admin = (await call('/api/admin/fest-admins', { token: owner })).find(row => row.username === 'festival')
 await call(`/api/admin/fest-admins/${admin.id}/disable`, { method: 'PATCH', token: owner })
 await call('/api/admin/events', { token: festival, status: 401 })
@@ -173,4 +172,4 @@ const rotated = await call('/api/admin/account', { method: 'PATCH', token: owner
 assert.equal(rotated.generated_password.length, 43)
 await call('/api/admin/events', { token: owner, status: 401 })
 await login('owner', rotated.generated_password)
-console.log('PASS: D1 login, session revocation, roles, event approval/privacy, closure updates, routing, QR, menus/media, and feedback.')
+console.log('PASS: D1 login, session revocation, roles, event approval/privacy, closure updates, routing, QR, menus/media, and retired feedback endpoints return 404.')

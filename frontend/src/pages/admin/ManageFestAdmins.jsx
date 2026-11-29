@@ -131,7 +131,7 @@ export default function ManageFestAdmins({ token, flash }) {
         Manage Fest Admins
       </div>
       <div style={{fontSize:'0.8rem',color:'var(--muted)',marginBottom:16,lineHeight:1.5}}>
-        Fest Admins can only submit and edit their own fest schedule entries — nothing else (no analytics, road closures, menus, feedback, or other admins). Each submission needs your approval before it goes public.
+        Fest Admins can only submit and edit their own fest schedule entries — nothing else (no analytics, road closures, menus, or other admins). Each submission needs your approval before it goes public.
       </div>
 
       {reveal && (

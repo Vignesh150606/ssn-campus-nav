@@ -8,7 +8,7 @@
     "location": 1,
     "scheduleClosures": 1,
     "eventQr": 1,
-    "feedback": 1,
+    "exitNavigation": 0,
     "adminLogin": 4,
     "adminEdit": 2,
     "adminPublish": 1,

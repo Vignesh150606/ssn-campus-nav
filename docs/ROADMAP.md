@@ -10,6 +10,8 @@
 
 ## Cloudflare acceptance
 
+- Drop the unused feedback table in a later migration once the owner confirms its data can be deleted. The chatbot phase will add a “Report a problem” entry that opens an external Google Form, with no in-app submission.
+
 - **Unverified:** Verify the first Git-triggered release and the campus event QR flow on an actual phone. Check admin approval and publishing, cached reopening, closure refresh, and service worker updates during active navigation.
 - **Unverified:** Measure event-day snapshot traffic and headroom on Cloudflare before large campus use.
 - Review the snapshot version collision at UTC midnight reproduced against Cloudflare baseline `6217939`. If the first write shares the day's floor version, a subscriber can retain older schedule or closure data. See the version floor in [the Worker snapshot builder](../frontend/worker/snapshots.js) and the equal-version check in [the data client](../frontend/src/data/dataClient.js).

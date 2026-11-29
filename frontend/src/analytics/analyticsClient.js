@@ -54,10 +54,10 @@ function scheduleFlush() {
 }
 
 /** Record one anonymized event. */
-export function track(eventType, payload = {}) {
+export function track(eventType, payload = {}, { defer = false } = {}) {
   if (!ENABLED) return
   queue.push({ event_type: eventType, payload })
-  if (queue.length >= MAX_BATCH) flush()
+  if (!defer && queue.length >= MAX_BATCH) flush()
   else scheduleFlush()
 }
 
