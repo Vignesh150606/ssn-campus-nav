@@ -19,7 +19,17 @@
     "twoTabs": 3,
     "twoTabsOneHidden": 3,
     "lateTab": 3,
-    "outageThreeTabs": 3
+    "outageThreeTabs": 3,
+    "fallbackTwoTabs": 3,
+    "fallbackOneHidden": 3,
+    "fallbackOutageThreeTabs": 3,
+    "storageUnavailable": 3,
+    "abandonedClaim": 1,
+    "invalidDeadlines": 3,
+    "manualRefresh": 3,
+    "sessionTwoMinutes": 1,
+    "sessionTenMinutes": 3,
+    "sessionThirtyMinutes": 7
   },
   "snapshotPaths": ["/snapshots/campus.json"],
   "targets": {

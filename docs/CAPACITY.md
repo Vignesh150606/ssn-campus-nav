@@ -59,6 +59,41 @@ If 2,000 or 4,000 foreground profiles each reach the three-snapshot ten-minute c
 
 Each snapshot cache miss runs four D1 reads for the version, verified events, closure overrides, and relevant menus. Actual rows scanned depend on data volume, query plans, cache locality, and concurrent misses. Use Cloudflare dashboard counters for real D1 headroom. Uploaded menu or event media also consume D1 storage and can add public Worker reads outside these estimates.
 
+### Scheduler hardening capacity model
+
+This model takes **20,000 visitors on fest day** as the base case and compares it with 10,000. It assumes **three sessions per visitor** and **80% of sessions starting in a 4.5-hour peak**. Real session length, sessions per visitor, and peak share are unmeasured. The local fresh-profile browser scenarios measured 1, 2, and 6 snapshot calls for 2, 10, and 30 visible minutes, respectively, including the opening fetch and using a deterministic +10% jitter sample. These are scenario measurements, not production averages.
+
+| Average visible session | Measured calls per session | 10,000 visitors, 30,000 sessions | 20,000 visitors, 60,000 sessions |
+| --- | ---: | ---: | ---: |
+| 2 min | 1 | 30,000 × 1 + 2,000 + 140 + 288 = **32,428** | 60,000 × 1 + 4,000 + 280 + 288 = **64,568** |
+| 10 min | 2 | 30,000 × 2 + 2,000 + 140 + 288 = **62,428** | 60,000 × 2 + 4,000 + 280 + 288 = **124,568** — over quota and headroom |
+| 30 min | 6 | 30,000 × 6 + 2,000 + 140 + 288 = **182,428** — over quota and headroom | 60,000 × 6 + 4,000 + 280 + 288 = **364,568** — over quota and headroom |
+
+The headroom line is 70,000 Worker requests. The daily account quota is 100,000. The fixed terms are uncached event QR, admin calls, and modelled monitoring.
+
+At 20,000 visitors, fixed traffic is 4,568 requests/day. To stay strictly below each line, the maximum integer snapshot budgets are 65,431 and 95,431 requests/day. Divide those by 60,000 sessions for average limits of **1.090516…** and **1.590516…** snapshot calls/session, respectively.
+
+With an opening fetch in every session, both lines can be met reliably by allowing at most one call at the specified session length. To guarantee this even at −20% jitter, the shortest possible refresh delay must exceed the session length. The interval estimates below apply to both lines and leave the current nominal five-minute interval unchanged.
+
+| Visible session | Nominal interval needed for a one-call guarantee |
+| --- | --- |
+| 2 min | More than 2.5 min. The current five minutes fits. |
+| 10 min | More than 12.5 min. |
+| 30 min | More than 37.5 min. The scheduler's current 30-minute delay cap would also need review if this were pursued. |
+
+For the 20,000-visitor base, the peak has 60,000 × 80% = 48,000 session starts over 16,200 seconds, or 2.96 starts/s. Simultaneous sessions are estimated as start rate × session duration. The peak Worker rate assumes 80% of daily QR and admin traffic falls inside the same window, plus roughly 54 evenly spaced monitoring calls. It attributes each session's measured calls to its start rate.
+
+| Window | Starts/s | Simultaneous foreground sessions | Modelled Worker calls/s |
+| --- | ---: | ---: | ---: |
+| 4.5 h peak, 2 min sessions | 2.96 | 356 | 3.18 |
+| 4.5 h peak, 10 min sessions | 2.96 | 1,778 | 6.14 |
+| 4.5 h peak, 30 min sessions | 2.96 | 5,333 | 17.99 |
+| 10 min flash crowd at 3× starts | 8.89 | 1,067 / 5,333 / 8,889 for 2 / 10 / 30 min sessions at minute ten | 9.53 / 15.16 / 27.01 average for 2 / 10 / 30 min sessions |
+
+The flash row assumes the crowd starts from the ordinary peak rate, with roughly 5,333 new sessions in ten minutes, and QR/admin traffic also at 3× their peak averages. Only ten minutes of extra starts can overlap, even for 30-minute sessions. For the average Worker rate, the added starts contribute one opening fetch each, plus the 5.5-minute refresh for the first 45% of added starts in the 10- and 30-minute scenarios. Later refreshes from the flash crowd fall outside the window. Live burst capacity remains unverified.
+
+For this budget, assume the **whole peak falls inside one UTC day**. The quota resets at **00:00 UTC (05:30 IST)**. A multi-day fest gets a fresh quota each UTC day, shared across the account.
+
 ## Remaining verification
 
 - Actual fest attendance, short and long session mix, account-wide traffic, site-level CPU, D1 rows and storage, edge cache hit rate, and concurrent publish timing were not measured. Staying below the daily request allowance does not establish burst capacity.

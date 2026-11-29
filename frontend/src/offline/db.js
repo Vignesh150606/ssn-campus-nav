@@ -157,6 +157,27 @@ export async function idbGet(storeName, key) {
   })
 }
 
+/** Read and optionally replace a record within one serialized write transaction. */
+export async function idbUpdate(storeName, key, update) {
+  const store = await tx(storeName, 'readwrite')
+  return new Promise((resolve, reject) => {
+    const transaction = store.transaction
+    let value
+    transaction.oncomplete = () => resolve(value)
+    transaction.onabort = () => reject(transaction.error || new Error('Storage transaction aborted'))
+    const request = store.get(key)
+    request.onsuccess = () => {
+      try {
+        value = update(request.result)
+        if (value !== undefined) store.put(value, key)
+      } catch (error) {
+        reject(error)
+        transaction.abort()
+      }
+    }
+  })
+}
+
 export async function idbDeleteKeys(storeName, keys) {
   const store = await tx(storeName, 'readwrite')
   await Promise.all(

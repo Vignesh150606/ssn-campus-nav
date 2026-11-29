@@ -11,6 +11,7 @@ import { API_BASE } from '../apiBase'
 import { cacheBundleResource, getCachedBundleResource, setNavigationStatus,
   reportBackendReachability, reportPublicReachability, reportSynchronizationFailure } from '../offline/offlineBundle'
 import { loadGraph } from '../routing/graphData'
+import { idbUpdate, STORE_BUNDLE_CACHE } from '../offline/db'
 
 const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/, '')
 const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
@@ -27,6 +28,7 @@ const SNAPSHOT_REFRESH = {
   maximumFailures: 3,
   timeoutMs: 8_000,
   claimMs: 15_000,
+  manualIntervalMs: 30_000,
   storageKey: 'ssn_campus_snapshot_refresh_v1',
 }
 const DATASETS = {
@@ -46,7 +48,8 @@ const refreshTimers = {} // Only actively displayed datasets are polled.
 const bundleNames = ['schedule', 'closures', 'menus', 'posters']
 let bundleInFlight
 let bundleTimer
-let bundleState = { nextAllowedAt: 0, failures: 0, stopped: false }
+const initialBundleState = { nextAllowedAt: 0, failures: 0, stopped: false }
+let bundleState = initialBundleState
 let lastBundleError
 let bundleOpened = false
 let bundleOpening = true
@@ -201,12 +204,33 @@ function canRefreshBundle() {
     (typeof navigator === 'undefined' || navigator.onLine !== false)
 }
 
+function normalizeBundleState(shared) {
+  if (!shared || !Number.isInteger(shared.failures) || shared.failures < 0) {
+    return initialBundleState
+  }
+  const now = Date.now()
+  const { maximumBackoffMs, jitter, claimMs, manualIntervalMs } = SNAPSHOT_REFRESH
+  const deadline = (value, limit) => Number.isFinite(value) && value >= 0 && value <= now + limit ? value : now
+  return {
+    ...shared,
+    nextAllowedAt: deadline(shared.nextAllowedAt, maximumBackoffMs * (1 + jitter)),
+    claimUntil: deadline(shared.claimUntil, claimMs),
+    manualAllowedAt: deadline(shared.manualAllowedAt, manualIntervalMs),
+  }
+}
+
 function readBundleState() {
   if (!sharedStorageAvailable) return bundleState
+  let raw
   try {
-    const shared = JSON.parse(localStorage.getItem(SNAPSHOT_REFRESH.storageKey))
-    if (Number.isFinite(shared?.nextAllowedAt) && Number.isInteger(shared.failures)) bundleState = shared
-  } catch { /* This tab can still use its own deadline. */ }
+    raw = localStorage.getItem(SNAPSHOT_REFRESH.storageKey)
+  } catch {
+    sharedStorageAvailable = false
+    return bundleState
+  }
+  let shared
+  try { shared = JSON.parse(raw) } catch { /* Discard invalid stored JSON. */ }
+  bundleState = normalizeBundleState(shared)
   return bundleState
 }
 
@@ -238,37 +262,62 @@ function hydrateBundle() {
   return Promise.all(bundleNames.map(name => hydrate(name, true)))
 }
 
+function planBundleAttempt(shared, force, opening, claim) {
+  if (!canRefreshBundle()) return {}
+  const { openFreshMs, intervalMs, claimMs, manualIntervalMs } = SNAPSHOT_REFRESH
+  const now = Date.now()
+  const newest = Math.max(...bundleNames.map(name => mem[name]?.fetchedAt || 0))
+
+  if (force && now < shared.manualAllowedAt) return {}
+  if (shared.stopped && (opening || force)) {
+    shared = { ...shared, failures: 0, stopped: false }
+  }
+  if (shared.stopped || (!force && now < shared.nextAllowedAt) || now < (shared.claimUntil || 0)) {
+    return { shared, wakeAt: Math.max(shared.nextAllowedAt, shared.claimUntil || 0) }
+  }
+  if (!force && opening && newest && now - newest < openFreshMs) {
+    return { shared, wakeAt: newest + jitteredDelay(intervalMs) }
+  }
+  return { now, state: {
+    ...shared, nextAllowedAt: now + jitteredDelay(intervalMs),
+    manualAllowedAt: force ? now + manualIntervalMs : shared.manualAllowedAt,
+    claim, claimUntil: claim ? now + claimMs : undefined,
+  } }
+}
+
 async function attemptBundle({ force, locked }) {
   if (!canRefreshBundle()) return
   const opening = bundleOpening
   bundleOpening = false
-  const { openFreshMs, intervalMs, maximumFailures, timeoutMs, claimMs } = SNAPSHOT_REFRESH
-  let shared = readBundleState()
-  const now = Date.now()
-  const newest = Math.max(...bundleNames.map(name => mem[name]?.fetchedAt || 0))
-
-  if (shared.stopped && (opening || force)) {
-    shared = { ...shared, failures: 0, stopped: false }
-    saveBundleState(shared)
-  }
-  if (shared.stopped || (!force && now < shared.nextAllowedAt) || now < (shared.claimUntil || 0)) {
-    scheduleBundle(Math.max(shared.nextAllowedAt, shared.claimUntil || 0), shared.stopped)
-    return
-  }
-  if (!force && opening && newest && now - newest < openFreshMs) {
-    scheduleBundle(newest + jitteredDelay(intervalMs))
-    return
-  }
-
-  const nextAllowedAt = now + jitteredDelay(intervalMs)
+  const { intervalMs, maximumFailures, timeoutMs, storageKey } = SNAPSHOT_REFRESH
   const claim = locked ? undefined : crypto.randomUUID()
-  saveBundleState({
-    ...shared, nextAllowedAt, claim, claimUntil: claim ? now + claimMs : undefined,
-  })
-  if (!locked && readBundleState().claim !== claim) {
+  const shared = readBundleState()
+  let durable = !locked && sharedStorageAvailable
+  let plan
+  if (durable) {
+    try {
+      // localStorage alone cannot make the read/claim atomic across tabs.
+      await idbUpdate(STORE_BUNDLE_CACHE, storageKey, previous => {
+        const current = previous ? normalizeBundleState(previous) : readBundleState()
+        plan = planBundleAttempt(current, force, opening, claim)
+        return plan.state || (plan.shared && plan.shared.stopped !== current.stopped ? plan.shared : undefined)
+      })
+    } catch { durable = false }
+  }
+  if (!durable) plan = planBundleAttempt(shared, force, opening, claim)
+  if (!plan.state) {
+    if (plan.shared && plan.shared.stopped !== shared.stopped) saveBundleState(plan.shared)
+    if (plan.wakeAt !== undefined) scheduleBundle(plan.wakeAt, plan.shared.stopped)
+    return
+  }
+  const { now, state } = plan
+  const { nextAllowedAt, manualAllowedAt } = state
+  saveBundleState(state)
+  if (!locked && !durable && readBundleState().claim !== claim) {
     scheduleBundle(bundleState.nextAllowedAt, bundleState.stopped)
     return
   }
+  if (!canRefreshBundle()) return
 
   let outcome
   try {
@@ -281,18 +330,24 @@ async function attemptBundle({ force, locked }) {
     if (!entries[0][1].revalidated) throw httpError('Campus snapshot served from the offline cache.', 0)
     reportPublicReachability()
     lastBundleError = undefined
-    outcome = { nextAllowedAt, failures: 0, stopped: false, savedAt: Date.now() }
+    outcome = { nextAllowedAt, manualAllowedAt, failures: 0, stopped: false, savedAt: Date.now() }
   } catch (error) {
     lastBundleError = error
     reportSynchronizationFailure()
-    const failures = shared.failures + 1
+    const failures = state.failures + 1
     outcome = {
       nextAllowedAt: now + jitteredDelay(intervalMs * 2 ** (failures - 1)),
-      failures, stopped: failures >= maximumFailures, savedAt: shared.savedAt,
+      manualAllowedAt, failures, stopped: failures >= maximumFailures, savedAt: state.savedAt,
     }
     throw error
   } finally {
-    if (outcome && (locked || readBundleState().claim === claim)) saveBundleState(outcome)
+    if (outcome && durable) {
+      const saved = await idbUpdate(STORE_BUNDLE_CACHE, storageKey,
+        previous => previous?.claim === claim ? outcome : undefined).catch(() => undefined)
+      if (saved || readBundleState().claim === claim) saveBundleState(outcome)
+    } else if (outcome && (locked || readBundleState().claim === claim)) {
+      saveBundleState(outcome)
+    }
     const current = readBundleState()
     scheduleBundle(current.nextAllowedAt, current.stopped)
   }
