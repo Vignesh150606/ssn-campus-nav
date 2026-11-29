@@ -16,6 +16,8 @@ The [location provider](../frontend/src/context/LocationProvider.jsx) scales the
 
 The graph changes with source-data releases, so the build hash is the graph update signal. Road closures, schedules, menus, and posters change between releases. A combined snapshot reduces requests for those datasets and keeps a consistent revision for the client to cache. Keeping the last valid copy provides a usable view during an outage.
 
+Versioned static snapshots keep anonymous refresh traffic outside the Worker quota while preserving a single approved revision for all public views.
+
 ## One map rotation controller at a time
 
 Native is the default heading-up mode. Leaflet Rotate's device-orientation controller owns the map bearing in this mode. The app smooths the bearing at the map boundary to reduce jitter and handle the north crossing.

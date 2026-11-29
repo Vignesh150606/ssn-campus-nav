@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare Worker serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, bundled location data, and walking graph. The Worker handles `/api`, `/snapshots`, and `/media`. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
+One Cloudflare deployment serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, bundled campus data, and the public schedule snapshot. The Worker handles admin, event QR, media, and the legacy public export endpoint. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
 
 ## Visitor startup and routing
 
@@ -12,12 +12,12 @@ The source graph, locations, and bootstrap road data are under `backend/data/`. 
 
 ## Live data and publishing
 
-`dataClient.js` reads the combined `/snapshots/campus.json` response for the schedule, closures, menus, and posters. The client shares the fetch, retains the last good copy in IndexedDB, and refreshes subscribed datasets while the page is visible. The Worker can cache a snapshot for 60 seconds. Visible subscriptions check at roughly 30-second intervals when online.
+`dataClient.js` reads `/data/version.json` once on a cold open and polls it while visible and online, nominally every 120 seconds with ±20% jitter. Tabs share the deadline and backoff. A new hash triggers a read of the named immutable JSON asset. The client validates the schema, sequence and hash and saves the last good snapshot in IndexedDB. The published closure view applies D1 overrides to the baked road status. Legacy clients still use the Worker bundle during migration.
 
-An authorized admin writes to D1 from the separate admin console. Public schedule assembly selects approved events and omits event contact details. Event, closure, and menu writes advance the database snapshot revision. **Publish public data** advances it explicitly and clears the snapshot cached at the current Cloudflare location. Other locations pick up refreshed data as their cached responses expire. See [Cloudflare operations](CLOUDFLARE.md) for setup and rollout.
+An authorized admin writes to D1 from the separate admin console. Public schedule assembly selects approved events and omits event contact details. **Publish public data** advances the revision and clears the local edge copy. An operator exports that revision, validates it, and deploys the versioned assets. The build guard rejects bootstrap data. See [Publishing](PUBLISHING.md).
 
 ## Map and offline behavior
 
 Leaflet draws the route, markers, and map tiles. Native heading-up mode is the default. Smart heading-up mode uses the app's smoothed heading. [Decisions](DECISIONS.md) explains which part controls rotation in each mode.
 
-The service worker precaches the visitor shell, bundled route data, and visitor assets. Admin-only assets are excluded. Map tiles already seen within the campus cache's bounds can be available offline. Routes, markers, and guidance can still display when basemap tiles are missing. The app defers reloads for service worker updates and failed lazy-chunk recovery until active navigation ends.
+The service worker precaches the visitor shell, bundled route data, and visitor assets. It revalidates the pointer outside precache and keeps at most two immutable snapshot files in its runtime cache. Admin-only assets are excluded. Map tiles already seen within the campus cache's bounds can be available offline. Routes, markers, and guidance can still display when basemap tiles are missing. Waiting service worker updates are announced and applied on an idle open or foreground. Lazy-chunk recovery also waits for navigation to end.

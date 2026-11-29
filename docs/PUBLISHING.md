@@ -33,7 +33,29 @@ Staff edit events, road closures and menus in the separate campus admin console.
 5. Verify the exporter reported the intended event and closure changes. Review the pointer, the new payload, and the old payload removal if one is listed. The pointer's sequence must advance by one. Run the repository gates, commit the pointer and payload together, then use the existing [Cloudflare deployment flow](../README.md).
 6. Before the first static release goes live, replace the local bootstrap snapshot with an export from the real D1 environment. Verify the deployment succeeded, then check the pointer and its named file on the visitor origin. Open the schedule and confirm a known approved event. Verify a known closure and a route around it. Confirm a previously opened foreground tab receives the new data.
 
-For the first release, an already open legacy app continues to read the Worker snapshot while its replacement waits. After the waiting worker installs, close all old Campus Navigator windows and reopen the app online. The existing legacy build cannot show the new notice. If the update is discovered during that reopen, another full close and reopen may be needed. There is no time bound while an old or offline window remains open.
+## Fest rollout
+
+Deploy the static release **at least three days before the fest** so returning devices have time to update. Legacy clients keep reading the Worker endpoint at `/snapshots/campus.json` on their old five-minute foreground schedule. Estimate that transition traffic using **visitors × legacy share × sessions per visitor × old calls per session**. At 20,000 visitors, a 25% legacy share and three 10-minute sessions per person add 30,000 Worker calls per day. See [capacity scenarios](CAPACITY.md#legacy-clients-at-20000-visitors).
+
+For the first real publication, run this from `frontend` after approving the intended events. Record the timestamp before clicking **Publish public data** in admin. Wait for the success message before running the remaining commands.
+
+```powershell
+$publishedAfter = (Get-Date).ToUniversalTime().ToString('o')
+# Click "Publish public data" in admin and wait for success.
+npm.cmd run publish:snapshot -- --since $publishedAfter
+node scripts/verify_release_snapshot.mjs
+$pointer = Get-Content public/data/version.json -Raw | ConvertFrom-Json
+$snapshot = Get-Content (Join-Path public/data $pointer.file) -Raw | ConvertFrom-Json
+[pscustomobject]@{
+    ApprovedEvents = @($snapshot.schedule.data).Count
+    GeneratedAt = $pointer.generatedAt
+}
+npm.cmd run build:cloudflare
+```
+
+Confirm the event count matches the approved public schedule and `GeneratedAt` is later than the pre-click timestamp. Review the generated files and follow the release steps above. After deploying, verify that the visitor origin serves that same sequence and generation time.
+
+An open legacy app keeps its current worker while the replacement waits. After the waiting worker installs, close all old Campus Navigator windows and reopen the app online. The legacy build cannot show the new notice. If the update is discovered during that reopen, another full close and reopen may be needed. There is no time bound while an old or offline window remains open.
 
 The exporter is credential-free. Staff keep admin access keys and Cloudflare credentials in their password manager or signed-in tools. Keep both out of Git and out of terminal transcripts.
 
