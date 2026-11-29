@@ -1,0 +1,51 @@
+# Publish campus data
+
+Staff edit events, road closures and menus in the separate campus admin console. The Worker stores the edits in D1. **Publish public data** advances the public revision and clears the Worker snapshot cache at that Cloudflare location. Other locations can serve that cached view for up to 60 seconds. The button prepares the public export. A static deploy updates what visitors see.
+
+## Publish a release
+
+1. Save changes in the admin console and approve each event that should be public. Event contact details are excluded from the export.
+2. From `frontend`, record the current UTC time before clicking **Publish public data**. Keep it for the export's freshness check.
+
+   ```powershell
+   $publishedAfter = (Get-Date).ToUniversalTime().ToString('o')
+   ```
+
+3. Click **Publish public data** and wait for the confirmation. Export and review the four public views. The default URL is the campus Worker public snapshot endpoint. Use `--url` with the public snapshot endpoint for an authorized alternate environment.
+
+   ```powershell
+   npm.cmd run publish:snapshot -- --since $publishedAfter --dry-run
+   npm.cmd run publish:snapshot -- --since $publishedAfter
+   git status --short -- public/data
+   git diff --stat -- public/data
+   Get-Content public/data/version.json
+   ```
+
+   The dry run and the export each make one public request. If the source is stale, wait for the edge copy's 60-second lifetime to expire and retry with the same timestamp. If it remains stale, confirm the console reported success and the export points at the same environment. An unchanged public snapshot is refused by default. Use `--force` only for an intentional reissue.
+
+4. Run the release guard before building. The checked-in bootstrap is intentionally blocked. A truly empty public release requires an explicit `--allow-empty` export, which records the approval in the pointer.
+
+   ```powershell
+   node scripts/verify_release_snapshot.mjs
+   npm.cmd run build:cloudflare
+   ```
+
+5. Verify the exporter reported the intended event and closure changes. Review the pointer, the new payload, and the old payload removal if one is listed. The pointer's sequence must advance by one. Run the repository gates, commit the pointer and payload together, then use the existing [Cloudflare deployment flow](../README.md).
+6. Before the first static release goes live, replace the local bootstrap snapshot with an export from the real D1 environment. Verify the deployment succeeded, then check the pointer and its named file on the visitor origin. Open the schedule and confirm a known approved event. Verify a known closure and a route around it. Confirm a previously opened foreground tab receives the new data.
+
+For the first release, an already open legacy app continues to read the Worker snapshot while its replacement waits. After the waiting worker installs, close all old Campus Navigator windows and reopen the app online. The existing legacy build cannot show the new notice. If the update is discovered during that reopen, another full close and reopen may be needed. There is no time bound while an old or offline window remains open.
+
+The exporter is credential-free. Staff keep admin access keys and Cloudflare credentials in their password manager or signed-in tools. Keep both out of Git and out of terminal transcripts.
+
+## Closure latency and rollback
+
+For a healthy foreground visitor, closure propagation is **deploy time + up to one poll interval**, plus the time to download and apply the update. The nominal interval is 120 seconds with ±20% jitter, so the scheduled wait can be up to 144 seconds. Deploy and download times are **UNMEASURED**. Offline, hidden or backing-off sessions may take longer.
+
+To roll back code, revert the relevant commit and redeploy, or choose a previous deployment in the Cloudflare dashboard's **Deployments** tab. Existing D1 edits remain in place. The prior deployment's assets can serve fresh profiles. Returning profiles keep the highest accepted snapshot sequence, so an older pointer alone cannot roll back their data. [Cloudflare rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+
+To roll back visitor data, select the previously good public JSON file from the retained assets or Git. From the latest publication's HEAD, export that file again with `--force`. This issues a higher sequence while reusing the known-good content. Commit the resulting pointer and payload and deploy them together. Apply any desired D1 corrections separately before the next live export.
+
+```powershell
+$knownGood = 'public/data/snapshot.<known-good-hash>.json'
+npm.cmd run publish:snapshot -- --from-file $knownGood --force
+```

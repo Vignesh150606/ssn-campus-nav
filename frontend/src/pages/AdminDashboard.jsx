@@ -180,7 +180,7 @@ export default function AdminDashboard() {
     setPublication(null)
     try {
       await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
-      setPublication({ text: 'Public data published. Only approved events are included. Visitor updates can take about 90 seconds.' })
+      setPublication({ text: 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
     } catch (e) {
       setPublication({ error: true, text: `Publication failed: ${e.message} Your saved changes remain intact; retry publishing.` })
     } finally { setPublishing(false) }

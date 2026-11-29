@@ -21,10 +21,10 @@ The first Super Admin needs explicit owner authorization. The CLI helper scripts
 
 An admin can create coordinator accounts, issue replacement keys, review feedback, close/reopen roads, and approve events. Public data excludes contact details and unapproved events. Writes update the public snapshot revision as part of the database transaction. Publish public data advances the revision and clears the current data center's cached copy. Other data centers can serve the previous copy for up to 60 seconds.
 
-Run `node scripts/check_public_snapshots.mjs https://campus-nav.ssn-campus-nav.workers.dev/snapshots` to check the public bundle without signing in.
+Follow [Publishing](PUBLISHING.md) to export the approved revision and build the visitor release. The legacy Worker bundle remains available for the exporter and older clients during the transition.
 
 ## Limits and rollback
 
-Cloudflare Workers Free limits dynamic requests to 100,000 per day and CPU to 10 ms per request. Asset requests avoid API invocation. Open tabs polling for live changes still count toward that quota. Test expected event-day traffic before cutover. Uploaded images are limited to 1 MiB each and use D1 storage. Visitor analytics is off by default.
+Cloudflare Workers Free limits dynamic requests to 100,000 per day and CPU to 10 ms per request. The current client's version polling is static. Legacy snapshot reads, QR, media and admin requests use quota. Test expected event-day traffic before cutover. Uploaded images are limited to 1 MiB each and use D1 storage. Visitor analytics is off by default.
 
 The Cloudflare URL has its own offline storage and service worker. Printed QR codes and installed PWAs on the old domain retain that origin. Replace printed QR codes or arrange a tested redirect before retiring the old hostname. Check the current Worker version before rollback. Reverting code does not roll back database writes.

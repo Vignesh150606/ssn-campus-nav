@@ -9,6 +9,7 @@ const names = ['schedule', 'closures', 'menus', 'posters']
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const dataDir = fileURLToPath(new URL('../public/data/', import.meta.url))
 const pointerPath = 'frontend/public/data/version.json'
+const publicSource = 'https://campus-nav.ssn-campus-nav.workers.dev/snapshots/campus.json'
 const validFile = /^snapshot\.[a-f0-9]{64}\.json$/
 const string = value => typeof value === 'string'
 const boolean = value => typeof value === 'boolean'
@@ -190,12 +191,12 @@ async function main(argv) {
     else if (['--from-file', '--url', '--since'].includes(flag) && argv[i + 1] && !argv[i + 1].startsWith('--')) args[flag] = argv[++i]
     else throw new Error('Unknown or incomplete snapshot export option.')
   }
-  if (Boolean(args['--from-file']) === Boolean(args['--url'])) throw new Error('Choose exactly one of --from-file and --url.')
+  if (args['--from-file'] && args['--url']) throw new Error('Choose only one snapshot source.')
   let raw
   if (args['--from-file']) raw = await readFile(args['--from-file'], 'utf8')
   else {
     if (!timestamp(args['--since'])) throw new Error('Network export requires --since with a valid publication timestamp.')
-    const endpoint = new URL(args['--url'])
+    const endpoint = new URL(args['--url'] ?? publicSource)
     if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search ||
         endpoint.hash || endpoint.pathname !== '/snapshots/campus.json') throw new Error('Use the credential-free public snapshot endpoint URL.')
     const response = await fetch(endpoint, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) })
