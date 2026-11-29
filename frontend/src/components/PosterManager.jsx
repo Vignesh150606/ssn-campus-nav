@@ -11,6 +11,7 @@
  *
  * Backend endpoints:
  *   GET    /api/admin/events/:id/images        → list images
+ *   GET    /api/admin/events/:id/images/:imgId → authenticated preview
  *   POST   /api/admin/events/:id/images        → upload (is_poster=true|false)
  *   DELETE /api/admin/events/:id/images/:imgId → delete one image
  *
@@ -86,6 +87,7 @@ async function deleteImage(eventId, imageId, token) {
 
 export default function PosterManager({ eventId, token, onUpdated }) {
   const [images, setImages]     = useState(null)  // null = loading
+  const [loadedSources, setLoadedSources] = useState(null)
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(null)
   const [preview, setPreview]   = useState(null)
@@ -94,6 +96,8 @@ export default function PosterManager({ eventId, token, onUpdated }) {
 
   const poster  = images?.find(i => i.is_poster)
   const gallery = images?.filter(i => !i.is_poster) || []
+  const imageSources = loadedSources?.images === images && loadedSources?.token === token
+    ? loadedSources.urls : {}
 
   // Item 26 — eslint flagged this effect as missing `reload` from its
   // deps. Naively adding it as-is would refetch on every render (a plain
@@ -118,6 +122,33 @@ export default function PosterManager({ eventId, token, onUpdated }) {
   }, [eventId, token])
 
   useEffect(() => { if (eventId) reload() }, [eventId, reload])
+
+  useEffect(() => {
+    if (!eventId || !token || !images?.length) return
+    const controller = new AbortController()
+    const urls = new Set()
+    for (const { id } of images) {
+      fetch(`${API_BASE}/api/admin/events/${encodeURIComponent(eventId)}/images/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      }).then(async response => {
+        if (!response.ok) throw new Error('Could not load an image preview.')
+        const blob = await response.blob()
+        if (controller.signal.aborted) return
+        const url = URL.createObjectURL(blob)
+        urls.add(url)
+        setLoadedSources(current => ({
+          images, token, urls: { ...(current?.images === images && current?.token === token ? current.urls : {}), [id]: url },
+        }))
+      }).catch(error => {
+        if (!controller.signal.aborted) setError(error.message)
+      })
+    }
+    return () => {
+      controller.abort()
+      for (const url of urls) URL.revokeObjectURL(url)
+    }
+  }, [eventId, token, images])
 
   async function handleUpload(isPoster, replaceExisting = false) {
     const file = await pickFile()
@@ -178,15 +209,15 @@ export default function PosterManager({ eventId, token, onUpdated }) {
         {poster ? (
           <div className="poster-mgr-item">
             <img
-              src={poster.url}
+              src={imageSources[poster.id]}
               alt="Current poster"
               className="poster-mgr-thumb"
               loading="lazy"
               decoding="async"
-              onClick={() => setPreview(poster.url)}
+              onClick={() => setPreview(poster.id)}
             />
             <div className="poster-mgr-actions">
-              <button className="poster-mgr-btn preview" onClick={() => setPreview(poster.url)}>👁 Preview</button>
+              <button className="poster-mgr-btn preview" onClick={() => setPreview(poster.id)} disabled={!imageSources[poster.id]}>👁 Preview</button>
               <button className="poster-mgr-btn replace" onClick={() => handleUpload(true, true)} disabled={loading}>🔄 Replace</button>
               <button className="poster-mgr-btn delete"  onClick={() => handleDelete(poster.id)} disabled={loading}>🗑 Delete</button>
             </div>
@@ -215,9 +246,9 @@ export default function PosterManager({ eventId, token, onUpdated }) {
           <div className="poster-mgr-gallery">
             {gallery.map(img => (
               <div key={img.id} className="poster-mgr-gallery-item">
-                <img src={img.url} alt="Gallery photo" className="poster-mgr-gallery-thumb" loading="lazy" decoding="async" onClick={() => setPreview(img.url)} />
+                <img src={imageSources[img.id]} alt="Gallery photo" className="poster-mgr-gallery-thumb" loading="lazy" decoding="async" onClick={() => setPreview(img.id)} />
                 <div className="poster-mgr-gallery-actions">
-                  <button className="poster-mgr-btn preview small" onClick={() => setPreview(img.url)}>👁</button>
+                  <button className="poster-mgr-btn preview small" onClick={() => setPreview(img.id)} disabled={!imageSources[img.id]}>👁</button>
                   <button className="poster-mgr-btn delete small"  onClick={() => handleDelete(img.id)} disabled={loading}>🗑</button>
                 </div>
               </div>
@@ -227,10 +258,10 @@ export default function PosterManager({ eventId, token, onUpdated }) {
       </div>
 
       {/* ── Lightbox ── */}
-      {preview && (
+      {preview && imageSources[preview] && (
         <div className="poster-mgr-lightbox" onClick={() => setPreview(null)} role="dialog" aria-modal="true" aria-label="Image preview">
           <button className="poster-mgr-lightbox-close" onClick={() => setPreview(null)}>✕</button>
-          <img src={preview} alt="Preview" className="poster-mgr-lightbox-img" decoding="async" onClick={e => e.stopPropagation()} />
+          <img src={imageSources[preview]} alt="Preview" className="poster-mgr-lightbox-img" decoding="async" onClick={e => e.stopPropagation()} />
         </div>
       )}
 

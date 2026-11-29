@@ -213,6 +213,26 @@ export default function AdminDashboard() {
     } catch(e) { flash(e.message,true) }
   }
 
+  async function downloadQR(eventId) {
+    try {
+      const response = await fetch(`${API_BASE}/api/admin/events/${encodeURIComponent(eventId)}/qr`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) throw new Error('Could not download the event QR.')
+      const url = URL.createObjectURL(await response.blob())
+      try {
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${eventId}-qr.svg`
+        link.click()
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    } catch (error) {
+      flash(error.message, true)
+    }
+  }
+
   async function submitEvent() {
     // Phase 4.2.1 — P1: validate required fields before hitting the API so
     // admins get a clear error instead of a database constraint error.
@@ -366,8 +386,8 @@ export default function AdminDashboard() {
                   style={{...pill,background:'transparent',border:'1px solid var(--line)',color:'var(--ink)'}}>Delete</button>
                 <a href={`/event/${e.id}`} target="_blank" rel="noreferrer"
                   style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>Preview →</a>
-                <a href={`${API_BASE}/api/events/${e.id}/qr`} target="_blank" rel="noreferrer"
-                  style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>QR ↓</a>
+                <button onClick={() => downloadQR(e.id)}
+                  style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>QR ↓</button>
                 {/* Phase 4.2 — replaced inline upload labels with proper PosterManager */}
                 <button
                   onClick={()=>setExpandedEventId(prev => prev===e.id ? null : e.id)}

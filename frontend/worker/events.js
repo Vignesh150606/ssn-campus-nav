@@ -66,7 +66,13 @@ export function serializeEvent(row, privateView = false) {
   return event
 }
 
-export const scheduleQuery = "SELECT id, status, data FROM events WHERE status='verified' ORDER BY json_extract(data,'$.date'), json_extract(data,'$.start_time'), id"
+export const publicEventPredicate = "e.status='verified'"
+export const scheduleQuery = `SELECT e.id, e.status, e.data FROM events e WHERE ${publicEventPredicate}
+  ORDER BY json_extract(e.data,'$.date'), json_extract(e.data,'$.start_time'), e.id`
+
+export function getPublicEvent(db, id) {
+  return first(db, query + ` WHERE e.id=? AND ${publicEventPredicate}`, id)
+}
 
 export async function getEvent(db, id) {
   return first(db, query + ' WHERE e.id=?', id)

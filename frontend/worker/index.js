@@ -3,9 +3,9 @@ import graph from '../public/data/graph.json' with { type: 'json' }
 import { nearestNode, routeBetweenLocations, routeFromPoint, inspectRoute, snapForDestination } from '../src/offline/offlineRouter.js'
 import { searchCampusLocations } from '../src/routing/searchLocations.js'
 import { account, audit, authenticate, festAdmins, login, onlySuper } from './auth.js'
-import { adminEvents, getEvent, scheduleQuery, serializeEvent, venues } from './events.js'
+import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, venues } from './events.js'
 import { HttpError, fail, first, json, rows, run, stmt } from './http.js'
-import { adminMenu, eventImages, serveMedia, serveMenu } from './media.js'
+import { adminMenu, eventImages, publicImageNotFound, serveMedia, serveMenu } from './media.js'
 import { adminFeedback, analyticsSummary, publicFeedback, recordAnalytics } from './activity.js'
 import { closureExists, getClosures, isoDay, publicData, snapshotResponse } from './snapshots.js'
 
@@ -118,6 +118,15 @@ async function devtools(url, db, name, format) {
   fail(404, 'Tool not found.')
 }
 
+function eventQR(url, id, cacheControl) {
+  const qr = qrcode(0, 'M')
+  qr.addData(new URL('/event/' + encodeURIComponent(id), url.origin).href)
+  qr.make()
+  return new Response(qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }), {
+    headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' },
+  })
+}
+
 async function adminAPI(request, url, db, parts, ctx) {
   const [, , kind, id, action, extra] = parts
   const method = request.method
@@ -125,6 +134,10 @@ async function adminAPI(request, url, db, parts, ctx) {
   const admin = await authenticate(request, db)
   if (kind === 'events') {
     if (action === 'images') return eventImages(request, url, db, admin, id, extra)
+    if (id && action === 'qr' && !extra && method === 'GET') {
+      requireOwner(await getEvent(db, id), admin)
+      return eventQR(url, id, 'private, no-store')
+    }
     return adminEvents(request, url, db, admin, id, action)
   }
   if (kind === 'account' && method === 'PATCH') return account(request, db, admin)
@@ -205,17 +218,13 @@ async function dispatch(request, env, ctx) {
       return json((await rows(db, scheduleQuery)).map(row => serializeEvent(row))
         .filter(row => (!fest || row.fest.toLowerCase() === fest.toLowerCase()) && (!date || row.date === date)))
     }
-    const row = await getEvent(db, id)
-    if (!row) fail(404, 'Event not found.')
     if (action === 'qr') {
-      const qr = qrcode(0, 'M')
-      qr.addData(new URL('/event/' + encodeURIComponent(id), url.origin).href)
-      qr.make()
-      return new Response(qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }), {
-        headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=60' },
-      })
+      const row = await getPublicEvent(db, id)
+      return row ? eventQR(url, id, 'public, max-age=60') : publicImageNotFound()
     }
-    if (action || row.status !== 'verified') fail(404, 'Event not found.')
+    if (action) fail(404, 'Event not found.')
+    const row = await getPublicEvent(db, id)
+    if (!row) fail(404, 'Event not found.')
     return json(serializeEvent(row))
   }
   if (url.pathname === '/api/public-data') return json(await publicData(db))

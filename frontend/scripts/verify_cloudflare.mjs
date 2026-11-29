@@ -47,6 +47,11 @@ async function call(path, { method = 'GET', token, input, status = 200 } = {}) {
   assert.equal(response.status, status, `${method} ${path}: ${isJSON ? JSON.stringify(data) : response.status}`)
   return data
 }
+async function public404(path) {
+  const response = await worker.fetch(new Request(origin + path), env, ctx)
+  assert.equal(response.status, 404, path)
+  return { body: await response.text(), headers: [...response.headers] }
+}
 const login = async (username, password) => (await call('/api/admin/login', { method: 'POST', input: { username, password } })).access_token
 const owner = await login('owner', password)
 const initial = await call('/snapshots/campus.json')
@@ -66,7 +71,39 @@ const { id: event } = await call('/api/admin/events', { method: 'POST', token: f
   name: 'Campus event', fest: 'Demo', department: 'CSE', date: '2026-12-01', location_id: 'cse-block',
   start_time: '09:00', end_time: '10:00', description: 'An event', contact_info: 'private@example.test',
 } })
+const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=', 'base64'))
+const image = new FormData()
+image.append('file', new Blob([png], { type: 'image/png' }), 'poster.png')
+image.append('is_poster', 'true')
+const eventImage = await call(`/api/admin/events/${event}/images`, { method: 'POST', token: festival, input: image, status: 201 })
+const mediaPath = new URL(eventImage.url).pathname
+const eventQRPath = `/api/events/${event}/qr`
+const previewPath = `/api/admin/events/${event}/images/${eventImage.id}`
+const privateQRPath = `/api/admin/events/${event}/qr`
+const missingImage = await public404('/media/nonexistent')
+assert.equal(new Headers(missingImage.headers).get('X-Content-Type-Options'), 'nosniff')
+for (const path of [mediaPath, eventQRPath, '/api/events/nonexistent/qr']) {
+  assert.deepEqual(await public404(path), missingImage, path)
+}
+sqlite.prepare('INSERT INTO media (id,mime,bytes) VALUES (?,?,?)').run('orphan-media', 'image/png', png)
+assert.deepEqual(await public404('/media/orphan-media'), missingImage)
 await call(`/api/events/${event}`, { status: 404 })
+for (const path of ['/api/events', '/snapshots/campus.json', '/api/public-data']) {
+  const serialized = JSON.stringify(await call(path))
+  assert.ok(!serialized.includes(event) && !serialized.includes(eventImage.id), path)
+}
+await call(previewPath, { status: 401 })
+await call(privateQRPath, { status: 401 })
+const otherAdmin = await call('/api/admin/fest-admins', { method: 'POST', token: owner, input: { username: 'other' }, status: 201 })
+const unrelated = await login('other', otherAdmin.generated_password)
+await call(previewPath, { token: unrelated, status: 404 })
+await call(privateQRPath, { token: unrelated, status: 404 })
+for (const token of [festival, owner]) {
+  const response = await call(previewPath, { token })
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), png)
+  assert.match(await (await call(privateQRPath, { token })).text(), /<svg/)
+}
 await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: festival, status: 403 })
 await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: owner })
 const published = await call('/snapshots/campus.json')
@@ -74,8 +111,14 @@ assert.ok(published.schedule.version > initial.schedule.version)
 assert.equal(published.schedule.data[0].id, event)
 assert.equal(published.schedule.data[0].contact_info, undefined)
 assert.equal((await call('/api/admin/events', { token: owner }))[0].contact_info, 'private@example.test')
-const qr = await call(`/api/events/${event}/qr`)
+const qr = await call(eventQRPath)
+assert.equal(qr.headers.get('X-Content-Type-Options'), 'nosniff')
 assert.match(await qr.text(), /<svg/)
+assert.deepEqual(new Uint8Array(await (await call(mediaPath)).arrayBuffer()), png)
+await call(`/api/admin/events/${event}/request-changes`, { method: 'PATCH', token: owner })
+assert.deepEqual(await public404(mediaPath), missingImage)
+assert.deepEqual(await public404(eventQRPath), missingImage)
+await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: owner })
 const road = initial.closures.data[0].id
 await call(`/api/admin/road-segments/${road}/close`, { method: 'PATCH', token: owner })
 assert.equal((await call('/snapshots/campus.json')).closures.data[0].closed, true)
@@ -86,7 +129,6 @@ assert.equal((await call('/api/admin/devtools/route-inspect?from_id=main-gate&to
 
 const venue = (await call('/api/locations?category=food'))[0].id
 const menu = new FormData()
-const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=', 'base64'))
 menu.append('file', new Blob([png], { type: 'image/png' }), 'menu.png')
 menu.append('date', new Date().toISOString().slice(0, 10))
 const uploaded = await call(`/api/admin/locations/${venue}/menu`, { method: 'POST', token: owner, input: menu, status: 201 })
@@ -97,7 +139,7 @@ await call(new URL(uploaded.image_url).pathname, { status: 404 })
 const feedback = await call('/api/feedback', { method: 'POST', input: { rating: 4, arrived: true }, status: 201 })
 await call(`/api/admin/feedback/${feedback.id}`, { method: 'PATCH', token: owner, input: { status: 'reviewed' } })
 assert.equal((await call('/api/admin/feedback?status=reviewed', { token: owner }))[0].id, feedback.id)
-const [admin] = await call('/api/admin/fest-admins', { token: owner })
+const admin = (await call('/api/admin/fest-admins', { token: owner })).find(row => row.username === 'festival')
 await call(`/api/admin/fest-admins/${admin.id}/disable`, { method: 'PATCH', token: owner })
 await call('/api/admin/events', { token: festival, status: 401 })
 const rotated = await call('/api/admin/account', { method: 'PATCH', token: owner, input: { current_password: password, rotate_key: true } })

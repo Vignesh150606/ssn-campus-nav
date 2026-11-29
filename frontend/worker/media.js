@@ -1,5 +1,5 @@
 import { onlySuper } from './auth.js'
-import { dateValue, getEvent, requireOwner, venues } from './events.js'
+import { dateValue, getEvent, publicEventPredicate, requireOwner, venues } from './events.js'
 import { body, fail, first, json, rows, stmt, text } from './http.js'
 
 const maxImageBytes = 1024 * 1024
@@ -28,12 +28,23 @@ async function upload(request) {
   return { bytes, form, mime: imageType(new Uint8Array(bytes)) }
 }
 
-export async function serveMedia(db, id) {
-  const media = await first(db, 'SELECT mime, bytes FROM media WHERE id=?', id)
-  if (!media) fail(404, 'Image not found.')
+export function publicImageNotFound() {
+  return json({ detail: 'Image not found.' }, 404, { 'X-Content-Type-Options': 'nosniff' })
+}
+
+function imageResponse(media, cacheControl) {
   return new Response(new Uint8Array(media.bytes), {
-    headers: { 'Content-Type': media.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=60' },
+    headers: { 'Content-Type': media.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cacheControl },
   })
+}
+
+export async function serveMedia(db, id) {
+  const media = await first(db, `SELECT m.mime, m.bytes FROM media m
+    LEFT JOIN events e ON e.id=m.event_id
+    WHERE m.id=? AND (${publicEventPredicate} OR (
+      m.event_id IS NULL AND EXISTS (SELECT 1 FROM menus WHERE media_id=m.id)
+    ))`, id)
+  return media ? imageResponse(media, 'public, max-age=60') : publicImageNotFound()
 }
 
 export async function serveMenu(db, venue, date) {
@@ -78,6 +89,10 @@ export async function adminMenu(request, url, db, admin, venue) {
 export async function eventImages(request, url, db, admin, eventId, imageId) {
   const event = await getEvent(db, eventId)
   requireOwner(event, admin)
+  if (request.method === 'GET' && imageId) {
+    const media = await first(db, 'SELECT mime, bytes FROM media WHERE id=? AND event_id=?', imageId, eventId)
+    return media ? imageResponse(media, 'private, no-store') : publicImageNotFound()
+  }
   const saved = await rows(db, 'SELECT id, is_poster FROM media WHERE event_id=? ORDER BY rowid', eventId)
   const shape = row => ({ ...row, is_poster: Boolean(row.is_poster), url: `${url.origin}/media/${row.id}` })
   if (request.method === 'GET' && !imageId) return json(saved.map(shape))
