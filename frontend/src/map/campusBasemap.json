@@ -1,0 +1,12 @@
+{
+  "bounds": [
+    12.7455,
+    80.186,
+    12.757,
+    80.207
+  ],
+  "minZoom": 15,
+  "maxZoom": 18,
+  "tileSize": 256,
+  "revision": "cf6cd6cc3c602abd"
+}

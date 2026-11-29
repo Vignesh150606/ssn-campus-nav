@@ -1,0 +1,21 @@
+{
+  "bounds": [12.7455, 80.186, 12.757, 80.207],
+  "minZoom": 15,
+  "maxZoom": 18,
+  "tileSize": 256,
+  "color": {
+    "ground": "#f5f5ed",
+    "college": "#eaeff1",
+    "green": "#dbe8cf",
+    "farmland": "#e7ead7",
+    "water": "#b5d7e4",
+    "building": "#ced6db",
+    "buildingEdge": "#a4b1b8",
+    "grid": "#c2c9bd",
+    "roadCasing": "#c2bdad",
+    "road": "#fdfcf6",
+    "mainRoad": "#f4e4bd",
+    "walkway": "#8c9281",
+    "survey": "#647986"
+  }
+}
