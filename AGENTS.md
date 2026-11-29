@@ -2,6 +2,10 @@
 
 The app runs as a React/Vite PWA and API on Cloudflare Workers. The same deployment serves the public UI and the separate /admin entry. D1 holds runtime records. See README.md and docs/CLOUDFLARE.md for setup, commands, and recovery.
 
+## Production constraints
+
+This production college application is static-first and runs entirely on free tiers. Core navigation must never depend on a Worker. Reserve Worker calls for admin, feedback and minimal analytics. Never add paid services or extra hosting accounts. Keep secrets out of the repository and keep docs/CAPACITY.md accurate.
+
 ## Work in the right part of the repository
 
 - frontend/worker/index.js routes the API. worker/schema.sql defines D1 data. Keep admin authentication, role checks, private fields, and safe upload validation in the Worker. Never put keys in public files or VITE_ variables.
@@ -12,6 +16,14 @@ The app runs as a React/Vite PWA and API on Cloudflare Workers. The same deploym
 
 ## Checks
 
-From frontend: npm run lint, npm run test:cloudflare, node scripts/verify_pwa.mjs, npm run build:cloudflare. For routing changes, run npm run test:parity and python backend/scripts/route_quality_test.py. If graph or location source files change, run python backend/scripts/bake_static_data.py and its --check mode.
+Before every commit, run these gates:
+
+- From frontend: `npm run build:cloudflare`, `npm run test:cloudflare`, `node scripts/verify_pwa.mjs`, and the full `npm run test:parity` with Python available as `python3`. Expect zero parity mismatches.
+- From the repository root: `python backend/scripts/route_quality_test.py 200`. Expect 400 passing routes.
+- After the Cloudflare build, from frontend: `node scripts/verify_network_budget.mjs`. Use Node 26 and Playwright 1.65.1. Install Playwright in a separate tools folder and set `PLAYWRIGHT_MODULE_PATH` to the installed `playwright` package directory. The test uses local Chrome by default. If using Playwright's bundled Chromium, install it first and set `PLAYWRIGHT_CHROMIUM_CHANNEL=chromium`.
+
+In `frontend/scripts/network-budget.json`, keep the measured ceilings separate from the targets. When moving snapshots to static files, update the measured snapshot paths and tighten each ceiling as its target is reached.
+
+Run `npm run lint` for frontend changes. If graph or location sources change, run `python backend/scripts/bake_static_data.py` and its `--check` mode.
 
 Keep IndexedDB keys and route response shapes compatible. Keep the admin shell out of visitor precaching. Do not touch production records to test destructive paths. Use isolated SQLite or local D1 fixtures.
