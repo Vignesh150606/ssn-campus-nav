@@ -155,6 +155,10 @@ export async function startBudgetServer({ phase, record, onError }) {
   const origin = 'http://127.0.0.1:' + server.address().port
   return {
     origin, password, closedRoad, setOutage() { outage = true },
+    async renamePublicEvent(name) {
+      sqlite.prepare("UPDATE events SET data=json_set(data,'$.name',?) WHERE id=?").run(name, eventId)
+      await caches.default.delete(new URL(snapshotPath, origin))
+    },
     pendingEventWasApproved() {
       return sqlite.prepare('SELECT status FROM events WHERE id = ?').get(pendingId)?.status === 'verified'
     },

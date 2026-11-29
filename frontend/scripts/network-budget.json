@@ -3,7 +3,7 @@
     "cold": 1,
     "warm": 0,
     "route": 0,
-    "gps": 4,
+    "gps": 1,
     "reroute": 0,
     "location": 1,
     "scheduleClosures": 1,
@@ -13,15 +13,20 @@
     "adminEdit": 2,
     "adminPublish": 1,
     "outageCold": 3,
-    "outageWarm": 3
+    "outageWarm": 3,
+    "visibleTenMinutes": 3,
+    "hiddenTenMinutes": 0,
+    "twoTabs": 3,
+    "twoTabsOneHidden": 3,
+    "lateTab": 3,
+    "outageThreeTabs": 3
   },
   "snapshotPaths": ["/snapshots/campus.json"],
-  "gpsSnapshotRefreshMin": 4,
   "targets": {
     "cold": { "ceiling": 0, "expected": "fail" },
     "warm": { "ceiling": 0, "expected": "pass" },
     "route": { "ceiling": 0, "expected": "pass" },
-    "gps": { "ceiling": 0, "expected": "fail" },
-    "snapshotsPerForegroundSession": { "ceiling": 1, "expected": "fail" }
+    "gps": { "ceiling": 1, "expected": "pass" },
+    "snapshotsPerForegroundSession": { "ceiling": 1, "expected": "pass" }
   }
 }

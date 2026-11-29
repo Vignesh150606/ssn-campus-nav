@@ -113,8 +113,7 @@ export default function EventsList() {
     }
 
     fetchEvents()
-    // The shared schedule subscription owns the 30-second foreground refresh.
-    // A second page timer would revalidate the same snapshot between those ticks.
+    // The shared snapshot client owns foreground refreshes.
 
     // P1 — instantly refresh when admin approves an event from the same browser tab
     const handleAdminApproval = () => fetchEvents()

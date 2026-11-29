@@ -20,6 +20,8 @@ const requests = { worker: [], static: [], mocked: [] }
 const issues = new Set()
 const completedPhases = new Set()
 const settle = () => new Promise(resolve => setTimeout(resolve, 350))
+const minute = 60_000
+const snapshotStateKey = 'ssn_campus_snapshot_refresh_v1'
 let phase = 'setup'
 
 const fixture = await startBudgetServer({
@@ -32,6 +34,16 @@ async function openProfile(browser) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     permissions: ['geolocation'], geolocation: start, serviceWorkers: 'allow',
+  })
+  await context.addInitScript(() => {
+    Math.random = () => 0.5
+    let visibility = 'visible'
+    Object.defineProperty(document, 'visibilityState', { get: () => globalThis.budgetInitiallyHidden ? 'hidden' : visibility })
+    globalThis.budgetSetVisibility = next => {
+      globalThis.budgetInitiallyHidden = false
+      visibility = next
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
   })
   const isExternal = url => ['http:', 'https:'].includes(url.protocol) && url.origin !== fixture.origin
   context.on('request', request => {
@@ -58,10 +70,15 @@ async function openProfile(browser) {
     } })
   })
   const page = await context.newPage()
-  page.setDefaultTimeout(12000)
-  page.on('pageerror', () => issues.add('Unhandled page error during ' + phase))
+  watchPage(page)
   await page.clock.install({ time: new Date() })
   return { context, page }
+}
+
+function watchPage(page) {
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', () => issues.add('Unhandled page error during ' + phase))
+  return page
 }
 
 async function run(name, action) {
@@ -81,6 +98,27 @@ async function home(page) {
 
 async function controlled(page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+}
+
+async function advance(page, minutes) {
+  // Playwright shares one virtual clock across all pages in a browser context.
+  const start = await page.evaluate(() => Date.now())
+  for (let i = 0; i < minutes; i++) {
+    await page.clock.fastForward(minute)
+    await settle()
+  }
+  const elapsed = await page.evaluate(() => Date.now()) - start
+  assert.ok(elapsed >= minutes * minute && elapsed < (minutes + 1) * minute,
+    'The context clock must advance once per simulated minute')
+}
+
+async function openSchedule(page) {
+  await page.goto(fixture.origin + '/events')
+  await page.getByText(eventName, { exact: true }).waitFor()
+}
+
+async function snapshotState(page) {
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)), snapshotStateKey)
 }
 
 async function preview(page) {
@@ -220,6 +258,60 @@ try {
     await admin.close()
   })
 
+  await run('visibleTenMinutes', async () => {
+    await page.goto(fixture.origin + '/events')
+    await page.getByText(eventName, { exact: true }).waitFor()
+    await advance(page, 10)
+    assert.ok(countSnapshots(['visibleTenMinutes']) >= 2, 'Visible refresh timer must run')
+  })
+  await run('hiddenTenMinutes', async () => {
+    await page.evaluate(() => globalThis.budgetSetVisibility('hidden'))
+    await advance(page, 10)
+  })
+  for (const name of ['twoTabs', 'twoTabsOneHidden', 'lateTab']) {
+    await run(name, async () => {
+      const profile = await openProfile(browser)
+      const second = watchPage(await profile.context.newPage())
+      let hiddenRequests = 0
+      second.on('request', request => {
+        if (new URL(request.url()).pathname === snapshotPath) hiddenRequests++
+      })
+      if (name === 'twoTabsOneHidden') {
+        await second.addInitScript(() => { globalThis.budgetInitiallyHidden = true })
+      }
+      if (name === 'lateTab') {
+        await openSchedule(profile.page)
+        await advance(profile.page, 4)
+        const before = countSnapshots([name])
+        const deadline = (await snapshotState(profile.page)).nextAllowedAt
+        assert.ok(await profile.page.evaluate(() => Date.now()) < deadline)
+        await openSchedule(second)
+        await settle()
+        assert.equal(countSnapshots([name]), before, 'The minute-four open must honor the shared deadline')
+        assert.equal((await snapshotState(second)).nextAllowedAt, deadline)
+        await advance(profile.page, 6)
+      } else {
+        await Promise.all([profile.page, second].map(openSchedule))
+        if (name === 'twoTabsOneHidden') await fixture.renamePublicEvent(eventName + ' Updated')
+        await advance(profile.page, 10)
+      }
+      const shared = countSnapshots([name])
+      assert.ok(shared >= 2 && shared <= 3, 'Two tabs must share one ten-minute refresh budget: ' + shared)
+      if (name === 'twoTabsOneHidden') {
+        await second.getByText(eventName + ' Updated', { exact: true }).waitFor()
+        assert.equal(hiddenRequests, 0, 'Hidden tab reads the updated IndexedDB snapshot without fetching')
+        await fixture.renamePublicEvent(eventName)
+      }
+      await profile.context.close()
+    })
+  }
+
+  phase = 'setup'
+  const outageTabs = await openProfile(browser)
+  await openSchedule(outageTabs.page)
+  const outagePeers = await Promise.all(Array.from({ length: 2 }, () => outageTabs.context.newPage()))
+  await Promise.all(outagePeers.map(tab => openSchedule(watchPage(tab))))
+
   fixture.setOutage()
   const fresh = await openProfile(browser)
   await run('outageCold', async () => {
@@ -240,11 +332,30 @@ try {
   await run('outageWarm', async () => {
     await page.goto(fixture.origin + '/events')
     await page.getByText(eventName, { exact: true }).waitFor()
-    for (let interval = 0; interval < 2; interval++) {
-      await page.clock.fastForward(30_000)
-      await settle()
-    }
+    await advance(page, 30)
+    const attempts = countSnapshots(['outageWarm'])
+    assert.equal(attempts, 3, 'Wait through three quota failures before suspending automatic refresh')
+    await advance(page, 30)
+    assert.equal(countSnapshots(['outageWarm']), attempts, 'Automatic refresh stays suspended')
     await page.getByText(eventName, { exact: true }).waitFor()
+    await page.locator('a.brand[href="/"]').click()
+    await home(page)
+    await preview(page)
+    const roadStatus = await page.locator('.offline-indicator').getAttribute('title')
+    assert.match(roadStatus, /Road status: \d/, 'Keep the saved road-status timestamp visible during quota exhaustion')
+    assert.equal(countSnapshots(['outageWarm']), attempts)
+  })
+  await run('outageThreeTabs', async () => {
+    await advance(outageTabs.page, 30)
+    const attempts = countSnapshots(['outageThreeTabs'])
+    assert.equal(attempts, 3, 'Three visible tabs must share the three-failure cutoff')
+    for (const tab of [outageTabs.page, ...outagePeers]) {
+      assert.ok((await snapshotState(tab)).stopped)
+      await tab.getByText(eventName, { exact: true }).waitFor()
+    }
+    await advance(outageTabs.page, 30)
+    assert.equal(countSnapshots(['outageThreeTabs']), attempts, 'All tabs stay suspended after the shared cutoff')
+    await outageTabs.context.close()
   })
 } catch (error) {
   // Playwright call logs from admin phases may include the fixture key.
@@ -272,7 +383,7 @@ for (const type of Object.keys(requests)) assert.equal(rows(type, ['exitNavigati
 assert.equal(requests.worker.filter(request => request.path === '/api/analytics/events').length, 0, 'Analytics must be off by default')
 assert.equal(requests.worker.filter(request => ['/api/route', '/api/graph'].includes(request.path)).length, 0, 'Navigation must not call the route or graph API')
 
-const visitor = ['cold', 'warm', 'route', 'gps', 'reroute', 'exitNavigation', 'location', 'scheduleClosures', 'eventQr', 'outageCold', 'outageWarm']
+const visitor = Object.keys(current).filter(name => !name.startsWith('admin'))
 const allowedVisitorCalls = new Set([
   'GET ' + snapshotPath,
   'GET /api/events/' + eventId + '/qr',
@@ -281,8 +392,6 @@ for (const request of rows('worker', visitor)) {
   const endpoint = request.method + ' ' + request.path
   assert.ok(allowedVisitorCalls.has(endpoint), 'Unexpected visitor Worker path: ' + endpoint)
 }
-assert.ok(countSnapshots(['gps']) >= budget.gpsSnapshotRefreshMin,
-  'GPS did not exercise the expected live refreshes. If the read path improved, update the baseline and target together.')
 const actual = {
   cold: rows('worker', ['cold']).length,
   warm: rows('worker', ['warm']).length,

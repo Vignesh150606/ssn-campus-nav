@@ -15,9 +15,20 @@ import { loadGraph } from '../routing/graphData'
 const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/, '')
 const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
 const BUCKET_S = Number(import.meta.env.VITE_SNAPSHOT_BUCKET_SECONDS) || 0
-let bundleFetch
-
 const MIN = 60_000
+// Free Workers allow 100,000 requests/day, resetting at 00:00 UTC (05:30 IST).
+// One snapshot per two-minute visit is 30,000 requests for 10,000 visitors
+// opening three times. Longer foreground sessions share one jittered schedule.
+const SNAPSHOT_REFRESH = {
+  openFreshMs: 2 * MIN,
+  intervalMs: 5 * MIN,
+  jitter: 0.2,
+  maximumBackoffMs: 30 * MIN,
+  maximumFailures: 3,
+  timeoutMs: 8_000,
+  claimMs: 15_000,
+  storageKey: 'ssn_campus_snapshot_refresh_v1',
+}
 const DATASETS = {
   // baked: same-origin raw JSON, no envelope
   locations: { baked: true, file: '/data/locations.json', live: '/api/locations', idbKey: 'locations', ttl: 10 * MIN },
@@ -32,6 +43,14 @@ const mem = {}          // name -> { data, version, fetchedAt, meta, source }
 const inflight = {}     // name -> Promise
 const listeners = {}    // name -> Set<fn>
 const refreshTimers = {} // Only actively displayed datasets are polled.
+const bundleNames = ['schedule', 'closures', 'menus', 'posters']
+let bundleInFlight
+let bundleTimer
+let bundleState = { nextAllowedAt: 0, failures: 0, stopped: false }
+let lastBundleError
+let bundleOpened = false
+let bundleOpening = true
+let sharedStorageAvailable = true
 
 const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)))
 
@@ -92,32 +111,23 @@ function validShape(name, data) {
 // ── network sources ───────────────────────────────────────────────────────
 async function fetchSnapshot(name, timeoutMs) {
   const def = DATASETS[name]
-  if (!def.baked && !SNAP_BASE && !COMBINED) throw new Error('VITE_SNAPSHOT_BASE_URL not set')
+  if (!def.baked && !SNAP_BASE) throw new Error('VITE_SNAPSHOT_BASE_URL not set')
   let url = def.baked ? def.file : `${SNAP_BASE}${def.file}`
   if (!def.baked && BUCKET_S > 0) url += `?b=${Math.floor(Date.now() / (BUCKET_S * 1000))}`
-  // Live snapshots: conditional request (cheap 304s) so the browser's own max-age can't add
-  // another minute of staleness on top of the CDN's. Baked files use normal HTTP/SW caching.
-  let res, json
-  if (!def.baked && COMBINED) {
-    if (!bundleFetch || Date.now() - bundleFetch.started >= 4000) {
-      const current = { started: Date.now(), promise: timedJSON('/snapshots/campus.json', {}, timeoutMs) }
-      bundleFetch = current
-      current.promise.catch(() => { if (bundleFetch === current) bundleFetch = undefined })
-    }
-    const result = await bundleFetch.promise
-    res = result.res
-    json = result.json?.[name]
-  } else {
-    ;({ res, json } = await timedJSON(url, def.baked ? {} : { cache: 'no-cache' }, timeoutMs))
-  }
+  const { res, json } = await timedJSON(url, def.baked ? {} : { cache: 'no-cache' }, timeoutMs)
   if (!res.ok) throw httpError(`snapshot ${name}: HTTP ${res.status}`, res.status)
   if (def.baked) {
     if (!validShape(name, json)) throw new Error(`snapshot ${name}: bad data shape`)
     return { data: json, version: 0, meta: {}, source: 'snapshot' }
   }
+  const result = snapshotEnvelope(name, json, res)
+  if (result.revalidated) reportPublicReachability()
+  return result
+}
+
+function snapshotEnvelope(name, json, res) {
   if (!json || json.schema !== 1 || !('data' in json)) throw new Error(`snapshot ${name}: bad envelope`)
   if (!validShape(name, json.data)) throw new Error(`snapshot ${name}: bad data shape`)
-  if (res.headers.get('X-SSN-Snapshot-Source') !== 'sw-cache') reportPublicReachability()
   return { data: json.data, version: Number(json.version) || 0, meta: json.meta || {}, source: 'snapshot',
     revalidated: res.headers.get('X-SSN-Snapshot-Source') !== 'sw-cache' }
 }
@@ -137,7 +147,7 @@ async function fetchLive(name, timeoutMs) {
 }
 
 // ── state ─────────────────────────────────────────────────────────────────
-async function hydrate(name) {
+async function hydrate(name, update = false) {
   const def = DATASETS[name]
   const [data, meta] = await Promise.all([
     getCachedBundleResource(def.idbKey),
@@ -145,10 +155,23 @@ async function hydrate(name) {
   ])
   if (!data || !validShape(name, data)) return undefined
   // Raw data written by the pre-W2 api.js has no meta record: treat as old (fetchedAt 0) but usable.
-  return (mem[name] ||= { data, version: meta?.version ?? 0, fetchedAt: meta?.fetchedAt ?? 0, meta: meta?.meta ?? {}, source: 'cache' })
+  const saved = { data, version: meta?.version ?? 0, fetchedAt: meta?.fetchedAt ?? 0, meta: meta?.meta ?? {}, source: 'cache' }
+  const current = mem[name]
+  if (!current || (update && saved.version >= current.version && saved.fetchedAt > current.fetchedAt)) {
+    mem[name] = saved
+    if (update) {
+      if (name === 'closures') setNavigationStatus({ closuresSyncedAt: saved.fetchedAt })
+      if (!current || current.version !== saved.version) notify(name, data)
+    }
+  }
+  return mem[name]
 }
 
-function commit(name, res) {
+function notify(name, data) {
+  listeners[name]?.forEach(fn => { try { fn(clone(data)) } catch { /* listener errors must not break loading */ } })
+}
+
+function commit(name, res, writes = []) {
   if (!validShape(name, res.data)) throw new Error(`${name}: unexpected data shape`)
   const cur = mem[name]
   const now = res.revalidated === false ? 0 : Date.now()
@@ -160,17 +183,150 @@ function commit(name, res) {
   if (cur && res.version && res.version === cur.version) {
     cur.fetchedAt = now            // unchanged
     if (name === 'closures') setNavigationStatus({ closuresSyncedAt: now })
-    cacheBundleResource(`snapshot-meta:${name}`, { version: cur.version, fetchedAt: now, meta: cur.meta })
+    writes.push(cacheBundleResource(`snapshot-meta:${name}`, { version: cur.version, fetchedAt: now, meta: cur.meta }))
     return cur
   }
   const st = { data: res.data, version: res.version, fetchedAt: now, meta: res.meta, source: res.source }
   mem[name] = st
   if (name === 'closures') setNavigationStatus({ closuresSyncedAt: st.fetchedAt })
   const def = DATASETS[name]
-  cacheBundleResource(def.idbKey, st.data)
-  cacheBundleResource(`snapshot-meta:${name}`, { version: st.version, fetchedAt: st.fetchedAt, meta: st.meta })
-  listeners[name]?.forEach((fn) => { try { fn(clone(st.data)) } catch { /* listener bug must not break loading */ } })
+  writes.push(cacheBundleResource(def.idbKey, st.data))
+  writes.push(cacheBundleResource(`snapshot-meta:${name}`, { version: st.version, fetchedAt: st.fetchedAt, meta: st.meta }))
+  notify(name, st.data)
   return st
+}
+
+function canRefreshBundle() {
+  return (typeof document === 'undefined' || document.visibilityState !== 'hidden') &&
+    (typeof navigator === 'undefined' || navigator.onLine !== false)
+}
+
+function readBundleState() {
+  if (!sharedStorageAvailable) return bundleState
+  try {
+    const shared = JSON.parse(localStorage.getItem(SNAPSHOT_REFRESH.storageKey))
+    if (Number.isFinite(shared?.nextAllowedAt) && Number.isInteger(shared.failures)) bundleState = shared
+  } catch { /* This tab can still use its own deadline. */ }
+  return bundleState
+}
+
+function saveBundleState(state) {
+  bundleState = state
+  if (!sharedStorageAvailable) return
+  try { localStorage.setItem(SNAPSHOT_REFRESH.storageKey, JSON.stringify(state)) }
+  catch { sharedStorageAvailable = false }
+}
+
+function jitteredDelay(interval) {
+  const { jitter, maximumBackoffMs } = SNAPSHOT_REFRESH
+  return Math.min(maximumBackoffMs, interval * (1 + jitter * (2 * Math.random() - 1)))
+}
+
+function scheduleBundle(next, stopped = false) {
+  clearTimeout(bundleTimer)
+  if (!canRefreshBundle() || stopped) return
+  bundleTimer = setTimeout(resumeBundle, Math.max(0, next - Date.now()))
+  bundleTimer.unref?.()
+}
+
+function resumeBundle() {
+  clearTimeout(bundleTimer)
+  if (canRefreshBundle()) refreshBundle().catch(() => {})
+}
+
+function hydrateBundle() {
+  return Promise.all(bundleNames.map(name => hydrate(name, true)))
+}
+
+async function attemptBundle({ force, locked }) {
+  if (!canRefreshBundle()) return
+  const opening = bundleOpening
+  bundleOpening = false
+  const { openFreshMs, intervalMs, maximumFailures, timeoutMs, claimMs } = SNAPSHOT_REFRESH
+  let shared = readBundleState()
+  const now = Date.now()
+  const newest = Math.max(...bundleNames.map(name => mem[name]?.fetchedAt || 0))
+
+  if (shared.stopped && (opening || force)) {
+    shared = { ...shared, failures: 0, stopped: false }
+    saveBundleState(shared)
+  }
+  if (shared.stopped || (!force && now < shared.nextAllowedAt) || now < (shared.claimUntil || 0)) {
+    scheduleBundle(Math.max(shared.nextAllowedAt, shared.claimUntil || 0), shared.stopped)
+    return
+  }
+  if (!force && opening && newest && now - newest < openFreshMs) {
+    scheduleBundle(newest + jitteredDelay(intervalMs))
+    return
+  }
+
+  const nextAllowedAt = now + jitteredDelay(intervalMs)
+  const claim = locked ? undefined : crypto.randomUUID()
+  saveBundleState({
+    ...shared, nextAllowedAt, claim, claimUntil: claim ? now + claimMs : undefined,
+  })
+  if (!locked && readBundleState().claim !== claim) {
+    scheduleBundle(bundleState.nextAllowedAt, bundleState.stopped)
+    return
+  }
+
+  let outcome
+  try {
+    const { res, json } = await timedJSON('/snapshots/campus.json', {}, timeoutMs)
+    if (!res.ok) throw httpError(`Campus snapshot: HTTP ${res.status}`, res.status)
+    const entries = bundleNames.map(name => [name, snapshotEnvelope(name, json?.[name], res)])
+    const writes = []
+    for (const [name, entry] of entries) commit(name, entry, writes)
+    await Promise.all(writes)
+    if (!entries[0][1].revalidated) throw httpError('Campus snapshot served from the offline cache.', 0)
+    reportPublicReachability()
+    lastBundleError = undefined
+    outcome = { nextAllowedAt, failures: 0, stopped: false, savedAt: Date.now() }
+  } catch (error) {
+    lastBundleError = error
+    reportSynchronizationFailure()
+    const failures = shared.failures + 1
+    outcome = {
+      nextAllowedAt: now + jitteredDelay(intervalMs * 2 ** (failures - 1)),
+      failures, stopped: failures >= maximumFailures, savedAt: shared.savedAt,
+    }
+    throw error
+  } finally {
+    if (outcome && (locked || readBundleState().claim === claim)) saveBundleState(outcome)
+    const current = readBundleState()
+    scheduleBundle(current.nextAllowedAt, current.stopped)
+  }
+}
+
+function refreshBundle(force = false) {
+  if (bundleInFlight) return bundleInFlight
+  if (!bundleOpened) {
+    bundleOpened = true
+    globalThis.window?.addEventListener('online', resumeBundle)
+    globalThis.window?.addEventListener('offline', resumeBundle)
+    globalThis.document?.addEventListener('visibilitychange', resumeBundle)
+    globalThis.window?.addEventListener('storage', event => {
+      if (event.key !== SNAPSHOT_REFRESH.storageKey) return
+      const previousSavedAt = bundleState.savedAt
+      const state = readBundleState()
+      if (state.savedAt && state.savedAt !== previousSavedAt) hydrateBundle().catch(() => {})
+      scheduleBundle(state.nextAllowedAt, state.stopped)
+    })
+  }
+  if (!canRefreshBundle()) return Promise.resolve()
+  bundleInFlight = (async () => {
+    await hydrateBundle()
+    const locks = globalThis.navigator?.locks
+    if (!locks) return attemptBundle({ force, locked: false })
+    return locks.request(SNAPSHOT_REFRESH.storageKey, { ifAvailable: true }, lock => {
+      if (lock) return attemptBundle({ force, locked: true })
+      const state = readBundleState()
+      // A winner publishes its deadline and result via storage events. A
+      // short lease also gives us a wake-up if it closes before publishing.
+      scheduleBundle(Math.max(state.nextAllowedAt, Date.now() + SNAPSHOT_REFRESH.claimMs), state.stopped && !bundleOpening)
+    })
+  })().finally(() => { bundleInFlight = undefined })
+  return bundleInFlight
 }
 
 function revalidate(name, timeoutMs = 6000) {
@@ -181,11 +337,11 @@ function revalidate(name, timeoutMs = 6000) {
       try {
         res = await fetchSnapshot(name, timeoutMs)
       } catch (error) {
-        // A snapshot outage must not turn every cached visitor's 30-second
-        // refresh into a per-dataset API request. Empty schedules are valid caches.
+        // Keep usable data on a split-host snapshot outage. Empty schedules
+        // are valid caches.
         // Hydrate here too: a subscriber can refresh before the first getter.
         const cached = mem[name] || await hydrate(name)
-        if (cached || (COMBINED && !DATASETS[name].baked)) throw error
+        if (cached) throw error
         res = await fetchLive(name, timeoutMs)
       }
       return commit(name, res)
@@ -202,6 +358,11 @@ function revalidate(name, timeoutMs = 6000) {
 async function load(name) {
   const def = DATASETS[name]
   const st = mem[name] || (await hydrate(name))
+  const combined = COMBINED && !def.baked
+  if (combined && st) {
+    if (!bundleOpened) refreshBundle().catch(() => {})
+    return st
+  }
   const age = st ? Date.now() - st.fetchedAt : Infinity
   if (st && age < def.ttl) return st
   if (st) {
@@ -215,17 +376,23 @@ async function load(name) {
     try {
       const { res, json } = await timedJSON('/data/closures.json')
       if (!res.ok) throw new Error('No bootstrap road status')
+      if (combined && mem[name]) return mem[name]
       const initial = commit(name, { data: json, version: 0, meta: { bootstrap: true }, source: 'bootstrap', revalidated: false })
-      revalidate(name).catch(() => {})
+      if (combined) refreshBundle().catch(() => {})
+      else revalidate(name).catch(() => {})
       return initial
     } catch { /* No build-time status: bootstrap from the live snapshot/API. */ }
+  }
+  if (combined) {
+    if (!bundleOpened || bundleInFlight) await refreshBundle()
+    if (mem[name]) return mem[name]
+    throw lastBundleError || httpError('Campus data is temporarily unavailable.', 503)
   }
   return revalidate(name, 8000)
 }
 
 /** Successful admin writes expire, but never discard, public copies. This
- *  invalidates this browser's IndexedDB too; publication still owns truth and
- *  the existing 30-second subscriptions pick up the new Storage version. */
+ *  invalidates this browser's IndexedDB without bypassing the refresh budget. */
 export function noteAdminMutation(path, method) {
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method?.toUpperCase())) return
   const pathname = path.split('?')[0]
@@ -235,7 +402,6 @@ export function noteAdminMutation(path, method) {
     : pathname.startsWith('/api/admin/events') ? ['schedule', 'posters']
     : pathname.startsWith('/api/admin/road-segments') ? ['closures']
     : /^\/api\/admin\/locations\/[^/]+\/menu$/.test(pathname) ? ['menus'] : []
-  if (names.length) bundleFetch = undefined
   for (const name of names) {
     // Non-blocking storage invalidation, never a new live API call on a write.
     ;(async () => {
@@ -279,7 +445,7 @@ export async function getSchedule({ fest, date } = {}) {
 export async function getEvent(id, { refresh = false } = {}) {
   // An explicit Retry bypasses the memory TTL, but still obeys the cached-data
   // protection in revalidate(). Subscription callbacks never force a refresh.
-  if (refresh) await revalidate('schedule').catch(() => {})
+  if (refresh) await (COMBINED ? refreshBundle(true) : revalidate('schedule')).catch(() => {})
   const ev = (await load('schedule')).data.find((e) => e.id === id)
   // An absent ID does not trigger a separate event API request. Newly
   // published events arrive through the schedule subscription.
@@ -326,6 +492,7 @@ export async function getVenueMenu(venueId, date) {
     throw httpError("Today's menu has not been uploaded.", 404)
   }
   if (st) throw httpError('Menu information for this date is not available in the published snapshot yet.', 503)
+  if (COMBINED) throw lastBundleError || httpError('Campus menu data is temporarily unavailable.', 503)
   // Retain the first-visit recovery path only when there is no usable cache.
   return liveJSON(`/api/locations/${encodeURIComponent(venueId)}/menu?date=${encodeURIComponent(d)}`)
 }
@@ -347,7 +514,7 @@ export function qrUrl(eventId) {
 export function subscribe(name, fn) {
   if (!DATASETS[name]) throw new Error(`unknown dataset ${name}`)
   ;(listeners[name] ||= new Set()).add(fn)
-  if (!DATASETS[name].baked && !refreshTimers[name]) {
+  if (!COMBINED && !DATASETS[name].baked && !refreshTimers[name]) {
     const refresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return
