@@ -26,4 +26,17 @@ In `frontend/scripts/network-budget.json`, keep the measured ceilings separate f
 
 Run `npm run lint` for frontend changes. If graph or location sources change, run `python backend/scripts/bake_static_data.py` and its `--check` mode.
 
+### Windows PowerShell gate setup
+
+On the verified Windows machine, run this in each Codex shell before starting the gates:
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+Remove-Item Env:VIRTUAL_ENV,Env:PYTHONHOME,Env:PYTHONPATH -ErrorAction SilentlyContinue
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\playwright'
+```
+
+The parity script launches `python3` by name. Putting MSYS2 UCRT64 first bypasses the WindowsApps alias and selects the verified 64-bit Python 3.12 interpreter. Clearing inherited Python overrides removes interference from settings such as SUMO's `PYTHONPATH`. Use `npm.cmd` for npm commands and `python3 backend/scripts/route_quality_test.py 200` from the root. The Playwright path is machine-specific and points to a package installed outside the repository.
+
 Keep IndexedDB keys and route response shapes compatible. Keep the admin shell out of visitor precaching. Do not touch production records to test destructive paths. Use isolated SQLite or local D1 fixtures.
