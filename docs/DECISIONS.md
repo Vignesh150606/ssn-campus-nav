@@ -4,6 +4,10 @@
 
 Campus navigation should remain usable when the API is unreachable. The deployed graph is small enough to bundle, validate, and retain locally. The browser and Worker share one JavaScript route engine. The Python reference and parity checks help preserve the behavior of GPS snapping, closure penalties, and turn detection when either implementation changes.
 
+## Confirm a deviation across three GPS fixes
+
+The [location provider](../frontend/src/context/LocationProvider.jsx) scales the off-route threshold to 1.3 times the fix's reported accuracy, within 20–60 m. Three consecutive accepted fixes beyond that threshold are required before marking the user off-route. Returning to the route likewise takes three fixes inside a tighter threshold of 65% of the entry distance. This keeps noisy fixes from triggering reroutes or repeatedly flipping the route state.
+
 ## Update the graph and closures independently
 
 The graph changes with source-data releases, so the build hash is the graph update signal. Road closures, schedules, menus, and posters change between releases. A combined snapshot reduces requests for those datasets and keeps a consistent revision for the client to cache. Keeping the last valid copy provides a usable view during an outage.

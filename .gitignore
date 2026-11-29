@@ -15,11 +15,15 @@ node_modules/
 dist/
 dev-dist/
 .cloudflare/
+.wrangler/
 *.zip
 
 ## Credentials and local overrides
 .env*
+.env.*.local
 !.env.example
+.dev.vars
+.dev.vars.*
 *.pem
 *.key
 
