@@ -63,6 +63,11 @@ export default [
     options: {
       cacheName: 'snapshot-payload-v1',
       cacheableResponse: { statuses: [200] },
+      // A missing payload is answered with index.html and status 200 (SPA fallback), so
+      // status alone is not enough. Keep this self-contained: Workbox serializes it.
+      plugins: [{
+        cacheWillUpdate: async ({ response }) => /^application\/json\b/i.test(response?.headers.get('content-type') || '') ? response : null,
+      }],
       expiration: { maxEntries: 2 },
     },
   },

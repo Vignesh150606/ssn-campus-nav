@@ -117,6 +117,7 @@ export async function startBudgetServer({ phase, record, onError }) {
   const activatedRevisions = new Set()
   const activationListeners = new Map()
   const releaseAssets = new Map()
+  const missing = []
   let release, versionOverride
   const fixtureContext = { waitUntil(promise) { promise.catch(() => onError('Fixture cache operation failed')) } }
 
@@ -163,7 +164,13 @@ export async function startBudgetServer({ phase, record, onError }) {
     } else {
       content = releaseAssets.get(effective) ?? await readFile(file).catch(() => undefined)
     }
-    if (!content && routing.notFoundHandling === 'single-page-application' && request.headers.get('Sec-Fetch-Mode') === 'navigate') {
+    // Production (workerd, not_found_handling single-page-application) answers any unknown
+    // GET or HEAD outside runWorkerFirst with index.html, status 200 and the _headers rule for
+    // the requested path, whatever the request headers. A navigation to a client route is
+    // expected. Any other miss (a tile, a snapshot file) means a caller asked for a file that
+    // is not deployed, so record it for the budget checks.
+    if (!content && routing.notFoundHandling === 'single-page-application' && ['GET', 'HEAD'].includes(request.method)) {
+      if (request.headers.get('Sec-Fetch-Mode') !== 'navigate') missing.push({ path: url.pathname, phase: phase() })
       base = path.join(assets, 'index.html')
       content = await readFile(base)
     }
@@ -225,6 +232,8 @@ export async function startBudgetServer({ phase, record, onError }) {
     version() { return release.pointer },
     overrideVersion(bytes) { versionOverride = bytes },
     overridePayload(file, bytes) { releaseAssets.set('/data/' + file, bytes) },
+    missingRequests: () => [...missing],
+    clearMissingRequests() { missing.length = 0 },
     async renamePublicEvent(name) {
       sqlite.prepare("UPDATE events SET data=json_set(data,'$.name',?) WHERE id=?").run(name, eventId)
       sqlite.prepare('UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1').run(Date.now())

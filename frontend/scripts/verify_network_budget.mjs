@@ -828,6 +828,129 @@ try {
       await fixture.renamePublicEvent(eventName)
     }
   })
+
+  // Every budgeted scenario must ask only for files that exist. A missing tile or snapshot
+  // file is answered with index.html and status 200, so it would otherwise go unnoticed.
+  const missed = fixture.missingRequests()
+  if (missed.length) {
+    scenarioFailures.push(new Error('Scenarios requested missing static paths: ' + missed.map(row => row.phase + ' ' + row.path).join(', ')))
+  }
+  fixture.clearMissingRequests()
+
+  // The probes below request missing files on purpose, so they run outside the budgeted
+  // phases and add no ceilings.
+  async function probe(name, action) {
+    phase = name
+    const failed = scenarioFailures.length
+    try { await action() }
+    catch (error) {
+      if (error.code !== 'ERR_ASSERTION') throw error
+      scenarioFailures.push(new Error(name + ': ' + error.message, { cause: error }))
+    }
+    await settle()
+    assert.equal(issues.size, 0, [...issues].join('\n'))
+    if (scenarioFailures.length === failed) console.log('PASS probe ' + name)
+  }
+  await probe('swMissingAssets', async () => {
+    const { context, page } = await openProfile(browser)
+    try {
+      await page.goto(fixture.origin)
+      await home(page)
+      await controlled(page)
+      const missingTile = '/tiles/18/1/1.png'
+      const missingPayload = '/data/snapshot.' + 'ab'.repeat(32) + '.json'
+      const realPayload = '/data/' + fixture.version().file
+      const realTile = await page.evaluate(() => new URL(document.querySelector('img.leaflet-tile-loaded').src).pathname)
+      const held = () => page.evaluate(async () => {
+        const out = {}
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name)
+          out[name] = await Promise.all((await cache.keys()).map(async request =>
+            ({ path: new URL(request.url).pathname, type: (await cache.match(request)).headers.get('content-type') })))
+        }
+        return out
+      })
+      const answers = await page.evaluate(paths => Promise.all(paths.map(async path => {
+        const response = await fetch(path)
+        return { path, status: response.status, type: response.headers.get('content-type') }
+      })), [realTile, realPayload, missingTile, missingPayload])
+      for (const answer of answers.slice(2)) {
+        assert.ok(answer.status === 200 && /^text\/html/.test(answer.type), 'A missing static file must be answered like production (200 text/html): ' + JSON.stringify(answer))
+      }
+      // Positive controls: the same rules do store the real files, so an empty result below means rejection.
+      let stored = {}
+      for (let attempt = 0; attempt < 40; attempt++) {
+        stored = await held()
+        if (stored['map-tiles-static-v1']?.some(entry => entry.path === realTile) &&
+          stored['snapshot-payload-v1']?.some(entry => entry.path === realPayload)) break
+        await settle()
+      }
+      await settle()
+      stored = await held()
+      assert.ok(stored['map-tiles-static-v1']?.some(entry => entry.path === realTile), 'The worker must store a real tile')
+      assert.ok(stored['snapshot-payload-v1']?.some(entry => entry.path === realPayload), 'The worker must store a real snapshot payload')
+      const violations = []
+      for (const [cacheName, bad, type] of [['map-tiles-static-v1', missingTile, /^image\/png/], ['snapshot-payload-v1', missingPayload, /^application\/json/]]) {
+        if (stored[cacheName].some(entry => entry.path === bad)) violations.push(cacheName + ' stored the missing file ' + bad)
+        for (const entry of stored[cacheName].filter(entry => !type.test(entry.type))) violations.push(cacheName + ' holds ' + entry.type + ' at ' + entry.path)
+      }
+      assert.deepEqual(violations, [], 'The service worker must reject HTML answers for missing files')
+      assert.deepEqual(fixture.missingRequests().map(row => row.path).sort(), [missingPayload, missingTile].sort(),
+        'Both missing files must have reached the network, not a cache')
+      fixture.clearMissingRequests()
+    } finally { await context.close() }
+  })
+  async function rejectedPayload(kind) {
+    const { context, page } = await openProfile(browser)
+    try {
+      await openSchedule(page)
+      await page.waitForFunction(key => Number.isFinite(JSON.parse(localStorage.getItem(key))?.savedAt), snapshotStateKey)
+      const saved = fixture.version()
+      const savedAt = (await snapshotState(page)).savedAt
+      const invalidJson = '{"bad":'
+      // 'json' publishes an invalid body. 'html' leaves the file unpublished, so the fallback answers.
+      const hash = kind === 'json' ? createHash('sha256').update(invalidJson).digest('hex') : 'cd'.repeat(32)
+      const file = 'snapshot.' + hash + '.json'
+      if (kind === 'json') fixture.overridePayload(file, invalidJson)
+      fixture.overrideVersion(JSON.stringify({ ...saved, sequence: saved.sequence + 1, hash, file }))
+      await page.goto(fixture.origin + '/event/network-budget-missing-event')
+      const retry = page.getByRole('button', { name: 'Retry', exact: true })
+      await retry.waitFor()
+      const before = await snapshotState(page)
+      const expected = before.stopped ? 1 : before.failures + 1
+      await during(page, 30_001, tick => tick(30_001))
+      await responseTo(page, 'GET', snapshotPath, () => retry.click())
+      await page.waitForFunction(({ key, manualAllowedAt, failures }) => {
+        const state = JSON.parse(localStorage.getItem(key))
+        return state?.manualAllowedAt > manualAllowedAt && state.failures === failures
+      }, { key: snapshotStateKey, manualAllowedAt: before.manualAllowedAt ?? 0, failures: expected })
+      // A retry loop would fetch the payload again during this wait.
+      await settle()
+      await settle()
+      const state = await snapshotState(page)
+      const last = (await deadlineWrites(page)).at(-1)
+      return {
+        expected, failures: state.failures, keptSavedAt: state.savedAt === savedAt,
+        nextDelay: state.nextAllowedAt - last.at, manualDelay: state.manualAllowedAt - last.at,
+        payloadFetches: rows('static', [phase]).filter(row => row.path === '/data/' + file).length,
+      }
+    } finally {
+      fixture.overrideVersion(undefined)
+      await context.close()
+    }
+  }
+  await probe('htmlSnapshotPayload', async () => {
+    const json = await rejectedPayload('json')
+    fixture.clearMissingRequests()
+    const html = await rejectedPayload('html')
+    assert.equal(html.failures, html.expected, 'A rejected HTML payload must count as exactly one failure')
+    assert.ok(html.keptSavedAt, 'A rejected HTML payload must preserve the saved snapshot age')
+    assert.equal(html.payloadFetches, 1, 'A rejected HTML payload must be fetched once, with no retry loop')
+    assert.ok(Math.abs(html.nextDelay - json.nextDelay) <= 1_000 && Math.abs(html.manualDelay - json.manualDelay) <= 1_000,
+      'An HTML payload must back off like any other invalid payload: ' + JSON.stringify({ json, html }))
+    assert.deepEqual(fixture.missingRequests().map(row => row.path), ['/data/snapshot.' + 'cd'.repeat(32) + '.json'])
+    fixture.clearMissingRequests()
+  })
 } catch (error) {
   // Playwright call logs from admin phases may include the fixture key.
   scenarioError = phase.startsWith('admin') ? new Error('Admin scenario failed: ' + phase + ' (' + error.name + ')') : error
