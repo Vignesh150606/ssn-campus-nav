@@ -23,6 +23,15 @@ assert.equal(serialized({ url: new URL('https://campus.test/17/1/1.png'), sameOr
 assert.equal(tiles[0].handler, 'CacheFirst')
 assert.equal(tiles[0].options.expiration.maxEntries, 260)
 assert.deepEqual(tiles[0].options.cacheableResponse.statuses, [200])
+// A missing asset gets index.html with status 200 (single-page-application fallback),
+// so the tile cache must also require an image content type before storing a response.
+const tileGate = tiles[0].options.plugins?.find(p => p.cacheWillUpdate)
+assert(tileGate, 'Tile cache must reject non-image 200 responses')
+const gate = vm.runInNewContext(`(${tileGate.cacheWillUpdate.toString()})`)
+const spaFallback = new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+assert.equal(await gate({ response: spaFallback }), null, 'HTML fallback must not be cached as a tile')
+const tilePng = new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } })
+assert.equal(await gate({ response: tilePng }), tilePng, 'PNG tiles must still be cached')
 const snapshotURL = new URL('https://campus.test/snapshots/campus.json')
 assert(snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: true }))
 assert(!snapshots[0].urlPattern({ url: snapshotURL, sameOrigin: false }))
