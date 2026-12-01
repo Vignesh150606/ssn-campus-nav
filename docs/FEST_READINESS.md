@@ -16,6 +16,6 @@ Allow for the Worker's 60-second snapshot cache and the client's next refresh on
 ## During an outage
 
 - Baked and saved campus data provide local search and routing. The last good snapshot can provide the schedule, menus, and road status. Fresh visitors may lack current schedule data when the Worker is unavailable.
-- Keep the public map usable without tiles. The PWA can reuse eligible tiles already viewed, subject to cache lifetime and eviction. Do not load-test or prefetch whole map regions from the public tile server. See the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- The map uses self-hosted tiles (`/tiles/`, zoom 15–18, campus box only). The PWA keeps tiles already viewed, subject to cache lifetime and eviction. Never request tiles from OpenStreetMap or any tile server, and do not load-test the tile paths. See [tools/basemap/README.md](../tools/basemap/README.md).
 - If D1 has the expected records and the public view lags, check publication and cache expiry. Keep retries bounded.
 - For release recovery, use the known-good Worker version and its matching baked assets. A code rollback leaves D1 writes intact. Keep private recovery exports outside Git and verify any data restore on an isolated database first.

@@ -98,6 +98,8 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - Keep the admin shell out of visitor precaching. Test destructive paths on isolated SQLite or local D1 fixtures, never production records.
 - Do not describe retired infrastructure (history: [docs/DECISIONS.md](docs/DECISIONS.md)) as current or planned.
 - Report what you verified versus what you assumed. Mark anything you could not run as UNVERIFIED.
+- Never kill processes by name or pattern; stop only PIDs you started.
+- Git: the owner commits, merges and pushes; agents propose the commands and never add Co-Authored-By trailers.
 
 ## Security decisions
 
@@ -108,7 +110,7 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - In-app feedback was removed. The D1 feedback table is kept for now; ROADMAP says to drop it once the owner confirms.
 - Analytics is off by default. Keep it off until the client batch size (40) matches the server limit (30).
 - Staff-pasted external poster or photo URLs load third-party images. Staff should upload through the admin instead. The admin map tools use the same self-hosted tiles (no OSM host in the build, verified).
-- A missing static file returns `index.html` with status 200 (SPA fallback), including `/tiles/*` and `/data/snapshot.*`. Never trust status alone for static assets; check the content type.
+- A missing static file returns `index.html` with status 200 (SPA fallback), including `/tiles/*` and `/data/snapshot.*`. Never trust status alone for static assets; check the content type. The service worker's tile and snapshot-payload caches store only `image/png` and `application/json`.
 - Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
 
 ## Publishing flow

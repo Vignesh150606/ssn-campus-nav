@@ -38,6 +38,7 @@ Desktop.ini
 ## Claude Code project memory — local only, not for the repo
 CLAUDE.local.md
 .claude/settings.local.json
+.claude/scheduled_tasks.lock
 
 ## Generated graph diagnostic reports — rewritten by validate_walkway_graph.py
 ## and route_quality_test.py on every run; noisy multi-thousand-line diffs,
