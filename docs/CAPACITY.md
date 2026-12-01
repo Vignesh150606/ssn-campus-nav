@@ -57,18 +57,18 @@ Static snapshot traffic is roughly **pointer polls × 235 bytes + payload downlo
 
 The core app has no third-party runtime dependency. An approved event can still embed an external poster or photo URL if organizers enter one. Use same-origin uploads or omit those URLs to keep event pages independent of external hosts. Registration and attribution links only leave the app when selected.
 
-The local 390 × 844 browser fixture measured 16 tile responses (161,274 bytes) on a fresh home load and zero on an unchanged warm reload. Zooming and panning through the full supported range requested 35 more tiles (365,994 bytes) in one run. The measured tile counts are responses from the local static server, excluding browser and service-worker cache hits. Viewed tiles also worked after an offline reload.
+The local 390 × 844 browser fixture measured 16 tile responses (386,630 bytes) on a fresh home load and zero on an unchanged warm reload, the same in three runs. Zooming and panning through the full supported range requested 38 to 41 more tiles (970,848 to 1,030,486 bytes) across those runs. The tiles are 512 px images for a 256 CSS px layer, so bytes per tile are about 2.4 times the earlier 256 px tiles (a fresh load was 161,274 bytes); request counts did not change. The measured tile counts are responses from the local static server, excluding browser and service-worker cache hits. Viewed tiles also worked after an offline reload.
 
 | Assumed map usage | Tile requests | Tile response bodies |
 | --- | ---: | ---: |
-| Fresh home session | 16 | 161,274 bytes |
+| Fresh home session | 16 | 386,630 bytes |
 | Unchanged warm session | 0 measured | 0 measured |
-| 20k visitors, 3 sessions each, one fresh map per visitor | 20,000 × 16 + 40,000 × 0 = **320,000/day** | 20,000 × 161,274 = **3.23 GB/day** |
-| 20k visitors, all 60k sessions cold | 60,000 × 16 = **960,000/day** | 60,000 × 161,274 = **9.68 GB/day** |
+| 20k visitors, 3 sessions each, one fresh map per visitor | 20,000 × 16 + 40,000 × 0 = **320,000/day** | 20,000 × 386,630 = **7.73 GB/day** |
+| 20k visitors, all 60k sessions cold | 60,000 × 16 = **960,000/day** | 60,000 × 386,630 = **23.20 GB/day** |
 
 Both daily rows are basic-viewport models and assume no additional tiles from panning or navigation. Viewport sizes, cache reuse, zoom behavior, production bandwidth, request overhead, and the mix of map and schedule opens are **unmeasured**. Four precached Latin font files total 127,016 bytes, or 2.54 GB of response bodies if each of 20,000 fresh profiles downloads each once. The tiles and fonts bypass the Worker.
 
-The local Cloudflare output has **269 static files** and **2,244,994 bytes** total. This leaves 19,731 slots under the 20,000-file limit. The largest asset is 254,488 bytes, leaving 25,959,912 bytes under the **per-file** 25 MiB limit. The 226 tiles total 1,163,556 bytes.
+The local Cloudflare output has **269 static files** and **4,011,682 bytes** total. This leaves 19,731 slots under the 20,000-file limit. The largest asset is 254,488 bytes, leaving 25,959,912 bytes under the **per-file** 25 MiB limit. The 226 tiles total 2,929,704 bytes (largest tile 64,381 bytes), well under the renderer's 15 MB and 2,000-file budgets.
 
 ## Local evidence
 

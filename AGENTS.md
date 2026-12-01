@@ -18,7 +18,7 @@ Single source of project context for AI coding agents. Keep it short; put detail
 - The Worker serves only: event QR codes, event/menu media, the admin API, optional analytics, the legacy `/snapshots/campus.json` (kept for old clients, remove per [docs/ROADMAP.md](docs/ROADMAP.md)), and a `GET /api/route` compatibility endpoint plus admin route inspector. The visitor client does not call `/api/route`.
 - Refresh scheduler (`frontend/src/data/dataClient.js`): one shared cross-tab `nextAllowedAt` (Web Locks, IndexedDB-transaction fallback), deadline clamp, exponential backoff (stop after 3 consecutive failures until next open), no fetching in hidden or offline tabs, manual retry at most once per 30 s, "Update ready" applied on the next idle foreground, never a reload mid-navigation.
 - Release guard `frontend/scripts/verify_release_snapshot.mjs` fails the build if the committed snapshot is a bootstrap or fixture, fails the allowlist validator, or is empty without an explicit flag.
-- Basemap: self-hosted pre-rendered tiles in `frontend/public/tiles/{z}/{x}/{y}` (226 tiles, zoom 15–18, campus box 12.7455–12.7570 N, 80.1860–80.2070 E, about 1.16 MB). Rendered at build time from saved OSM data (ODbL) plus KML layers by `frontend/scripts/render_tiles.mjs`; sources and style in `tools/basemap/`. The map is bounded to the campus. Four Latin WOFF2 fonts are self-hosted (OFL licence files in `frontend/public/fonts/`).
+- Basemap: self-hosted pre-rendered tiles in `frontend/public/tiles/{z}/{x}/{y}` (226 tiles of 512 px for a 256 CSS px layer, zoom 15–18, campus box 12.7455–12.7570 N, 80.1860–80.2070 E, about 2.93 MB). Rendered at build time from saved OSM data (ODbL) plus KML layers by `frontend/scripts/render_tiles.mjs`; sources and style in `tools/basemap/`. The map is bounded to the campus. Four Latin WOFF2 fonts are self-hosted (OFL licence files in `frontend/public/fonts/`).
 - Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Repo map
@@ -59,7 +59,7 @@ Before every commit that touches code:
 
 1. Repo root: `python3 backend/scripts/route_quality_test.py 200` (expect 400/400).
 2. `frontend/`: `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`. Full `npm.cmd run test:parity` (expect 0 mismatches) only under the Parity policy below.
-3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`.
+3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`. After a basemap change also `node scripts/render_tiles.mjs --check` and `node scripts/verify_basemap_contrast.mjs`.
 4. Frontend changes also: `npm.cmd run lint`.
 
 ### Parity policy
