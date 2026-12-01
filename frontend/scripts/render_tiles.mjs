@@ -9,7 +9,12 @@ const sources = new URL('../../tools/basemap/', import.meta.url)
 const tiles = new URL('../public/tiles/', import.meta.url)
 const manifest = new URL('../src/map/campusBasemap.json', import.meta.url)
 const style = JSON.parse(await readFile(new URL('style.json', sources), 'utf8'))
-const { bounds, minZoom, maxZoom, tileSize, color } = style
+const { bounds, minZoom, maxZoom, tileSize, pixelRatio, outlineWidth, casingExtra, color } = style
+// tileSize is the layer's size in CSS pixels. Each PNG has tileSize * pixelRatio pixels so phones
+// draw one image pixel per device pixel at the same visible zoom.
+assert.ok(Number.isInteger(pixelRatio) && pixelRatio >= 1 && pixelRatio <= 3, 'style.json pixelRatio must be 1, 2 or 3')
+assert.ok(outlineWidth > 0 && casingExtra >= 0, 'style.json needs outlineWidth and casingExtra')
+const imageSize = tileSize * pixelRatio
 const [south, west, north, east] = bounds
 const features = (await Promise.all(['osm-campus.geojson', 'campus-survey.geojson']
   .map(async name => JSON.parse(await readFile(new URL(name, sources), 'utf8'))))).flatMap(data => data.features)
@@ -30,7 +35,7 @@ assert.ok(count > 0 && count <= maxTiles, 'Campus tile count exceeds the budget'
 assert.ok(process.argv.slice(2).every(arg => ['--dry-run', '--check'].includes(arg)), 'Unknown render option')
 if (process.argv.includes('--dry-run')) {
   console.table(counts.map(({ bytes: _bytes, ...coverage }) => coverage))
-  console.log(count + ' planned tiles at ' + tileSize + ' pixels')
+  console.log(count + ' planned tiles at ' + imageSize + ' pixels (' + tileSize + ' CSS pixels at ' + pixelRatio + 'x)')
   process.exit(0)
 }
 const check = process.argv.includes('--check')
@@ -58,7 +63,7 @@ function drawTile(z, x, y, map) {
   for (const layer of ['farmland', 'college', 'green', 'water', 'building']) {
     if (layer === 'building' && z < 16) continue
     for (const shape of shapes.filter(shape => shape.area && shape.layer === layer)) {
-      const stroke = layer === 'building' ? ' stroke="' + color.buildingEdge + '" stroke-width="0.65"' : ''
+      const stroke = layer === 'building' ? ' stroke="' + color.buildingEdge + '" stroke-width="' + outlineWidth + '"' : ''
       output.push('<path d="' + path(shape) + '" fill="' + color[layer] + '" fill-rule="evenodd"' + stroke + '/>')
     }
   }
@@ -83,12 +88,13 @@ function drawTile(z, x, y, map) {
     if (layer === 'survey' && z < 17) continue
     for (const shape of lines.filter(item => item.layer === layer)) {
       const width = ['road', 'mainRoad'].includes(layer) ? z - 14 + (layer === 'mainRoad' ? 1 : 0) : z < 17 ? 1 : 1.4
-      if (['road', 'mainRoad'].includes(layer)) output.push(stroke(shape, color.roadCasing, width + 1.3))
+      if (['road', 'mainRoad'].includes(layer)) output.push(stroke(shape, color.roadCasing, width + casingExtra))
       output.push(stroke(shape, color[layer], width, layer === 'survey' ? ' stroke-dasharray="3 2"' : ''))
     }
   }
-  return '<!doctype html><style>html,body{margin:0;overflow:hidden}</style><svg width="' + tileSize +
-    '" height="' + tileSize + '" xmlns="http://www.w3.org/2000/svg">' + output.join('') + '</svg>'
+  return '<!doctype html><style>html,body{margin:0;overflow:hidden}</style><svg width="' + imageSize +
+    '" height="' + imageSize + '" viewBox="0 0 ' + tileSize + ' ' + tileSize + '" xmlns="http://www.w3.org/2000/svg">' +
+    output.join('') + '</svg>'
 }
 
 const require = createRequire(import.meta.url)
@@ -101,8 +107,10 @@ const digest = createHash('sha256')
 const files = new Set()
 let total = 0
 try {
+  // The SVG viewBox scales the drawing to imageSize at a device scale of 1. A deviceScaleFactor of 2
+  // rasterised 2 or 3 of 226 tiles differently on every run (measured), so renders would not repeat.
   const context = await browser.newContext({
-    viewport: { width: tileSize, height: tileSize }, deviceScaleFactor: 1, serviceWorkers: 'block', offline: true,
+    viewport: { width: imageSize, height: imageSize }, deviceScaleFactor: 1, serviceWorkers: 'block', offline: true,
   })
   const page = await context.newPage()
   for (const row of counts) {
@@ -129,7 +137,7 @@ try {
           ctx.drawImage(bitmap, 0, 0)
           const pixels = new Uint32Array(ctx.getImageData(0, 0, size, size).data.buffer)
           return pixels.some(pixel => pixel !== pixels[0])
-        }, { encoded: image.toString('base64'), size: tileSize })
+        }, { encoded: image.toString('base64'), size: imageSize })
         assert.ok(valid, key + ' is blank or has incorrect dimensions')
         files.add(fileURLToPath(file))
         digest.update(key).update(image)
@@ -147,11 +155,11 @@ const listed = (await readdir(tiles, { recursive: true, withFileTypes: true }))
   .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
 const root = fileURLToPath(tiles)
 assert.deepEqual(new Set(listed), files, 'Unexpected basemap tiles under ' + root)
-const metadata = { bounds, minZoom, maxZoom, tileSize, revision: digest.digest('hex').slice(0, 16) }
+const metadata = { bounds, minZoom, maxZoom, tileSize, pixelRatio, revision: digest.digest('hex').slice(0, 16) }
 if (check) assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), metadata, 'Basemap manifest does not match tiles')
 else {
   await mkdir(new URL('./', manifest), { recursive: true })
   await writeFile(manifest, JSON.stringify(metadata, null, 2) + '\n')
 }
 console.table(counts)
-console.log(count + ' nonuniform ' + tileSize + ' px PNG tiles, ' + total + ' bytes total')
+console.log(count + ' nonuniform ' + imageSize + ' px PNG tiles (' + tileSize + ' CSS px at ' + pixelRatio + 'x), ' + total + ' bytes total')

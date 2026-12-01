@@ -11,6 +11,8 @@ process.env.PLAYWRIGHT_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'
 const { chromium } = require(playwright)
 const budget = JSON.parse(await readFile(new URL('./network-budget.json', import.meta.url), 'utf8'))
 const { current, targets, staticVersionPolls } = budget
+const basemap = JSON.parse(await readFile(new URL('../src/map/campusBasemap.json', import.meta.url), 'utf8'))
+const imageSize = basemap.tileSize * basemap.pixelRatio
 const start = { latitude: 12.75137, longitude: 80.204085, accuracy: 5 }
 const requests = { worker: [], static: [], mocked: [] }
 const isTilePath = path => /^\/tiles\/\d+\/\d+\/\d+\.png$/.test(path)
@@ -118,11 +120,12 @@ async function controlled(page) {
 }
 
 async function loadedTiles(page, zoom) {
-  await page.waitForFunction(zoom => !document.querySelector('.leaflet-zoom-anim') && [...document.querySelectorAll('img.leaflet-tile-loaded')].some(img => {
+  // Each PNG holds tileSize * pixelRatio pixels but the layer still lays it out at tileSize CSS pixels.
+  await page.waitForFunction(({ zoom, imageSize, tileSize }) => !document.querySelector('.leaflet-zoom-anim') && [...document.querySelectorAll('img.leaflet-tile-loaded')].some(img => {
     const url = new URL(img.src)
-    return img.naturalWidth === 256 && url.origin === location.origin &&
+    return img.naturalWidth === imageSize && img.width === tileSize && url.origin === location.origin &&
       (zoom == null || url.pathname.startsWith('/tiles/' + zoom + '/'))
-  }), zoom ?? null)
+  }), { zoom: zoom ?? null, imageSize, tileSize: basemap.tileSize })
 }
 
 async function expectLocalFonts(page) {

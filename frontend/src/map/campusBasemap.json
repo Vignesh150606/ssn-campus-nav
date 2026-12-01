@@ -8,5 +8,6 @@
   "minZoom": 15,
   "maxZoom": 18,
   "tileSize": 256,
-  "revision": "cf6cd6cc3c602abd"
+  "pixelRatio": 2,
+  "revision": "9c76fafd190d359e"
 }
