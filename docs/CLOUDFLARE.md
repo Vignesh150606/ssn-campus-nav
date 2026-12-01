@@ -19,7 +19,7 @@ Omit --local only when applying the schema to the intended live database. Use a 
 
 The first Super Admin needs explicit owner authorization. The CLI helper scripts/provision_cloudflare_admin.mjs issues a random access key, stores only its digest in D1, and writes the key to backups/cloudflare-admin-key.txt, which Git ignores. After moving the key to a password manager, remove that private local copy. The helper refuses to overwrite an existing key file or create a second initial Super Admin.
 
-An admin can create coordinator accounts, issue replacement keys, review feedback, close/reopen roads, and approve events. Public data excludes contact details and unapproved events. Writes update the public snapshot revision as part of the database transaction. Publish public data advances the revision and clears the current data center's cached copy. Other data centers can serve the previous copy for up to 60 seconds.
+An admin can create coordinator accounts, issue replacement keys, close/reopen roads, and approve events. Public data excludes contact details and unapproved events. Writes update the public snapshot revision as part of the database transaction. Publish public data advances the revision and clears the current data center's cached copy. Other data centers can serve the previous copy for up to 60 seconds.
 
 Follow [Publishing](PUBLISHING.md) to export the approved revision and build the visitor release. The legacy Worker bundle remains available for the exporter and older clients during the transition.
 

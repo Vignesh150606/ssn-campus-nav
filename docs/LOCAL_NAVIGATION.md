@@ -13,7 +13,7 @@ Baked campus locations and a validated graph let a fresh visitor search and get 
 | Schedule, closures, menus, and posters | Published campus snapshot, with the last good copy in IndexedDB |
 | Open an event from a printed QR | Static app shell and the published or saved schedule |
 | Generate or fetch an event QR image | Worker QR endpoint, or a previously cached public image |
-| Admin actions and deliberate feedback submission | Worker API |
+| Admin actions | Worker API |
 
 Keep the graph record, snapshot cache keys, and route response contract compatible. The PWA protects active navigation from automatic app-reload paths.
 

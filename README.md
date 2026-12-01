@@ -39,4 +39,4 @@ The connected Cloudflare Worker builds on pushes to `main` using `frontend/` as 
 | `backend/data/` and `backend/scripts/` | Campus survey and source data, plus Python graph tools |
 | `scripts/routing_parity/` | Comparison of the JavaScript and Python routers |
 
-See [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Open issues](docs/ROADMAP.md), and [Contributing](CONTRIBUTING.md). Earlier phase notes and audits are historical references.
+See [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Open issues](docs/ROADMAP.md), and [Contributing](CONTRIBUTING.md). AI coding agents start from [AGENTS.md](AGENTS.md). Earlier phase notes and audits are historical references.

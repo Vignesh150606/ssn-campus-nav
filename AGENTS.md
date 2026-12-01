@@ -1,34 +1,72 @@
-# SSN Campus Navigator
+# SSN Campus Navigator — agent context
 
-The app runs as a React/Vite PWA and API on Cloudflare Workers. The same deployment serves the public UI and the separate /admin entry. D1 holds runtime records. See README.md and docs/CLOUDFLARE.md for setup, commands, and recovery.
+Single source of project context for AI coding agents. Keep it short; put detail in `docs/` and link it.
 
-## Production constraints
+## Purpose and hard constraints
 
-This production college application is static-first and runs entirely on free tiers. Core navigation must never depend on a Worker. Reserve Worker calls for admin, feedback and minimal analytics. Never add paid services or extra hosting accounts. Keep secrets out of the repository and keep docs/CAPACITY.md accurate.
+- Production college app (SSN College of Engineering, Chennai) used at the Invente fest. Installable React/Vite PWA with Leaflet + leaflet-rotate. Routing is Dijkstra on a KML-derived walkway graph and runs on the visitor's device (`frontend/src/offline/offlineRouter.js`).
+- Free tiers only. The college will never pay. No paid plans, no extra accounts to get around limits.
+- Target: about 20,000 visitors on fest day, 3 sessions each, a 4–5 hour peak inside one UTC day.
+- Core navigation is static-first and must work with zero Worker calls. The free Worker quota is 100,000 requests per day and resets at 00:00 UTC (05:30 IST). Over quota, Worker-first paths fail (429 / Error 1027). Static asset requests are free. Limits and sources: [docs/CAPACITY.md](docs/CAPACITY.md). Re-check them against Cloudflare docs before restating them as current.
+- The capacity model is an estimate. Session length, sessions per user, peak share and QR/media rates are unmeasured. Real-phone and real-quota behaviour is untested. Never present model output as measured fact.
 
-## Work in the right part of the repository
+## Stack and architecture
 
-- frontend/worker/index.js routes the API. worker/schema.sql defines D1 data. Keep admin authentication, role checks, private fields, and safe upload validation in the Worker. Never put keys in public files or VITE_ variables.
-- frontend/src/data/dataClient.js reads one published snapshot and keeps the last good copy in IndexedDB. The separately cached baked graph is not polled. Closures update independently of graph data.
-- frontend/src/pages/Home.jsx, components/MapView.jsx, and hooks/ own the navigation UI. src/offline/offlineRouter.js is shared by the Worker and browser. Do not rewrite the graph or renumber nodes casually.
-- backend/ contains graph survey inputs, Python graph utilities, and the Python routing reference used for parity. No Python service runs in production.
-- Earlier design, phase-merge, and audit reports describe point-in-time deployments. Verify the code before applying old instructions.
+- Cloudflare static assets + one Worker (`frontend/worker/`) + D1. No other hosting, database, storage, or image service.
+- `frontend/cloudflare.config.ts`: `htmlHandling: none`, `notFoundHandling: single-page-application`, `runWorkerFirst: /api, /api/*, /snapshots/*, /media/*`. Everything else is static and never invokes the Worker.
+- Public data (approved events, menus, closure overrides) is published as immutable `/data/snapshot.<hash>.json` plus a small `/data/version.json` pointer `{sequence, hash, file, generatedAt, schemaVersion}`. The client polls the pointer (static, about every 120 s with ±20% jitter) and downloads a snapshot only when the hash changes. Admin edits live in D1 and reach visitors only through a publish plus deploy ([docs/PUBLISHING.md](docs/PUBLISHING.md)).
+- The Worker serves only: event QR codes, event/menu media, the admin API, optional analytics, the legacy `/snapshots/campus.json` (kept for old clients, remove per [docs/ROADMAP.md](docs/ROADMAP.md)), and a `GET /api/route` compatibility endpoint plus admin route inspector. The visitor client does not call `/api/route`.
+- Refresh scheduler (`frontend/src/data/dataClient.js`): one shared cross-tab `nextAllowedAt` (Web Locks, IndexedDB-transaction fallback), deadline clamp, exponential backoff (stop after 3 consecutive failures until next open), no fetching in hidden or offline tabs, manual retry at most once per 30 s, "Update ready" applied on the next idle foreground, never a reload mid-navigation.
+- Release guard `frontend/scripts/verify_release_snapshot.mjs` fails the build if the committed snapshot is a bootstrap or fixture, fails the allowlist validator, or is empty without an explicit flag.
+- Basemap: self-hosted pre-rendered tiles in `frontend/public/tiles/{z}/{x}/{y}` (226 tiles, zoom 15–18, campus box 12.7455–12.7570 N, 80.1860–80.2070 E, about 1.16 MB). Rendered at build time from saved OSM data (ODbL) plus KML layers by `frontend/scripts/render_tiles.mjs`; sources and style in `tools/basemap/`. The map is bounded to the campus. Four Latin WOFF2 fonts are self-hosted (OFL licence files in `frontend/public/fonts/`).
+- Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## Checks
+## Repo map
 
-Before every commit, run these gates:
+| Path | What is there |
+| --- | --- |
+| `frontend/src/` | Visitor and admin UI. `pages/Home.jsx`, `components/MapView.jsx`, `context/LocationProvider.jsx`, `hooks/`, `data/dataClient.js`, `routing/`, `offline/` |
+| `frontend/worker/` | `index.js` (routing), `auth.js`, `events.js`, `media.js`, `snapshots.js`, `activity.js`, `http.js`, `schema.sql` (D1) |
+| `frontend/public/` | `data/` (baked graph, locations, closures, `version.json`, snapshots), `tiles/`, `fonts/`, `_headers` |
+| `frontend/scripts/` | Build, export and `verify_*.mjs` gate scripts, `network-budget.json` |
+| `frontend/cloudflare.config.ts` | Worker name, D1 binding, assets config |
+| `backend/` | Survey inputs (`data/`), Python graph tools (`scripts/`), Python router reference (`utils/router.py`). No Python runs in production |
+| `scripts/routing_parity/` | JS vs Python router parity harness |
+| `tools/basemap/` | OSM extract, survey layer, tile style, README |
+| `docs/` | Architecture, decisions, roadmap, capacity, publishing, Cloudflare ops, fest checklist |
 
-- From frontend: `npm run build:cloudflare`, `npm run test:cloudflare`, `node scripts/verify_pwa.mjs`, and the full `npm run test:parity` with Python available as `python3`. Expect zero parity mismatches.
-- From the repository root: `python backend/scripts/route_quality_test.py 200`. Expect 400 passing routes.
-- After the Cloudflare build, from frontend: `node scripts/verify_network_budget.mjs`. Use Node 26 and Playwright 1.65.1. Install Playwright in a separate tools folder and set `PLAYWRIGHT_MODULE_PATH` to the installed `playwright` package directory. The test uses local Chrome by default. If using Playwright's bundled Chromium, install it first and set `PLAYWRIGHT_CHROMIUM_CHANNEL=chromium`.
+## Commands
 
-In `frontend/scripts/network-budget.json`, keep the measured ceilings separate from the targets. When moving snapshots to static files, update the measured snapshot paths and tighten each ceiling as its target is reached.
+Run from `frontend/` unless noted. Use `npm.cmd`, not `npm`, in PowerShell (the execution policy blocks `npm.ps1`). Node 22.23+, 24.22+ or 26.12+; gates were verified on Node 26 with Playwright 1.65.1.
 
-Run `npm run lint` for frontend changes. If graph or location sources change, run `python backend/scripts/bake_static_data.py` and its `--check` mode.
+```powershell
+npm.cmd ci
+npm.cmd run dev:cloudflare        # local Worker + D1 + assets (schema: docs/CLOUDFLARE.md)
+npm.cmd run dev                   # Vite only
+npm.cmd run lint
+npm.cmd run build:cloudflare
+npm.cmd run test:cloudflare
+npm.cmd run test:parity           # 306,734 cases, slow
+npm.cmd run publish:snapshot      # export approved public data (see Publishing flow)
+npm.cmd run deploy:cloudflare
+```
+
+Python graph tools, from the repo root: `python3 backend/scripts/bake_static_data.py` (then again with `--check`) after graph or location sources change; `python3 backend/scripts/validate_walkway_graph.py`.
+
+### Checks
+
+Before every commit that touches code:
+
+1. Repo root: `python3 backend/scripts/route_quality_test.py 200` (expect 400/400).
+2. `frontend/`: `npm.cmd run test:parity` (expect 0 mismatches), `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`.
+3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`.
+4. Frontend changes also: `npm.cmd run lint`.
+
+Docs-only commits need only a link check. Basemap regeneration (`prepare_basemap.mjs`, `render_tiles.mjs --check`) is described in [tools/basemap/README.md](tools/basemap/README.md).
 
 ### Windows PowerShell gate setup
 
-On the verified Windows machine, run this in each Codex shell before starting the gates:
+Run in each shell before the gates:
 
 ```powershell
 $env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
@@ -37,6 +75,54 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\playwright'
 ```
 
-The parity script launches `python3` by name. Putting MSYS2 UCRT64 first bypasses the WindowsApps alias and selects the verified 64-bit Python 3.12 interpreter. Clearing inherited Python overrides removes interference from settings such as SUMO's `PYTHONPATH`. Use `npm.cmd` for npm commands and `python3 backend/scripts/route_quality_test.py 200` from the root. The Playwright path is machine-specific and points to a package installed outside the repository.
+- MSYS2 UCRT64 first on `PATH`: the WindowsApps `python3` alias shadows the real interpreter, and the parity script launches `python3` by name.
+- Clear `VIRTUAL_ENV`, `PYTHONHOME`, `PYTHONPATH`: a stray inherited `PYTHONPATH` broke the interpreter.
+- `PYTHONDONTWRITEBYTECODE=1`: keeps `__pycache__` out of the tree.
+- `PLAYWRIGHT_MODULE_PATH`: machine-specific, outside the repo; the network-budget test needs it. It uses local Chrome unless `PLAYWRIGHT_CHROMIUM_CHANNEL=chromium` is set.
 
-Keep IndexedDB keys and route response shapes compatible. Keep the admin shell out of visitor precaching. Do not touch production records to test destructive paths. Use isolated SQLite or local D1 fixtures.
+## Rules
+
+- This is production. Prefer the smallest change that solves the problem. One branch per feature, small commits, descriptive subjects (`docs:`, `feat:`, `fix:`, `chore:`).
+- Free tier only. Do not add paid services, accounts, or hosts.
+- Static-first. Do not add a Worker call to any visitor path (cold load, warm load, route, GPS, reroute, schedule, closures, sessions, multi-tab). Visitor Worker calls must stay at 0 apart from QR/media.
+- Never weaken, skip, or loosen a test. If a gate fails, diagnose with a request trace first.
+- `frontend/scripts/network-budget.json` is a ratchet. Never raise a ceiling. Targets not yet met are strict expected failures: the suite must fail when one is unexpectedly met, and then someone flips it. Timed scenarios advance the shared Playwright clock once per step and assert elapsed time.
+- No third-party runtime hosts: 0 third-party requests. Keep the visible "© OpenStreetMap contributors" attribution.
+- Never request, scrape, or bulk-download tiles from OpenStreetMap or any tile server. Regenerate tiles only from the saved extract.
+- Never read, print, or commit `.env`, `.dev.vars`, `backend/.env`, access keys, or tokens. `.env.example` files are tracked on purpose.
+- Keep graph node IDs, route response shapes, IndexedDB keys, and the baked graph hash contract compatible. Do not renumber nodes.
+- Keep the admin shell out of visitor precaching. Test destructive paths on isolated SQLite or local D1 fixtures, never production records.
+- Do not describe retired infrastructure (history: [docs/DECISIONS.md](docs/DECISIONS.md)) as current or planned.
+- Report what you verified versus what you assumed. Mark anything you could not run as UNVERIFIED.
+
+## Security decisions
+
+- Public QR and media use the same approval predicate as the public snapshot. Missing, unapproved, and not-public return an identical 404.
+- Menu media is public only while a menu dated yesterday-UTC or later references it (shared cutoff helper).
+- Admin previews use an authenticated private/no-store endpoint.
+- Event contact details and unapproved events never appear in public data.
+- In-app feedback was removed. The D1 feedback table is kept for now; ROADMAP says to drop it once the owner confirms.
+- Analytics is off by default. Keep it off until the client batch size (40) matches the server limit (30).
+- Staff-pasted external poster or photo URLs load third-party images. Staff should upload through the admin instead. Admin map tools still use OSM tiles.
+- Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
+
+## Publishing flow
+
+1. Admin: approve events, then click **Publish public data**.
+2. `frontend/`: `npm.cmd run publish:snapshot -- --since <UTC time recorded before the click>`, review `git diff --stat -- public/data`, then `node scripts/verify_release_snapshot.mjs`.
+3. Run the gates, commit pointer and payload together, deploy. Details and fest rollout: [docs/PUBLISHING.md](docs/PUBLISHING.md).
+
+## Current status and open items
+
+Verify with `git log` and `git status`; do not trust this list over the repo.
+
+- Done: repo cleanup, capacity audit, approval fix, feedback removal, refresh throttle, static snapshot pipeline, self-hosted tiles and fonts. Pushed to `main`.
+- The committed `frontend/public/data/version.json` is sequence 2 with `allowEmpty: true` and 0 events. It passes the release guard but is not a real publication. The real first snapshot is still to publish.
+- UNVERIFIED: final full parity run on the last pushed commit; Cloudflare build result for pushed `main`.
+- Open: real-phone test (GPS, compass, offline routing, schedule age, tiles, exit navigation); deploy at least 3 days before the fest (legacy clients poll the Worker at the old rate until they update); confirm `backend/.env` is untracked (it is not in `git ls-files`), rotate any real credentials, delete retired provider projects; fest-day runbook (publishers, closure process, 05:30 IST reset checklist); measure real deploy time (closure latency = deploy time + up to one poll interval).
+- Later: chatbot (offline intent classifier, Tanglish + English) with a "Report a problem" entry that links to an external Google Form, no in-app submission; drop the feedback table; remove `/snapshots/*`; move admin map tools to static tiles.
+- Owner-deferred decisions: closure-latency target, named publishers, code review.
+
+## Pointers
+
+[README.md](README.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/CAPACITY.md](docs/CAPACITY.md) · [docs/PUBLISHING.md](docs/PUBLISHING.md) · [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) · [docs/FEST_READINESS.md](docs/FEST_READINESS.md) · [docs/LOCAL_NAVIGATION.md](docs/LOCAL_NAVIGATION.md) · [tools/basemap/README.md](tools/basemap/README.md)

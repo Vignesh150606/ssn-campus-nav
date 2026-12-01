@@ -2,11 +2,12 @@
 
 ## Campus field checks
 
-- **Unverified:** Check whether there is a separate direct walkway from the plaza at `n_99` to the corridor at `n_136`. The graph already connects those nodes via `n_193 → n_194 → n_137`, and `n_136` connects to `n_8`. Survey any separate walkway before proposing an edge. See [the original field investigation](../FIELD_TEST_INVESTIGATION_REPORT.md).
+- **Unverified:** Check whether there is a separate direct walkway from the plaza at `n_99` to the corridor at `n_136`. The graph already connects those nodes via `n_193 → n_194 → n_137`, and `n_136` connects to `n_8`. Survey any separate walkway before proposing an edge. The original field investigation was removed from the tree and remains in Git history (`git show 3d5148b:FIELD_TEST_INVESTIGATION_REPORT.md`).
 - **Unverified:** Trace the survey and contraction step near the `n_177`–`n_178`–`n_8` area. Were nearby degree-two nodes without destination connectors retained deliberately, or did they remain after contraction? The historical count needs rechecking against the current graph. See sections 5.1 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
 - **Unverified:** Inspect the crossings of `n_0–n_107` with `n_190–n_108` and `n_2–n_3` with `n_41–n_42`. Confirm whether paths meet physically. The user-confirmed `n_74–n_42` connection is already in the graph.
 - **Unverified:** Review current long-detour findings on foot. Straight-line distance alone cannot show whether a pedestrian connection exists. Refresh the generated graph diagrams after any confirmed edit.
 - **Unverified:** Reproduce GPS drift or late snapping on a physical phone, including after locking and reopening the app. Capture position, reported accuracy, and a short screen recording. Field evidence should guide whether edge-based snapping or position filtering is needed. See the GPS drift finding in [the implementation plan](../IMPLEMENTATION_PLAN.md) and sections 5.4 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
+- **Unverified:** `UNVERIFIED_CONNECTOR_CAP_M` (in `backend/utils/router.py` and `frontend/src/offline/offlineRouter.js`) is a hardcoded per-node cap added after a field-verified bad snap. An earlier independent verification found that the nearest-node fallback could bypass the cap and that about 50 flagged nodes could repeat the symptom. That finding predates later changes; re-check it against the current code before extending the table (`git show 3d5148b:FINAL_VERIFICATION_REPORT.md`).
 
 ## Cloudflare acceptance
 

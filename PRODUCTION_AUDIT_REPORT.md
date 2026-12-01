@@ -17,7 +17,7 @@ The audit also found `n_74` near the line between `n_2` and `n_3`. Field confirm
 
 ## GPS and route checks
 
-The audit verified accuracy-aware snapping and found that 200 sampled location and live-point routes passed connectivity, distance, gap, and determinism checks for that survey version. The current checks are listed in [AGENTS.md](AGENTS.md#checks). For later GPS accuracy findings, see the [field investigation](FIELD_TEST_INVESTIGATION_REPORT.md).
+The audit verified accuracy-aware snapping and found that 200 sampled location and live-point routes passed connectivity, distance, gap, and determinism checks for that survey version. The current checks are listed in [AGENTS.md](AGENTS.md#checks). For later GPS accuracy findings, see [Open issues](docs/ROADMAP.md).
 
 ## Offline cache history
 
