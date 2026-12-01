@@ -62,3 +62,6 @@ backend/data/route_quality_report.json
 
 # Keep local model training data and exports out of Git.
 /ml/campus_intents/
+
+# Local gate and verification logs
+.gate-logs/

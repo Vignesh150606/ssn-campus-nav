@@ -58,9 +58,13 @@ Python graph tools, from the repo root: `python3 backend/scripts/bake_static_dat
 Before every commit that touches code:
 
 1. Repo root: `python3 backend/scripts/route_quality_test.py 200` (expect 400/400).
-2. `frontend/`: `npm.cmd run test:parity` (expect 0 mismatches), `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`.
+2. `frontend/`: `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`. Full `npm.cmd run test:parity` (expect 0 mismatches) only under the Parity policy below.
 3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`.
 4. Frontend changes also: `npm.cmd run lint`.
+
+### Parity policy
+
+Last full parity pass: commit `0e2872f`. Run full parity only when a file in the routing surface changes: `backend/utils/router.py`, `frontend/src/offline/offlineRouter.js`, `backend/data/walkway_graph.json`, `backend/data/road_segments.json`, `backend/data/locations.json`, `frontend/public/data/graph.json`, `scripts/routing_parity/`, `backend/scripts/{build_walkway_graph,route_quality_test}.py`, or the `baked-graph-consistency` block in `frontend/vite.config.js`. Otherwise run route quality (200), build, Worker tests, PWA, release guard and the network budget. Run full parity once before each release or merge to the production branch, never per commit during UI work, and record the commit it passed on here.
 
 Docs-only commits need only a link check. Basemap regeneration (`prepare_basemap.mjs`, `render_tiles.mjs --check`) is described in [tools/basemap/README.md](tools/basemap/README.md).
 
@@ -103,7 +107,8 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - Event contact details and unapproved events never appear in public data.
 - In-app feedback was removed. The D1 feedback table is kept for now; ROADMAP says to drop it once the owner confirms.
 - Analytics is off by default. Keep it off until the client batch size (40) matches the server limit (30).
-- Staff-pasted external poster or photo URLs load third-party images. Staff should upload through the admin instead. Admin map tools still use OSM tiles.
+- Staff-pasted external poster or photo URLs load third-party images. Staff should upload through the admin instead. The admin map tools use the same self-hosted tiles (no OSM host in the build, verified).
+- A missing static file returns `index.html` with status 200 (SPA fallback), including `/tiles/*` and `/data/snapshot.*`. Never trust status alone for static assets; check the content type.
 - Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
 
 ## Publishing flow
@@ -120,7 +125,7 @@ Verify with `git log` and `git status`; do not trust this list over the repo.
 - The committed `frontend/public/data/version.json` is sequence 2 with `allowEmpty: true` and 0 events. It passes the release guard but is not a real publication. The real first snapshot is still to publish.
 - UNVERIFIED: final full parity run on the last pushed commit; Cloudflare build result for pushed `main`.
 - Open: real-phone test (GPS, compass, offline routing, schedule age, tiles, exit navigation); deploy at least 3 days before the fest (legacy clients poll the Worker at the old rate until they update); confirm `backend/.env` is untracked (it is not in `git ls-files`), rotate any real credentials, delete retired provider projects; fest-day runbook (publishers, closure process, 05:30 IST reset checklist); measure real deploy time (closure latency = deploy time + up to one poll interval).
-- Later: chatbot (offline intent classifier, Tanglish + English) with a "Report a problem" entry that links to an external Google Form, no in-app submission; drop the feedback table; remove `/snapshots/*`; move admin map tools to static tiles.
+- Later: chatbot (offline intent classifier, Tanglish + English) with a "Report a problem" entry that links to an external Google Form, no in-app submission; drop the feedback table; remove `/snapshots/*`.
 - Owner-deferred decisions: closure-latency target, named publishers, code review.
 
 ## Pointers
