@@ -27,6 +27,12 @@ import { CATEGORY_META } from '../constants'
 import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
 import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
 
+function keepLeafletPinchZoom(map) {
+  // Leaflet and leaflet-rotate both register a pinch handler. Keep the
+  // built-in one because touch rotation is disabled on this map.
+  map?.touchGestures?.disable()
+}
+
 function CacheVisibleTilesAfterInstall() {
   const map = useMap()
   useEffect(() => {
@@ -888,6 +894,7 @@ export default function MapView({
 }) {
   return (
     <MapContainer
+      ref={keepLeafletPinchZoom}
       center={center || CAMPUS_CENTER}
       zoom={zoom}
       {...campusMapOptions}
@@ -928,13 +935,14 @@ export default function MapView({
           structural: the raw follow mode (the actual source of "rapid
           phone rotation") is never entered any more at all — see the
           L.Control.Rotate override above — so this buffer is now a safety
-          margin rather than the only line of defence. updateWhenZooming=
-          false avoids extra tile churn mid-gesture. */}
+          margin rather than the only line of defence. Allow tile level
+          updates when a pinch reaches a new zoom level. If the gesture
+          lands exactly on an integer zoom, Leaflet may not emit another
+          zoom event after the gesture to switch the tile level. */}
       <CacheVisibleTilesAfterInstall />
       <TileLayer
         {...campusTileOptions}
         keepBuffer={8}
-        updateWhenZooming={false}
       />
 
       {/* Campus location markers — Priority 6: during active navigation,

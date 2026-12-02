@@ -31,9 +31,10 @@ const fixture = await startBudgetServer({
   onError: message => issues.add(message),
 })
 
-async function openProfile(browser, { locks = true, random = 0.5 } = {}) {
+async function openProfile(browser, { locks = true, random = 0.5, mobile = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
     permissions: ['geolocation'], geolocation: start, serviceWorkers: 'allow',
   })
   await context.addInitScript(({ locks, random, snapshotStateKey, snapshotPath }) => {
@@ -126,6 +127,29 @@ async function loadedTiles(page, zoom) {
     return img.naturalWidth === imageSize && img.width === tileSize && url.origin === location.origin &&
       (zoom == null || url.pathname.startsWith('/tiles/' + zoom + '/'))
   }), { zoom: zoom ?? null, imageSize, tileSize: basemap.tileSize })
+}
+
+async function pinchToMaxZoom(context, page, map) {
+  const { x, y, width, height } = await map.boundingBox()
+  const cdp = await context.newCDPSession(page)
+  const centerX = x + width / 2
+  const centerY = y + height * 0.63
+  const touch = (type, spread) => cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: spread == null ? [] : [-spread, spread].map((offset, id) => ({
+      x: centerX + offset, y: centerY, id,
+    })),
+  })
+  try {
+    await touch('touchStart', 33)
+    for (let spread = 37; spread <= 77; spread += 4) {
+      await touch('touchMove', spread)
+    }
+    await touch('touchEnd')
+    await loadedTiles(page, basemap.maxZoom)
+  } finally {
+    await cdp.detach()
+  }
 }
 
 async function expectLocalFonts(page) {
@@ -316,7 +340,7 @@ try {
     })
   })
   phase = 'setup'
-  const maps = await openProfile(browser)
+  const maps = await openProfile(browser, { mobile: true })
   try {
     await maps.page.goto(fixture.origin)
     await home(maps.page)
@@ -327,6 +351,10 @@ try {
       const map = tab.locator('.leaflet-container').first()
       const zoomOut = map.locator('.leaflet-control-zoom-out')
       const zoomIn = map.locator('.leaflet-control-zoom-in')
+      await pinchToMaxZoom(maps.context, tab, map)
+      assert.equal(await zoomIn.getAttribute('aria-disabled'), 'true')
+      await map.press('Minus')
+      await loadedTiles(tab, 17)
       await map.press('Minus')
       await loadedTiles(tab, 16)
       await map.press('Minus')

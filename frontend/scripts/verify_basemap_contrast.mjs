@@ -27,7 +27,8 @@ for (const literal of [routeLine, previewLine, routeCasing]) {
 }
 
 const ground = colors.ground
-const surfaces = ['ground', 'college', 'green', 'farmland', 'water', 'building']
+const surfaces = ['ground', 'college', 'green', 'farmland', 'water', 'building',
+  'residential', 'parking', 'pitch', 'saltPond']
 const failures = []
 let checks = 0
 function need(label, foreground, background, minimum) {
@@ -39,12 +40,15 @@ function need(label, foreground, background, minimum) {
 
 need('building outline vs ground', colors.buildingEdge, ground, 3)
 need('road casing vs ground', colors.roadCasing, ground, 3)
+for (const [name, road] of Object.entries(style.roads)) {
+  if (road.edge) need(name + ' casing vs ground', road.edge, ground, 3)
+}
 need('building fill vs ground', colors.building, ground, 1.6)
 need('green fill vs ground', colors.green, ground, 1.5)
 checks++
 const roadBest = Math.max(ratio(colors.road, ground), ratio(colors.roadCasing, ground))
 if (roadBest < 2) failures.push('road fill or casing vs ground: ' + roadBest.toFixed(2) + ':1, needs 2:1')
-for (const line of ['walkway', 'survey']) {
+for (const line of ['walkway', 'survey', 'track']) {
   for (const surface of surfaces) need(line + ' line vs ' + surface, colors[line], colors[surface], 3)
 }
 // The blue route line is separated from the map by its white casing; the purple preview line stands alone.

@@ -48,8 +48,11 @@ function contains(ring, [x, y]) {
   return inside
 }
 
-const feature = (id, layer, type, points) => ({
-  type: 'Feature', id, properties: { layer }, geometry: { type, coordinates: points },
+const mapTags = ['highway', 'access', 'footway', 'landuse', 'leisure', 'amenity', 'name', 'ref']
+const feature = (id, layer, type, points, tags = {}) => ({
+  type: 'Feature', id,
+  properties: { layer, ...Object.fromEntries(mapTags.filter(key => tags[key]).map(key => [key, tags[key]])) },
+  geometry: { type, coordinates: points },
 })
 const members = new Set(osm.elements.filter(item => item.tags?.type === 'multipolygon')
   .flatMap(item => item.members.map(member => member.ref)))
@@ -65,12 +68,12 @@ for (const item of osm.elements) {
       if (!polygon) throw new Error('OSM multipolygon hole has no outer ring: ' + id)
       polygon.push(hole)
     }
-    if (polygons.length) features.push(feature(id, layer, 'MultiPolygon', polygons))
+    if (polygons.length) features.push(feature(id, layer, 'MultiPolygon', polygons, item.tags))
   } else if (item.type === 'way' && item.geometry && !members.has(item.id)) {
     const points = coordinates(item.geometry)
     const closed = points.length >= 4 && same(points[0], points.at(-1))
     const area = closed && !item.tags.highway && !item.tags.waterway
-    if (points.length >= 2) features.push(feature(id, layer, area ? 'Polygon' : 'LineString', area ? [points] : points))
+    if (points.length >= 2) features.push(feature(id, layer, area ? 'Polygon' : 'LineString', area ? [points] : points, item.tags))
   }
 }
 
