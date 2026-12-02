@@ -81,7 +81,7 @@ export const LOCATION_DISPLAY_NAMES = {
   'mech-block':         'Mech Block',
   'civil-block':        'Civil Block',
   'biomed-block':       'BioMed Block',
-  'tcs-auditorium':     'Main Auditorium',   // was: TCS Auditorium
+  'tcs-auditorium':     'Main Auditorium',
   'mini-hall-1':        'Mini Auditorium',   // was: Mini Hall 1
   'food-rishabhs':      "Rishabh's",
   'food-snowcube':      'Snow Cube',

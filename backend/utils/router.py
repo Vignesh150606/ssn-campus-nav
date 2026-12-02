@@ -273,6 +273,10 @@ UNVERIFIED_CONNECTOR_CAP_M = {
     # reached — same scoping as every entry above.
     'n_193': 15.0,
     'n_194': 15.0,
+    # n_106: the fountain's own destination node, at the middle of the fountain. It must
+    # only be reached by a person already close to the fountain; a GPS fix tens of metres
+    # away (e.g. beside the CDC block) must not snap to it and draw a route into the fountain.
+    'n_106': 15.0,
 }
 
 

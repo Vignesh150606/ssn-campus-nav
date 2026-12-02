@@ -59,6 +59,9 @@ export const UNVERIFIED_CONNECTOR_CAP_M = Object.freeze({
   n_137: 15.0,
   n_193: 15.0,
   n_194: 15.0,
+  // The fountain's own destination node (middle of the fountain). Only a fix already near the
+  // fountain may snap to it; see the matching note in router.py.
+  n_106: 15.0,
 })
 
 const EARTH_R = 6371000

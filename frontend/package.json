@@ -10,7 +10,7 @@
     "dev:cloudflare": "node scripts/prepare_cloudflare.mjs dev",
     "deploy:cloudflare": "cf deploy --prebuilt --mode production",
     "publish:snapshot": "node scripts/export_snapshot.mjs",
-    "test:cloudflare": "node scripts/verify_cloudflare.mjs",
+    "test:cloudflare": "node scripts/verify_cloudflare.mjs && node scripts/verify_route_display.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"

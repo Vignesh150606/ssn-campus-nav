@@ -19,13 +19,14 @@
 //    patch L.Map.prototype with setBearing / getBearing.
 import 'leaflet-rotate'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { CATEGORY_META } from '../constants'
 import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
 import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
+import { previewLine, remainingLine } from '../utils/routeDisplay'
 
 function keepLeafletPinchZoom(map) {
   // Leaflet and leaflet-rotate both register a pinch handler. Keep the
@@ -892,6 +893,16 @@ export default function MapView({
   /** Priority 1 (Phase 4.3): flips headingUp — wired to the native Leaflet button */
   onToggleHeadingUp,
 }) {
+  // Display only: when the walker is on a footpath 1-4 m beside our road line, draw the blue line
+  // parallel to them instead of angling across to the road. Routing, distances and turns are untouched.
+  const drawnPreview = useMemo(
+    () => (routePath?.length >= 2 ? previewLine(routePath, userPosition, userAccuracy).map(p => [p.lat, p.lng]) : null),
+    [routePath, userPosition, userAccuracy],
+  )
+  const drawnRemaining = useMemo(
+    () => (remainingPath?.length >= 2 ? remainingLine(routePath, remainingPath, userPosition, userAccuracy).map(p => [p.lat, p.lng]) : null),
+    [routePath, remainingPath, userPosition, userAccuracy],
+  )
   return (
     <MapContainer
       ref={keepLeafletPinchZoom}
@@ -989,7 +1000,7 @@ export default function MapView({
           the mockup's own Active Navigation screen. */}
       {routePath?.length >= 2 && !remainingPath?.length && (
         <Polyline
-          positions={routePath.map(p => [p.lat, p.lng])}
+          positions={drawnPreview}
           pathOptions={{
             color: '#FFFFFF',
             weight: 9,
@@ -1008,14 +1019,14 @@ export default function MapView({
             />
           )
           : (
-            <PreviewRouteLine positions={routePath.map(p => [p.lat, p.lng])} />
+            <PreviewRouteLine positions={drawnPreview} />
           )
       )}
 
       {/* Remaining route — subtle outer glow layer */}
       {remainingPath?.length >= 2 && (
         <Polyline
-          positions={remainingPath.map(p => [p.lat, p.lng])}
+          positions={drawnRemaining}
           pathOptions={{
             color: '#1967D2',
             weight: 18,
@@ -1032,7 +1043,7 @@ export default function MapView({
           does not touch routing/positions. */}
       {remainingPath?.length >= 2 && (
         <Polyline
-          positions={remainingPath.map(p => [p.lat, p.lng])}
+          positions={drawnRemaining}
           pathOptions={{
             color: '#FFFFFF',
             weight: 11,
@@ -1046,7 +1057,7 @@ export default function MapView({
       {/* Remaining route — main Google Maps blue line */}
       {remainingPath?.length >= 2 && (
         <Polyline
-          positions={remainingPath.map(p => [p.lat, p.lng])}
+          positions={drawnRemaining}
           pathOptions={{
             color: '#4285F4',
             weight: 8,

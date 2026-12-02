@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graph review</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1c2430; --mute:#5b6675; --line:#d9dee5; --blue:#2563eb; --amber:#d97706; --red:#dc2626; --green:#15803d; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; font: 14px/1.4 system-ui, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
+  #app { display: grid; grid-template-columns: 1fr 360px; height: 100%; }
+  #map { height: 100%; background: #e8ebe3; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--mute); margin: 16px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover { border-color: var(--blue); }
+  button.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.danger { color: var(--red); }
+  select, textarea { width: 100%; font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+  textarea { min-height: 70px; resize: vertical; }
+  label.chk { display: inline-flex; gap: 4px; align-items: center; margin-right: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 6px 0; background: #fff; }
+  .card.sel { border-color: var(--blue); box-shadow: 0 0 0 2px #2563eb33; }
+  .mute { color: var(--mute); font-size: 12px; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 11px; color: #fff; margin-right: 4px; }
+  .list { max-height: 220px; overflow-y: auto; }
+  .list .card { cursor: pointer; padding: 6px 8px; }
+  #status { font-size: 12px; color: var(--green); min-height: 16px; }
+  .hint { position: absolute; z-index: 800; left: 50%; top: 10px; transform: translateX(-50%); background: #111c; color: #fff; padding: 6px 12px; border-radius: 16px; font-size: 13px; pointer-events: none; display: none; }
+  @media (max-width: 800px) { #app { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div style="position:relative"><div id="map"></div><div class="hint" id="hint"></div></div>
+  <aside>
+    <h2>Mode</h2>
+    <div class="row">
+      <button id="m-select" class="on">Select</button>
+      <button id="m-draw">Draw proposed path</button>
+      <button id="m-move">Move nodes</button>
+    </div>
+    <div class="mute" id="mode-help">Click a node, a path, an odd spot, or empty ground, then write what to change.</div>
+
+    <h2>Show</h2>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="l-edges" checked> paths</label>
+      <label class="chk"><input type="checkbox" id="l-nodes" checked> nodes</label>
+      <label class="chk"><input type="checkbox" id="l-locs" checked> places</label>
+      <label class="chk"><input type="checkbox" id="l-spots" checked> odd spots</label>
+      <label class="chk"><input type="checkbox" id="l-notes" checked> my notes</label>
+    </div>
+
+    <h2>Selected</h2>
+    <div id="selected" class="card mute">Nothing selected.</div>
+    <div id="form" hidden>
+      <select id="action">
+        <option value="smooth">Smooth this stretch</option>
+        <option value="round">Make this round (circle/arc)</option>
+        <option value="straighten">Straighten</option>
+        <option value="remove-path">Remove this path</option>
+        <option value="add-path">Add a path here (draw it)</option>
+        <option value="move-node">Move this node</option>
+        <option value="merge">Merge / join these nodes</option>
+        <option value="other">Other (describe)</option>
+      </select>
+      <textarea id="text" placeholder="What should change here? (optional detail)"></textarea>
+      <div class="row">
+        <button id="save" class="on">Save note</button>
+        <button id="clear-proposal">Clear drawn path</button>
+      </div>
+      <div class="mute" id="proposal-info"></div>
+    </div>
+
+    <h2>My notes (<span id="note-count">0</span>)</h2>
+    <div id="notes" class="list"></div>
+    <div class="row"><button id="export">Copy notes as text</button></div>
+    <div id="status"></div>
+
+    <h2>Odd spots (<span id="spot-count">0</span>)</h2>
+    <div class="mute" id="spot-summary"></div>
+    <div id="spots" class="list"></div>
+  </aside>
+</div>
+<script src="/vendor/leaflet.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id)
+  const KIND_COLOR = { 'sharp-corner': '#dc2626', zigzag: '#ea580c', arc: '#7c3aed', loop: '#7c3aed', kink: '#d97706', 'narrow-junction': '#0891b2', crossing: '#be123c', 'close-nodes': '#0d9488', 'length-mismatch': '#64748b', 'through-building': '#94a3b8', 'straight-node': '#16a34a', 'road-snap': '#0ea5e9' }
+  const ACTIONS = { smooth: 'Smooth', round: 'Make round', straighten: 'Straighten', 'remove-path': 'Remove path', 'add-path': 'Add path', 'move-node': 'Move node', merge: 'Merge nodes', other: 'Other' }
+
+  const data = await (await fetch('/api/data')).json()
+  const { graph, locations, basemap, analysis } = data
+  let notes = []
+  try { notes = await (await fetch('/api/notes')).json() } catch { notes = [] }
+  const nodeById = new Map(graph.nodes.map(n => [n.id, n]))
+
+  const map = L.map('map', { zoomSnap: 0.25, minZoom: basemap.minZoom, maxZoom: 21, doubleClickZoom: false })
+  L.tileLayer('/tiles/{z}/{x}/{y}.png?v=' + basemap.revision, {
+    tileSize: basemap.tileSize, minZoom: basemap.minZoom, maxZoom: 21, maxNativeZoom: basemap.maxZoom, attribution: '&copy; OpenStreetMap contributors',
+  }).addTo(map)
+  window.__map = map
+  const b = L.latLngBounds(graph.nodes.map(n => [n.lat, n.lng]))
+  map.fitBounds(b.pad(0.05))
+
+  const layers = { edges: L.layerGroup().addTo(map), nodes: L.layerGroup().addTo(map), locs: L.layerGroup().addTo(map), spots: L.layerGroup().addTo(map), notes: L.layerGroup().addTo(map), draft: L.layerGroup().addTo(map) }
+  let mode = 'select'
+  let selection = null
+  let proposal = []
+  let selectedNoteId = null
+
+  // Paths
+  const edgeLayers = graph.edges.map((e, index) => {
+    const line = L.polyline(e.path.map(p => [p.lat, p.lng]), { color: '#2563eb', weight: 4, opacity: .85 }).addTo(layers.edges)
+    line.on('click', ev => { if (mode !== 'select') return; L.DomEvent.stopPropagation(ev); select({ kind: 'edge', index, from: e.from, to: e.to, at: ev.latlng }) })
+    line.bindTooltip(e.from + ' - ' + e.to + ' (' + e.distance_m + ' m)', { sticky: true })
+    return line
+  })
+
+  // Place connectors (building door to the nearest node): dotted purple
+  for (const le of graph.location_edges) {
+    L.polyline(le.path.map(p => [p.lat, p.lng]), { color: '#7c3aed', weight: 3, dashArray: '2 5' }).addTo(layers.edges)
+      .bindTooltip(le.from + ' connector to ' + le.to + ' (' + le.distance_m + ' m)', { sticky: true })
+  }
+
+  // Nodes: circle markers normally, draggable markers in move mode
+  const nodeMarkers = new Map()
+  const plainNode = n => {
+    const m = L.circleMarker([n.lat, n.lng], { radius: 5, color: '#1e3a8a', weight: 1.5, fillColor: '#fff', fillOpacity: 1 })
+    m.on('click', ev => { if (mode !== 'select') return; L.DomEvent.stopPropagation(ev); select({ kind: 'node', id: n.id, at: { lat: n.lat, lng: n.lng } }) })
+    m.bindTooltip(n.id, { direction: 'top' })
+    return m
+  }
+  const dragNode = n => {
+    const m = L.marker([n.lat, n.lng], { draggable: true, icon: L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#f59e0b;border:2px solid #7c2d12;cursor:move"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) })
+    m.bindTooltip(n.id + ' (drag me)', { direction: 'top' })
+    m.on('dragend', () => {
+      const p = m.getLatLng()
+      upsertNote({ action: 'move-node', target: { kind: 'node', id: n.id, lat: n.lat, lng: n.lng }, moveTo: { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }, text: 'Move ' + n.id + ' here', replaceKey: 'move-' + n.id })
+    })
+    return m
+  }
+  function drawNodes() {
+    layers.nodes.clearLayers(); nodeMarkers.clear()
+    for (const n of graph.nodes) { const m = mode === 'move' ? dragNode(n) : plainNode(n); m.addTo(layers.nodes); nodeMarkers.set(n.id, m) }
+  }
+  drawNodes()
+
+  // Places
+  for (const l of locations) {
+    L.marker([l.lat, l.lng], { icon: L.divIcon({ className: '', html: '<div style="background:#7c3aed;color:#fff;border-radius:4px;padding:1px 5px;font-size:11px;white-space:nowrap;transform:translate(-50%,-120%)">' + l.name.replace(/[<>&]/g, '') + '</div>', iconSize: [0, 0] }), interactive: false }).addTo(layers.locs)
+  }
+
+  // Odd spots
+  const spotById = new Map(analysis.findings.map(f => [f.id, f]))
+  for (const f of analysis.findings) {
+    const m = L.circleMarker([f.at.lat, f.at.lng], { radius: 9, color: KIND_COLOR[f.kind] || '#444', weight: 3, fillColor: KIND_COLOR[f.kind] || '#444', fillOpacity: .18 }).addTo(layers.spots)
+    m.bindTooltip(f.kind + ': ' + f.text)
+    m.on('click', ev => { if (mode !== 'select') return; L.DomEvent.stopPropagation(ev); select({ kind: 'spot', id: f.id, at: f.at }) })
+    f.marker = m
+    if (f.suggest && typeof f.suggest === 'object') {
+      f.line = L.polyline([[f.at.lat, f.at.lng], [f.suggest.lat, f.suggest.lng]], { color: KIND_COLOR[f.kind], weight: 3, dashArray: '4 4' }).addTo(layers.spots)
+    }
+  }
+  // Filter odd spots by kind (map and list)
+  const filter = document.createElement('select')
+  filter.innerHTML = '<option value="">All kinds</option>' + Object.keys(analysis.counts).map(k => '<option value="' + k + '">' + k + ' (' + analysis.counts[k] + ')</option>').join('')
+  $('spot-summary').after(filter)
+  filter.onchange = () => {
+    for (const f of analysis.findings) {
+      const show = !filter.value || f.kind === filter.value
+      for (const part of [f.marker, f.line]) if (part) { show ? layers.spots.addLayer(part) : layers.spots.removeLayer(part) }
+      if (f.card) f.card.style.display = show ? '' : 'none'
+    }
+  }
+  $('spot-count').textContent = analysis.findings.length
+  $('spot-summary').textContent = Object.entries(analysis.counts).map(([k, v]) => k + ' ' + v).join(' · ')
+  const spotList = $('spots')
+  for (const f of analysis.findings) {
+    const card = document.createElement('div'); card.className = 'card'
+    const badge = document.createElement('span'); badge.className = 'badge'; badge.style.background = KIND_COLOR[f.kind] || '#444'; badge.textContent = f.kind
+    const txt = document.createElement('span'); txt.textContent = f.text
+    card.append(badge, txt)
+    card.onclick = () => { map.flyTo([f.at.lat, f.at.lng], 20, { duration: .6 }); select({ kind: 'spot', id: f.id, at: f.at }) }
+    f.card = card
+    spotList.append(card)
+  }
+
+  // Selection
+  const marker = L.circleMarker([0, 0], { radius: 14, color: '#f59e0b', weight: 4, fill: false }).addTo(map)
+  marker.setStyle({ opacity: 0 })
+  function select(sel) {
+    selection = sel
+    marker.setLatLng([sel.at.lat, sel.at.lng]).setStyle({ opacity: 1 })
+    const box = $('selected'); box.className = 'card'; box.textContent = ''
+    const title = document.createElement('div')
+    if (sel.kind === 'node') title.textContent = 'Node ' + sel.id
+    else if (sel.kind === 'edge') title.textContent = 'Path ' + sel.from + ' - ' + sel.to + ' (' + graph.edges[sel.index].distance_m + ' m)'
+    else if (sel.kind === 'spot') { const f = spotById.get(sel.id); title.textContent = 'Odd spot: ' + f.kind + ' - ' + f.text }
+    else title.textContent = 'Point ' + sel.at.lat.toFixed(6) + ', ' + sel.at.lng.toFixed(6)
+    box.append(title)
+    $('form').hidden = false
+    $('action').value = sel.kind === 'spot' ? (/loop|arc/.test(spotById.get(sel.id).kind) ? 'round' : spotById.get(sel.id).kind === 'straight-node' ? 'merge' : 'smooth') : sel.kind === 'node' ? 'smooth' : sel.kind === 'point' ? 'add-path' : 'smooth'
+    $('text').value = ''
+  }
+  map.on('click', ev => {
+    if (mode === 'draw') { proposal.push({ lat: +ev.latlng.lat.toFixed(6), lng: +ev.latlng.lng.toFixed(6) }); drawDraft(); return }
+    if (mode === 'select') select({ kind: 'point', at: { lat: ev.latlng.lat, lng: ev.latlng.lng } })
+  })
+  function drawDraft() {
+    layers.draft.clearLayers()
+    if (proposal.length) {
+      L.polyline(proposal.map(p => [p.lat, p.lng]), { color: '#f59e0b', weight: 4, dashArray: '8 6' }).addTo(layers.draft)
+      proposal.forEach(p => L.circleMarker([p.lat, p.lng], { radius: 4, color: '#b45309', fillColor: '#fff', fillOpacity: 1 }).addTo(layers.draft))
+    }
+    $('proposal-info').textContent = proposal.length ? 'Drawn path: ' + proposal.length + ' points. It is attached to the next note you save.' : ''
+  }
+  $('clear-proposal').onclick = () => { proposal = []; drawDraft() }
+
+  // Notes
+  let saving = Promise.resolve()
+  function persist() {
+    $('status').textContent = 'Saving...'
+    saving = saving.then(() => fetch('/api/notes', { method: 'POST', body: JSON.stringify(notes.map(({ replaceKey, ...rest }) => rest)) }))
+      .then(r => r.json()).then(r => { $('status').textContent = 'Saved ' + r.count + ' notes to .gate-logs/graph-review/notes.json' })
+      .catch(() => { $('status').textContent = 'Could not save. Is the tool still running?' })
+  }
+  function upsertNote(note) {
+    const key = note.replaceKey
+    const existing = key ? notes.find(n => n.key === key) : null
+    const full = { id: existing?.id || 'N' + (Date.now().toString(36)), key, created: new Date().toISOString(), status: 'open', proposal: null, moveTo: null, ...note }
+    delete full.replaceKey
+    if (existing) Object.assign(existing, full); else notes.push(full)
+    renderNotes(); persist()
+  }
+  $('save').onclick = () => {
+    if (!selection) return
+    const target = { kind: selection.kind, lat: +selection.at.lat.toFixed(6), lng: +selection.at.lng.toFixed(6) }
+    if (selection.kind === 'node') target.id = selection.id
+    if (selection.kind === 'edge') { target.from = selection.from; target.to = selection.to }
+    if (selection.kind === 'spot') { target.id = selection.id; const f = spotById.get(selection.id); target.spotKind = f.kind; target.spotText = f.text }
+    upsertNote({ action: $('action').value, text: $('text').value.trim(), target, proposal: proposal.length ? proposal : null })
+    proposal = []; drawDraft(); $('text').value = ''
+  }
+  function renderNotes() {
+    $('note-count').textContent = notes.length
+    const list = $('notes'); list.textContent = ''
+    layers.notes.clearLayers()
+    notes.forEach((n, i) => {
+      const t = n.target
+      const open = n.status === 'open'
+      const pin = open ? L.circleMarker([t.lat, t.lng], { radius: 7, color: '#92400e', weight: 2, fillColor: '#f59e0b', fillOpacity: .9 }).addTo(layers.notes) : null
+      if (pin) pin.bindTooltip((i + 1) + '. ' + ACTIONS[n.action] + (n.text ? ': ' + n.text : ''))
+      if (open && n.proposal) L.polyline(n.proposal.map(p => [p.lat, p.lng]), { color: '#f59e0b', weight: 4, dashArray: '8 6' }).addTo(layers.notes)
+      if (open && n.moveTo) L.polyline([[t.lat, t.lng], [n.moveTo.lat, n.moveTo.lng]], { color: '#f59e0b', weight: 3, dashArray: '3 5' }).addTo(layers.notes)
+      const card = document.createElement('div'); card.className = 'card' + (n.id === selectedNoteId ? ' sel' : '')
+      const head = document.createElement('div')
+      const badge = document.createElement('span'); badge.className = 'badge'; badge.style.background = '#d97706'; badge.textContent = (i + 1) + '. ' + ACTIONS[n.action]
+      const where = document.createElement('span'); where.className = 'mute'
+      where.textContent = t.kind === 'node' ? t.id : t.kind === 'edge' ? t.from + '-' + t.to : t.kind === 'spot' ? t.spotKind : t.lat + ', ' + t.lng
+      head.append(badge, where)
+      const body = document.createElement('div'); body.textContent = n.text || ''
+      const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Delete'
+      del.onclick = ev => { ev.stopPropagation(); notes = notes.filter(x => x.id !== n.id); renderNotes(); persist() }
+      card.append(head, body, del)
+      card.onclick = () => { selectedNoteId = n.id; map.flyTo([t.lat, t.lng], Math.max(map.getZoom(), 19), { duration: .5 }); renderNotes() }
+      list.append(card)
+    })
+  }
+  $('export').onclick = async () => {
+    const lines = notes.map((n, i) => (i + 1) + '. ' + ACTIONS[n.action] + ' at ' + n.target.lat + ',' + n.target.lng +
+      (n.target.id ? ' [' + n.target.id + ']' : n.target.from ? ' [' + n.target.from + '-' + n.target.to + ']' : '') +
+      (n.text ? ' - ' + n.text : '') + (n.proposal ? ' (drawn path of ' + n.proposal.length + ' points)' : '') + (n.moveTo ? ' (move to ' + n.moveTo.lat + ',' + n.moveTo.lng + ')' : ''))
+    try { await navigator.clipboard.writeText(lines.join('\n')); $('status').textContent = 'Copied.' } catch { $('status').textContent = 'Copy blocked; notes are saved in the file.' }
+  }
+
+  // Modes and layers
+  const hints = { select: 'Click a node, path, odd spot or ground, then write the change.', draw: 'Click the map to draw the path you want. Then press Save note.', move: 'Drag orange nodes to where they should be. Each drag is saved as a note.' }
+  const help = { select: 'Click a node, a path, an odd spot, or empty ground, then write what to change.', draw: 'Click points on the map to draw the path you want. Select a spot first if you want it attached to a place, then save.', move: 'Drag a node to its better position. Notes are created automatically.' }
+  function setMode(next) {
+    mode = next
+    for (const m of ['select', 'draw', 'move']) $('m-' + m).classList.toggle('on', m === next)
+    $('mode-help').textContent = help[next]
+    const h = $('hint'); h.textContent = hints[next]; h.style.display = next === 'select' ? 'none' : 'block'
+    if (next === 'draw' && !selection) { $('form').hidden = false; $('action').value = 'add-path'; selection = { kind: 'point', at: map.getCenter() }; $('selected').textContent = 'Drawing a new path. Click the map, then Save note.' }
+    drawNodes()
+  }
+  for (const m of ['select', 'draw', 'move']) $('m-' + m).onclick = () => setMode(m)
+  for (const [id, g] of [['edges', layers.edges], ['nodes', layers.nodes], ['locs', layers.locs], ['spots', layers.spots], ['notes', layers.notes]]) {
+    $('l-' + id).onchange = e => e.target.checked ? g.addTo(map) : map.removeLayer(g)
+  }
+  renderNotes()
+})().catch(e => { document.body.textContent = 'Failed to load: ' + e.message })
+</script>
+</body>
+</html>
