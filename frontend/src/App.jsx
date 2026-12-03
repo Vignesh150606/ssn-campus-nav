@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { Outlet, NavLink, useLocation } from 'react-router-dom'
 import { useTheme } from './hooks/useTheme'
 import DevLocationPanel from './components/DevLocationPanel'
@@ -7,27 +6,8 @@ import OfflineIndicator from './components/OfflineIndicator'
 import './campus-ui.css'
 
 function AppHeader({ theme, toggleTheme, showInstall, canInstall }) {
-  const { pathname } = useLocation()
-  const options = useRef(null)
-
-  useEffect(() => {
-    if (options.current) options.current.open = false
-  }, [pathname])
-
-  useEffect(() => {
-    function closeOutside(event) {
-      const menu = options.current
-      if (menu?.open && !menu.contains(event.target)) menu.open = false
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    return () => document.removeEventListener('pointerdown', closeOutside)
-  }, [])
-
-  function closeOptions() {
-    const menu = options.current
-    menu.open = false
-    menu.querySelector('summary').focus()
-  }
+  const dark = theme === 'dark'
+  const themeLabel = dark ? 'Switch to light theme' : 'Switch to dark theme'
 
   return (
     <header className="app-header">
@@ -44,21 +24,22 @@ function AppHeader({ theme, toggleTheme, showInstall, canInstall }) {
           </svg>
           <span>Schedule</span>
         </NavLink>
-        <details ref={options} className="app-options" onKeyDown={event => {
-          if (event.key === 'Escape' && options.current?.open) closeOptions()
-        }}>
-          <summary aria-label="App options">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
+        {canInstall && (
+          <button type="button" className="header-install" aria-label="Install app" title="Install app" onClick={showInstall}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v11m-4-4 4 4 4-4M5 16v4h14v-4" />
             </svg>
-          </summary>
-          <div className="app-options-popover">
-            <button type="button" onClick={() => { toggleTheme(); closeOptions() }}>
-              Switch to {theme === 'dark' ? 'light' : 'dark'} theme
-            </button>
-            {canInstall && <button type="button" onClick={() => { closeOptions(); showInstall() }}>Install app</button>}
-          </div>
-        </details>
+          </button>
+        )}
+        <button type="button" className="theme-toggle" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {dark ? (
+              <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
+            ) : (
+              <path d="M20.6 15.5A9 9 0 0 1 8.5 3.4 9 9 0 1 0 20.6 15.5Z" />
+            )}
+          </svg>
+        </button>
       </nav>
     </header>
   )

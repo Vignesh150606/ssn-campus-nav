@@ -18,7 +18,7 @@ const topics = [
   ['medical', 'Medical help', 'Medical help'],
   ['flag', 'Report a problem', 'Report a problem'],
 ]
-const exampleQuestions = ['library enga irukku', 'How far is Main Auditorium?']
+const exampleQuestions = ['Where is the library?', 'How far is Main Auditorium?']
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
 const eventDate = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })
 const dateAtCampus = (date, time) => new Date(date + 'T' + time + ':00+05:30')

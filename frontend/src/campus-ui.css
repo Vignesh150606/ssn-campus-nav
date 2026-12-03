@@ -55,43 +55,26 @@
 .visitor-shell .offline-indicator { margin-inline-end: 2px; }
 .visitor-shell .offline-indicator-detail { display: none; }
 
-.app-options { position: relative; flex: none; }
-.app-options summary {
+.visitor-shell .app-header :is(.theme-toggle, .header-install) {
+  flex: none;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
-  list-style: none;
-  cursor: pointer;
   border-radius: 50%;
-}
-.app-options summary::-webkit-details-marker { display: none; }
-.app-options summary svg { width: 20px; height: 20px; }
-.app-options summary:hover, .app-options[open] summary { background: var(--surface-subtle); }
-.app-options-popover {
-  position: absolute;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
-  min-width: 185px;
-  padding: 4px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-.app-options-popover button {
-  display: block;
-  color: var(--ink);
+  border: 0;
   background: transparent;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: 10px;
-  white-space: nowrap;
-  text-align: start;
-  font-size: .85rem;
+  color: var(--ink-2);
 }
-.app-options-popover button:hover { background: var(--surface-subtle); }
-.app-options summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.visitor-shell .app-header :is(.theme-toggle, .header-install):hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+.visitor-shell .app-header :is(.theme-toggle, .header-install):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.visitor-shell .app-header :is(.theme-toggle, .header-install) svg { width: 19px; height: 19px; }
 
 .install-banner {
   z-index: 35;
@@ -303,6 +286,27 @@ html.app-navmode .install-banner { display: none; }
 .visitor-shell :is(.nav-exit-btn, .recenter-btn, .arrival-btn) { min-height: 44px; }
 .visitor-shell .nav-exit-btn, .visitor-shell .preview-collapsed-start-btn { box-shadow: none; }
 .visitor-shell .nav-turn-compact-label { white-space: normal; }
+[data-theme="dark"] .visitor-shell :is(.results-sheet, .nav-bottom-sheet) {
+  background: var(--elevated);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, .15);
+}
+[data-theme="dark"] .visitor-shell .results-sheet.empty { box-shadow: none; }
+[data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(max-content, 1fr));
+  gap: 10px;
+  padding-inline: clamp(14px, 5vw, 24px);
+}
+[data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed .nav-divider-v { display: none; }
+[data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed .nav-dist-label {
+  text-transform: none;
+  letter-spacing: 0;
+}
+[data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed .nav-turn-compact-label {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
 .visitor-shell .arrival-card { background: var(--surface); border-radius: 22px; box-shadow: var(--chrome-shadow); }
 .visitor-shell .leaflet-control-zoom { border-radius: 24px !important; }
 .visitor-shell .leaflet-control-attribution { background: var(--surface) !important; backdrop-filter: none; }

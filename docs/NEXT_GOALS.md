@@ -17,7 +17,7 @@ Owner will send screenshots. Create the events one by one with time and place, w
 - Decide whether events ship baked (static) or through the admin publish flow (docs/PUBLISHING.md); never put unapproved or contact data in public files.
 
 ## 4. Ask Campus
-Ask Campus handles campus questions in common English and Tanglish phrasing. It reads saved places, facilities, events, menus and closures in the browser. Navigate opens the existing route preview. The network gate covers offline use and the trip back to the chat.
+Ask Campus answers questions using saved places, facilities, events, menus and closures. Navigate opens the existing route preview. The network gate covers offline use and the trip back to the chat.
 - Pending: owner-verified FAQs and accessibility details, the Google Form URL for "Report a problem", and real-phone testing.
 - Run the fixed question suite with `npm.cmd run test:campus-help` from `frontend/`. Reassess a classifier only if real questions expose gaps the current matching cannot handle reliably.
 

@@ -89,7 +89,7 @@ export function answerCampusQuestion(input, {
     const clinic = get('medical-center')
     return placesReply('medical', 'The campus map lists the Medical Center for first aid. If you need urgent help, alert someone nearby now.', clinic ? [clinic] : [])
   }
-  if (!query && /[\u0B80-\u0BFF]/u.test(input)) return reply('unknown', 'Please type in English or Tanglish.')
+  if (!query && /[\u0B80-\u0BFF]/u.test(input)) return reply('unknown', 'Try typing the place or event name using the English alphabet.')
   if (/\b(?:report (?:a |an )?(?:problem|issue)|feedback)\b/.test(query)) return reply('report', reportText)
   if (missingContent.test(query) || /\b(?:canteen|food court)\b.*\b(?:hours|open|close)\b/.test(query)) {
     return reply('unavailable', 'I don’t have verified campus information for that yet.', { chips: ['Find a place', 'Report a problem'] })

@@ -129,5 +129,5 @@
   {"question":"is main canteen open","kind":"unavailable","noLinks":true},
   {"question":"accessible entrance","kind":"unavailable","noLinks":true},
   {"question":"wheelchair","kind":"unavailable","noLinks":true},
-  {"question":"நூலகம் எங்கே","kind":"unknown","noLinks":true,"textIncludes":"English or Tanglish"}
+  {"question":"நூலகம் எங்கே","kind":"unknown","noLinks":true,"textIncludes":"using the English alphabet"}
 ]
