@@ -1,5 +1,5 @@
 /**
- * Two corrections to Leaflet + leaflet-rotate so the route stays on the map
+ * Three corrections to Leaflet + leaflet-rotate so the map and route stay put
  * while the walker pinches or turns. Call once, after importing leaflet-rotate
  * and before the first map is created.
  */
@@ -58,5 +58,28 @@ export function installSteadyMotion(L) {
       }
       this._turnFrame = requestAnimationFrame(step)
     },
+  })
+
+  // 3. MapView keeps Leaflet's own pinch handler, which reads finger movement
+  //    as if north were up, so pinching a rotated map threw the view sideways.
+  //    Give it the touch points turned back by the live bearing; their spacing,
+  //    and so the zoom, is unchanged. leaflet-rotate replaced L.Map.TouchZoom,
+  //    so the handler is only reachable on each map.
+  L.Map.addInitHook(function () {
+    const pinch = this._handlers.find(handler => handler !== this.touchGestures && handler._onTouchMove)
+    if (!this._rotate || !pinch) return
+    const move = pinch._onTouchMove
+    pinch._onTouchMove = function (event) {
+      const map = this._map
+      const read = map.mouseEventToContainerPoint
+      const centre = this._centerPoint
+      const back = -map.getBearing() * L.DomUtil.DEG_TO_RAD
+      map.mouseEventToContainerPoint = touch => read.call(map, touch).subtract(centre).rotate(back).add(centre)
+      try {
+        move.call(this, event)
+      } finally {
+        delete map.mouseEventToContainerPoint
+      }
+    }
   })
 }

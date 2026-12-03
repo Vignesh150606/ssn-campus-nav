@@ -46,6 +46,9 @@ const page$ = fix => `<!doctype html><meta charset="utf-8"><meta name="viewport"
   }
   window.t = {
     offset, zoom: () => map.getZoom(),
+    // Pin a marker to the ground under a screen point; slip() is how far it has moved from a point.
+    hold(x, y) { markers.held?.remove(); markers.held = dot(map.containerPointToLatLng([x, y]), 'held') },
+    slip(x, y) { const r = markers.held._icon.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) },
     reset(bearing) { map.setBearing(bearing); map.setView([12.751, 80.196], 17, { animate: false }); line.setLatLngs([start, end]) },
     compass: bearing => map.setBearing(bearing),
     gpsTick: () => line.setLatLngs([start, [12.7516, 80.1968]]),
@@ -107,7 +110,39 @@ async function pinch({ page, cdp }, during) {
   return { held, released }
 }
 
+// Pinch away from the screen centre, dragging while spreading, on a map at `bearing`.
+// Returns how far the ground first under the fingers strays from their midpoint.
+// The spread exactly doubles, so the release lands on a whole zoom level and nothing snaps.
+async function anchoredPinch({ page, cdp }, bearing, turnTo) {
+  await page.evaluate(value => window.t.reset(value), bearing)
+  await page.waitForTimeout(500)
+  let x = 110, y = 250
+  const touch = (type, spread) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: spread ? [{ x: x - spread, y, id: 1 }, { x: x + spread, y, id: 2 }] : [],
+  })
+  const slip = () => page.evaluate(([px, py]) => window.t.slip(px, py), [x, y])
+  await page.evaluate(([px, py]) => window.t.hold(px, py), [x, y])
+  await touch('touchStart', 50)
+  let held = 0
+  for (const spread of [60, 70, 80, 90, 100]) {
+    if (spread === 80 && turnTo !== undefined) {
+      await page.evaluate(value => window.t.compass(value), turnTo)
+      await page.waitForTimeout(400)
+    }
+    x += 6
+    y += 9
+    await touch('touchMove', spread)
+    await page.waitForTimeout(80)
+    held = Math.max(held, await slip())
+  }
+  assert.ok(await page.evaluate(() => window.t.zoom()) > 17.8, 'the synthetic pinch did not zoom the map')
+  await touch('touchEnd')
+  await page.waitForTimeout(600)
+  return { held, released: await slip() }
+}
+
 const onRoute = (value, label) => assert.ok(value <= MAX_OFFSET_PX, `${label}: route is ${Math.round(value)} px off`)
+const underFingers = (value, label) => assert.ok(value <= MAX_OFFSET_PX, `${label}: ground under the fingers moved ${Math.round(value)} px`)
 
 try {
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome' })
@@ -120,6 +155,12 @@ try {
     const { held, released } = await pinch(fixed, during)
     onRoute(held, label + ' (fingers down)')
     onRoute(released, label + ' (released)')
+  }
+  for (const [bearing, turnTo] of [[0], [140], [250], [140, 175]]) {
+    const label = `pinch at bearing ${bearing}` + (turnTo === undefined ? '' : ` turning to ${turnTo}`)
+    const { held, released } = await anchoredPinch(fixed, bearing, turnTo)
+    underFingers(held, label + ' (fingers down)')
+    underFingers(released, label + ' (released)')
   }
   for (const [from, to] of [[0, 90], [350, 10]]) {
     await fixed.page.evaluate(bearing => window.t.reset(bearing), from)
@@ -138,9 +179,12 @@ try {
   const { held } = await pinch(unfixed, () => window.t.gpsTick())
   console.log('control (no fix): route ' + Math.round(held) + ' px off during pinch + GPS update')
   assert.ok(held > 4 * MAX_OFFSET_PX, `control did not reproduce the pinch fault (${Math.round(held)} px); revisit steadyMotion.js`)
+  const rotated = await anchoredPinch(unfixed, 140)
+  console.log('control (no fix): ground under the fingers moved ' + Math.round(rotated.held) + ' px on a rotated map')
+  assert.ok(rotated.held > 4 * MAX_OFFSET_PX, `control did not reproduce the rotated pinch jump (${Math.round(rotated.held)} px); revisit steadyMotion.js`)
   await unfixed.context.close()
 
-  console.log('PASS: route stays on the map through pinch (with compass and GPS updates) and turns; unfixed control reproduces the fault')
+  console.log('PASS: route stays on the map through pinch (with compass and GPS updates) and turns; pinching a rotated map holds the ground under the fingers; unfixed controls reproduce both faults')
 } finally {
   await browser?.close()
   server.close()
