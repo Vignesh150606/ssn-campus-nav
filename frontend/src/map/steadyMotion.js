@@ -1,0 +1,62 @@
+/**
+ * Two corrections to Leaflet + leaflet-rotate so the route stays on the map
+ * while the walker pinches or turns. Call once, after importing leaflet-rotate
+ * and before the first map is created.
+ */
+const TURN_MS = 200
+// Below this the user dot barely moves, so it keeps its GPS glide.
+const MARKER_SNAP_DEG = 3
+
+export function installSteadyMotion(L) {
+  if (L.Map.prototype._steadyMotion) return
+  L.Map.prototype._steadyMotion = true
+
+  // 1. During a pinch Leaflet only CSS-scales the vector layer. A compass turn
+  //    or a route update in the same gesture resets that scale or reprojects
+  //    one path, leaving the route far off the map until the fingers lift.
+  //    Redraw the vector layer at the live zoom on every pinch frame instead.
+  const scaleVectors = L.SVG.prototype._onZoom
+  //    (`map.touchZoom` is not the active handler here, so use the event flag.)
+  L.SVG.include({
+    _onZoom(event) {
+      if (event?.pinch) this._reset()
+      else scaleVectors.call(this)
+    },
+  })
+
+  // 2. A CSS transition on the rotate pane eased tiles and route while markers
+  //    (a separate pane) jumped straight to the new bearing. Ease the bearing
+  //    itself instead, so every pane is positioned from the same value on
+  //    every frame.
+  const turnNow = L.Map.prototype.setBearing
+  L.Map.include({
+    setBearing(theta) {
+      cancelAnimationFrame(this._turnFrame)
+      if (!this._rotate || !this._loaded || !this._mapPane) return turnNow.call(this, theta)
+
+      const from = this.getBearing()
+      const delta = ((theta - from) % 360 + 540) % 360 - 180 // shortest way round
+      const classes = this._container.classList
+      if (Math.abs(delta) >= MARKER_SNAP_DEG) classes.add('map-turning')
+
+      const finish = () => {
+        // One frame later, so restoring marker transitions cannot animate the last step.
+        this._turnFrame = requestAnimationFrame(() => classes.remove('map-turning'))
+      }
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        turnNow.call(this, theta)
+        return finish()
+      }
+
+      const start = performance.now()
+      const step = () => {
+        if (!this._mapPane) return // map was removed mid-turn
+        const t = Math.min(1, (performance.now() - start) / TURN_MS)
+        turnNow.call(this, from + delta * (1 - (1 - t) ** 2))
+        if (t < 1) this._turnFrame = requestAnimationFrame(step)
+        else finish()
+      }
+      this._turnFrame = requestAnimationFrame(step)
+    },
+  })
+}

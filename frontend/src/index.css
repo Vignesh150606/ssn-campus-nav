@@ -334,16 +334,10 @@ input, select, textarea { font-family: inherit; color: inherit; }
   z-index: 1;
 }
 .map-layer .leaflet-container { background: var(--canvas); }
-/* Priority 2 (Phase 4.2.4) — "Animated rotation". leaflet-rotate applies
-   bearing changes by writing a CSS transform straight onto this pane
-   (see setBearing() in leaflet-rotate/src/map/Map.js) with no animation
-   of its own — every heading-up update used to snap instantly. This pane
-   is ONLY repositioned by setBearing(), never by ordinary panning/zooming
-   (those move .leaflet-map-pane instead), so animating its transform here
-   can't add lag to dragging or zooming — it only smooths actual bearing
-   changes, which is exactly what should feel eased rather than instant. */
+/* Bearing changes are eased in JS (map/steadyMotion.js), never with a CSS
+   transition here: markers live in another pane and would not follow it. */
+.map-turning .user-marker-icon { transition: none; }
 .leaflet-rotate-pane {
-  transition: transform 0.3s ease-out;
   /* Priority 2 (Phase 4.3) — belt-and-braces alongside the wider
      keepBuffer (MapView.jsx): forcing this pane onto its own GPU
      compositor layer up front (rather than promoting/demoting it on

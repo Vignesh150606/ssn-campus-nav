@@ -46,10 +46,9 @@
  *      so the map isn't throttled at exactly the moment it needs to
  *      respond.
  *
- * Animated interpolation between committed values is handled by a CSS
- * transition on .leaflet-rotate-pane (index.css) — leaflet-rotate
- * physically rotates that pane, so a plain setBearing() call already
- * eases smoothly between committed headings.
+ * Animated interpolation between committed values is handled by
+ * map/steadyMotion.js, which eases a plain setBearing() call, shortest way
+ * round, between committed headings.
  */
 import { useEffect, useRef, useState } from 'react'
 

@@ -13,6 +13,7 @@
     "test:cloudflare": "node scripts/verify_cloudflare.mjs && node scripts/verify_route_display.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test:map-motion": "node scripts/verify_map_motion.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {
