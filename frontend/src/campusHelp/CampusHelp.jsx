@@ -6,6 +6,8 @@ import { getSavedCampusContent } from '../data/dataClient'
 import { routeFromCoordsSync, routeToLocationSync } from '../routing/clientRouting'
 import basemap from '../map/campusBasemap.json'
 import { answerCampusQuestion, campusEventStatus } from './answers'
+import { instinctsArchive } from '../data/instinctsArchive'
+import VenueMenuCard from '../components/VenueMenuCard'
 import './campusHelp.css'
 
 const STORAGE_KEY = 'ssn-campus-help-v1'
@@ -64,7 +66,7 @@ function dateLabel(card) {
 
 function AnswerCard({ card, now }) {
   if (card.type === 'event') {
-    const status = campusEventStatus(card.date, card.start, card.end, now)
+    const status = card.status === 'Archive' ? 'Archive' : campusEventStatus(card.date, card.start, card.end, now)
     return (
       <article className="campus-help-card">
         <div className="campus-help-card-title"><h3>{card.name}</h3><span className="campus-help-status" data-status={status}>{status}</span></div>
@@ -170,7 +172,7 @@ export default function CampusHelp() {
       const data = await getSavedCampusContent()
       setSavedAt(data.savedAt)
       answer = answerCampusQuestion(text, {
-        ...data, context: turns.at(-1)?.answer.context, bounds: basemap.bounds,
+        ...data, archive: instinctsArchive, context: turns.at(-1)?.answer.context, bounds: basemap.bounds,
         position: Number.isFinite(accuracy) && accuracy <= 150 ? position : null,
         route: (from, destination) => from.id ? routeToLocationSync(from.id, destination)
           : routeFromCoordsSync(from.lat, from.lng, destination, accuracy),
@@ -221,6 +223,7 @@ export default function CampusHelp() {
             <p className="campus-help-question">{asked}</p>
             <div className="campus-help-answer">
               <p>{answer.text}</p>
+              {answer.menuPhoto && <VenueMenuCard venueId={answer.venueId} showEmpty />}
               {!!answer.cards?.length && <div className="campus-help-cards">{answer.cards.map(card => <AnswerCard key={card.type + card.id} card={card} now={now} />)}</div>}
               {answer.kind === 'events' && <Link className="campus-help-schedule" to="/events">
                 {answer.extraCount > 0 ? 'See ' + answer.extraCount + ' more in the schedule' : 'Open fest schedule'}

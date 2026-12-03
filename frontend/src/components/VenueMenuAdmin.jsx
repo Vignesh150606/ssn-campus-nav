@@ -79,8 +79,7 @@ export default function VenueMenuAdmin({ venues, token }) {
 
   function flash(msg) { setSuccess(msg); setTimeout(() => setSuccess(null), 3000) }
 
-  // Item 26 — same fix as PosterManager.jsx (search "Item 26" there):
-  // wrap in useCallback so the effect can correctly declare `reload` as a
+  // Item 26: wrap in useCallback so the effect can correctly declare `reload` as a
   // dependency without refetching on every render.
   const reload = useCallback(() => {
     if (!selectedVenueId) return

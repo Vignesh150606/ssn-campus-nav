@@ -36,7 +36,6 @@ import { computeUpcomingTurn, computeAllTurns, haversine } from '../utils/geo'
 import { displayLocationName } from '../constants'
 import { useDraggableSheet } from '../hooks/useDraggableSheet'
 import VenueMenuCard from '../components/VenueMenuCard'
-import VenueMenuInline from '../components/VenueMenuInline'
 import { track } from '../analytics/analyticsClient'
 
 const SHEET_HEIGHT = 38
@@ -712,6 +711,11 @@ export default function Home() {
     : null
 
   // ── Handlers ──────────────────────────────────────────────────────────
+  function selectDestination(loc) {
+    if (!navMode && ['food', 'dining'].includes(loc.category)) handleDirections(loc)
+    else setDestination(loc.id)
+  }
+
   async function handleDirections(loc) {
     // Root-cause fix for the "blank / half-rendered / inconsistent
     // destination sheet" reports: nothing here previously tracked which
@@ -999,7 +1003,7 @@ export default function Home() {
           // look like a preview; active navigation is unchanged (navMode true →
           // exact same expression as before).
           remainingPath={navMode ? (tracking ? remainingPath : displayRoutePath) : null}
-          onSelect={loc => setDestination(loc.id)}
+          onSelect={selectDestination}
           userPosition={position ? [position.lat, position.lng] : null}
           userAccuracy={accuracy ?? 0}
           acquiringGps={!!acquiringGps}
@@ -1146,7 +1150,7 @@ export default function Home() {
                     {/* Priority 9 — food court menu, visible immediately,
                         no need to drag the sheet open to see it. */}
                     {['food', 'dining'].includes(previewLoc?.category) && (
-                      <VenueMenuInline venueId={previewLoc.id} />
+                      <VenueMenuCard key={previewLoc.id} venueId={previewLoc.id} compact />
                     )}
                   </div>
                   <button
@@ -1240,7 +1244,7 @@ export default function Home() {
                 )}
                 {listItems.map(loc => (
                   <LocationCard key={loc.id} location={loc}
-                    onSelect={loc => setDestination(loc.id)}
+                    onSelect={selectDestination}
                     onDirections={handleDirections}
                     isDestination={loc.id === destination}
                   />
@@ -1395,7 +1399,7 @@ export default function Home() {
 
                   {['food', 'dining'].includes(navDestLoc?.category) && (
                     <div style={{ marginTop: 10 }}>
-                      <VenueMenuCard venueId={navDestLoc.id} venueName={destName} />
+                      <VenueMenuCard key={navDestLoc.id} venueId={navDestLoc.id} />
                     </div>
                   )}
 

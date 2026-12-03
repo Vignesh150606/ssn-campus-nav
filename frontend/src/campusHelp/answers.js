@@ -1,6 +1,8 @@
 import { displayLocationName, CATEGORY_META } from '../constants.js'
 import { haversine } from '../utils/geo.js'
 import { campusDay } from '../utils/campusDate.js'
+import { formatEventDate, formatEventTime } from '../utils/eventDateTime.js'
+import { foodMenus } from '../data/foodMenus.js'
 import { findPlaces, hasPhrase, mentionedPlaces, normalize, placeQuery } from './entities.js'
 
 const campusTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
@@ -40,8 +42,11 @@ function reply(kind, text, options = {}) {
   return { kind, text, chips: DEFAULT_CHIPS, context: {}, ...options }
 }
 
+const archiveLabel = now => `Instincts '26 (March 2026${campusDay(now).startsWith('2027-') ? ', last year' : ''})`
+const foodName = value => normalize(value).replace(/\s+food court$/, '')
+
 export function answerCampusQuestion(input, {
-  places = [], schedule, menus, menuCoverage, position, bounds,
+  places = [], schedule, archive = [], menuPhotos = foodMenus, position, bounds,
   closures, route, previousVenueId, context = {}, now = new Date(),
 } = {}) {
   const query = normalize(input)
@@ -78,19 +83,22 @@ export function answerCampusQuestion(input, {
     return reply(kind, text, {
       cards, venueId, originId: from?.id || (cards.length && gps ? 'gps' : undefined),
       links: cards.map(card => ({ label: 'Directions to ' + card.name, to: '/location/' + card.id })),
-      context: { venueId }, chips: venueId ? ['How do I get there?', 'Events here', 'Nearest water', ...(isFood(candidates[0]) ? ['Today’s menu'] : [])] : DEFAULT_CHIPS,
+      context: { venueId }, chips: venueId ? ['How do I get there?', 'Events here', 'Nearest water', ...(isFood(candidates[0]) ? ['Menu photo'] : [])] : DEFAULT_CHIPS,
     })
   }
   const venueReply = candidates => placesReply('place', candidates.length === 1
     ? candidates[0].description || displayLocationName(candidates[0]) + ' is on the campus map.'
     : 'Which place did you mean?', candidates)
   const eventStatus = event => campusEventStatus(event.date, hhmm(event.start_time), hhmm(event.end_time), now)
+  const archivedIds = new Set(archive.map(event => event.id))
   const eventCards = list => list.slice(0, 4).map(event => {
     const venueId = event.location_id || event.location?.id
     const venue = get(venueId)
     return {
-      type: 'event', id: event.id, name: event.name, venueId: venue?.id, venueName: venue && displayLocationName(venue),
-      date: event.date, start: hhmm(event.start_time), end: hhmm(event.end_time), status: eventStatus(event),
+      type: 'event', id: event.id, name: event.name, venueId: venue?.id,
+      venueName: event.venue || (venue && displayLocationName(venue)) || event.location?.name,
+      date: event.date, start: hhmm(event.start_time), end: hhmm(event.end_time),
+      status: archivedIds.has(event.id) ? 'Archive' : eventStatus(event),
     }
   })
   const calendarLink = { label: 'Open fest schedule', to: '/events' }
@@ -98,6 +106,13 @@ export function answerCampusQuestion(input, {
     const cards = eventCards(list)
     const venueId = kind === 'event' ? cards[0]?.venueId : undefined
     const venue = get(venueId)
+    const [card] = cards
+    if (kind === 'event' && card) {
+      const times = [formatEventTime(card.start), formatEventTime(card.end)].filter(Boolean).join(' – ')
+      const details = [formatEventDate(card.date), times || 'Time to be announced', card.venueName || 'Venue to be announced'].join(' · ')
+      text += ' ' + details + '.'
+    }
+    if (list.some(event => archivedIds.has(event.id))) text += ' Archive entries are from ' + archiveLabel(now) + '.'
     return reply(kind, text, {
       cards, extraCount: more,
       context: { venueId, eventId: list.length === 1 ? cards[0]?.id : undefined }, venueId,
@@ -118,7 +133,7 @@ export function answerCampusQuestion(input, {
   if (!query && /[\u0B80-\u0BFF]/u.test(input)) return reply('unknown', 'Try typing the place or event name using the English alphabet.')
   if (query === 'report' || /\b(?:report (?:a |an )?(?:problem|issue)|feedback)\b/.test(query)) return reply('report', reportText)
   if (/\b(?:offline|without internet|no internet)\b/.test(query)) {
-    return reply('help', 'Open Campus Navigator online once to save campus data. The map, walking routes, and campus help can then use that saved data offline. The schedule and menus show information from the last saved publication.')
+    return reply('help', 'Open Campus Navigator online once to save campus data. The map, walking routes, and campus help can then use that saved data offline. Menu photos are saved when viewed.')
   }
   if (/^(?:(?:hi+|hey|hello)(?: there)?|vanakkam|good morning|good afternoon|good evening|(?:thanks|thank you)(?: so much| very much| a lot)?|nandri|ok|okay|bye)$/.test(query)) {
     const text = /thanks|thank you|nandri/.test(query) ? 'You’re welcome.' : query === 'bye' ? 'See you around campus!' : 'Hi! What are you looking for?'
@@ -140,12 +155,14 @@ export function answerCampusQuestion(input, {
     return previous ? venueReply([previous]) : reply('unknown', 'Which campus place do you want directions to?')
   }
   const mentions = mentionedPlaces(places, query)
-  if (/\b(?:opening hours|college timings)\b/.test(query) ||
+  const wantsMenu = /\bmenus?\b/.test(query)
+  const asksHours = /\b(?:hours|timings?|open|closed|close)\b/.test(query.replace(/\bopen air theat(?:re|er)\b/g, 'venue'))
+  if (!wantsMenu && (/\b(?:opening hours|college timings)\b/.test(query) ||
       ((mentions.length || /\b(?:canteen|food court)\b/.test(query)) && !roadWords.test(query) &&
-        !hasPhrase(query, 'near') && /\b(?:closed|close|opens?|timings?|hours)\b/.test(query.replace(/\bopen air theat(?:re|er)\b/g, 'venue')))) {
+        !hasPhrase(query, 'near') && /\b(?:closed|close|opens?|timings?|hours)\b/.test(query.replace(/\bopen air theat(?:re|er)\b/g, 'venue'))))) {
     return reply('unavailable', 'The app does not have verified opening hours. Ask about road closures for saved road status.')
   }
-  if (/\b(?:closures?|closed|blocked)\b/.test(query)) {
+  if ((!wantsMenu || roadWords.test(query)) && /\b(?:closures?|closed|blocked)\b/.test(query)) {
     const closed = closures?.filter(segment => segment.closed) || []
     const text = !closures ? 'No road status is saved on this device yet.' : closed.length
       ? 'Saved road closures: ' + closed.map(segment => segment.name).filter(Boolean).join(', ') + '. Directions use the saved road status.'
@@ -154,15 +171,19 @@ export function answerCampusQuestion(input, {
   }
 
   const listed = schedule || []
+  const allEvents = [...listed, ...archive.map(event => ({ fest: 'Instincts', ...event }))]
   if (/^(?:when|what time) (?:is|does) (?:it|that event)(?: start)?$/.test(query)) {
-    const event = listed.find(item => item.id === context.eventId)
+    const event = allEvents.find(item => item.id === context.eventId)
     if (event) return eventReply('event', hhmm(event.start_time) ? event.name + ' starts at ' + hhmm(event.start_time) + ' campus time.' : 'A start time is unavailable in the saved schedule.', [event])
     return eventReply('events', 'Which event do you want the time for?', [])
   }
-  const exactEvents = listed.filter(event => {
+  const namedEvents = allEvents.filter(event => {
     const name = normalize(event.name)
     return name.length >= 3 && hasPhrase(query, name)
   })
+  const asksForLiveEvent = /\b(?:today|now|next|tomorrow|tonight|this evening)\b/.test(query)
+  const exactEvents = asksForLiveEvent ? namedEvents.filter(event => !archivedIds.has(event.id)) : namedEvents
+  if (namedEvents.length && !exactEvents.length) return eventReply('events', 'There is no matching live event in the saved schedule.', [])
   if (exactEvents.length === 1) {
     const [event] = exactEvents
     return eventReply('event', event.name + ' is listed in the saved schedule.', exactEvents)
@@ -187,27 +208,23 @@ export function answerCampusQuestion(input, {
     return eventReply('event', abbreviatedEvents[0].name + ' is listed in the saved schedule.', abbreviatedEvents)
   }
   if (abbreviatedEvents?.length > 1) return eventReply('events', 'I found several matching events.', abbreviatedEvents, Math.max(0, abbreviatedEvents.length - 4))
-  const wantsMenu = /\bmenus?\b/.test(query)
   const foodNames = places.filter(isFood)
   const answeringMenu = context.pending === 'menu' && target === query
-  const menuVenue = mentions.find(isFood) || (answeringMenu && findPlaces(foodNames, target)[0]) ||
+  const menuVenue = mentions.find(isFood) || ((wantsMenu || answeringMenu) && foodNames.find(place => hasPhrase(query, foodName(place.name)))) ||
+    (answeringMenu && findPlaces(foodNames, target)[0]) ||
     (wantsMenu && isFood(previous) ? previous : null)
   if (wantsMenu || (answeringMenu && menuVenue)) {
     if (!menuVenue || /food and menus/.test(query)) return reply('menu', 'Which canteen or food court menu would you like?', {
       context: { pending: 'menu' }, chips: ['Main Canteen', 'Aswins Food Court', 'Snow Cube'],
     })
-    // The app shows today's menu. Other dates have an explicit response.
-    if (/\b(?:tomorrow|yesterday|next week)\b/.test(query)) return placesReply('menu', 'I can look up today’s saved menu.', [menuVenue])
-    const coversToday = !menuCoverage || (menuCoverage.date_from && today >= menuCoverage.date_from &&
-      (menuCoverage.future_complete === true || (menuCoverage.date_to && today <= menuCoverage.date_to)))
-    const menu = coversToday && menus?.[menuVenue.id]?.[today]
-    const text = !coversToday ? 'The saved menu data does not cover today.' : menu?.description ||
-      (menu ? 'Today’s menu is published as an image. You can find it in the venue’s route preview.' : 'There is no saved menu for today at this venue.')
-    return placesReply('menu', text, [menuVenue])
+    const menuPhoto = menuPhotos[menuVenue.id]
+    const note = asksHours ? 'The app does not have verified opening hours. ' : ''
+    const dated = /\b(?:today|tomorrow|yesterday|next week)\b/.test(query) ? 'The app has dated photos of menus. ' : ''
+    const result = placesReply('menu', note + dated + (menuPhoto ? 'Menu photo from ' + formatEventDate(menuPhoto.date) + '.' : 'No menu photo has been added.'), [menuVenue])
+    return menuPhoto ? { ...result, menuPhoto } : result
   }
 
   if (eventListQuery) {
-    if (!schedule) return eventReply('events', 'The fest schedule hasn’t been saved on this device yet.', [])
     const eventQuery = query.replace(/\bin (?:the )?(?:fest )?schedule\b/g, 'schedule')
     const fest = query.match(/\b(invente|instincts)\b/)?.[1]
     const nearby = hasPhrase(query, 'near me')
@@ -236,18 +253,21 @@ export function answerCampusQuestion(input, {
       .trim().split(/\s+/).filter(Boolean)
     const terms = normalizeEvents(filterText.join(' ')).split(' ').filter(Boolean)
     const keywords = terms.length > 1 ? terms.filter(term => term !== 'competition') : terms
+    const includeArchive = !nearby && !next && !evening && (!day || Boolean(requestedDate && requestedDate < today)) &&
+      (fest === 'instincts' || (!fest && Boolean(venueIds)) || Boolean(requestedDate))
+    if (!schedule && !includeArchive) return eventReply('events', 'The fest schedule hasn’t been saved on this device yet.', [])
     if (knownTypes.test(query) && terms.length === 0 && !venueFilter) return eventReply('events', 'Try a category or an event name from the schedule.', [])
-    const matches = listed.filter(event =>
+    const matches = (includeArchive ? allEvents : listed).filter(event =>
       (!day || event.date === day) && (!venueIds || venueIds.includes(event.location_id || event.location?.id)) &&
       (!fest || normalize(event.fest) === fest) &&
-      (day && day < today || eventStatus(event) !== 'Ended') &&
+      (archivedIds.has(event.id) || day && day < today || eventStatus(event) !== 'Ended') &&
       (!hasPhrase(query, 'now') || eventStatus(event) === 'Now') &&
       (!evening || hhmm(event.start_time) >= '17:00') &&
       (!atTime || hhmm(event.start_time) === atTime || (hhmm(event.start_time) < atTime && hhmm(event.end_time) > atTime)) &&
       (!afterTime || hhmm(event.start_time) > afterTime) &&
       (!next || when(event) > today + ' ' + clock) &&
       keywords.every(term => hasPhrase(normalizeEvents([event.name, event.category, event.department, event.description].filter(Boolean).join(' ')), term)),
-    ).sort((a, b) => when(a).localeCompare(when(b)))
+    ).sort((a, b) => Number(archivedIds.has(a.id)) - Number(archivedIds.has(b.id)) || when(a).localeCompare(when(b)))
     if (next && matches.length) return eventReply('events', 'The next matching event is:', matches.slice(0, 1))
     if (nearby && matches.length) {
       const ordered = closest(places, gps).map(place => place.id)

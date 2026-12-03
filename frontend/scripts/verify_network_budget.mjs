@@ -369,11 +369,14 @@ try {
       await context.setOffline(false)
     }
   })
+  // The budget key keeps its name. QR codes are now an admin download for
+  // printing, so a visitor event page must not ask the Worker for one.
   await run('eventQr', async () => {
-    await responseTo(page, 'GET', '/api/events/' + eventId + '/qr', async () => {
-      await page.goto(fixture.origin + '/event/' + eventId)
-      await page.getByRole('heading', { name: eventName }).waitFor()
-    })
+    await page.goto(fixture.origin + '/event/' + eventId)
+    await page.getByRole('heading', { name: eventName }).waitFor()
+    await page.getByRole('button', { name: /Share Event Link/ }).waitFor()
+    await page.getByRole('button', { name: /Share Event Link/ }).scrollIntoViewIfNeeded()
+    assert.equal(await page.locator('.event-qr-img').count(), 0, 'The visitor event page must not show a QR image')
   })
   phase = 'setup'
   const maps = await openProfile(browser, { mobile: true })
@@ -1058,13 +1061,8 @@ assert.equal(requests.worker.filter(request => request.path === '/api/analytics/
 assert.equal(requests.worker.filter(request => ['/api/route', '/api/graph'].includes(request.path)).length, 0, 'Navigation must not call the route or graph API')
 
 const visitor = Object.keys(current).filter(name => !name.startsWith('admin'))
-const allowedVisitorCalls = new Set([
-  'GET /api/events/' + eventId + '/qr',
-])
-for (const request of rows('worker', visitor.filter(name => name !== 'quotaWorkerPaths'))) {
-  const endpoint = request.method + ' ' + request.path
-  assert.ok(allowedVisitorCalls.has(endpoint), 'Unexpected visitor Worker path: ' + endpoint)
-}
+assert.deepEqual(rows('worker', visitor.filter(name => name !== 'quotaWorkerPaths'))
+  .map(request => request.method + ' ' + request.path), [], 'Visitor scenarios must make no Worker calls')
 const actual = {
   cold: rows('worker', ['cold']).length,
   warm: rows('worker', ['warm']).length,

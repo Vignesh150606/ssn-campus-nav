@@ -5,11 +5,11 @@
  * Phase 10: Banner, description, photo gallery, contact, registration
  * Phase 11: Room / Floor / Wing displayed; passed to Home.jsx on navigation
  * Phase 12: Fest Schedule Directions → uses same nav flow
- * Phase 13: QR → this page → Details → Navigation
+ * Phase 13: printed QR (admin download) → this page → Details → Navigation
  */
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { getEvent, getEvents, getLocation, getRoute, getRouteFromCoords, eventQrUrl } from '../api'
+import { getEvent, getEvents, getLocation, getRoute, getRouteFromCoords } from '../api'
 import { subscribe } from '../data/dataClient'
 import { track } from '../analytics/analyticsClient'
 import { useLocationContext } from '../context/LocationContext'
@@ -18,6 +18,7 @@ import { haversine } from '../utils/geo'
 import { isSafeUrl } from '../utils/url'
 import { FEST_META, displayLocationName } from '../constants'
 import { instinctArchiveById, INSTINCTS_ARCHIVE_TITLE } from '../data/instinctsArchive'
+import { eventPosters } from '../data/eventPosters'
 import { formatEventDate, formatEventTime } from '../utils/eventDateTime'
 
 const ENTRY_ID = 'main-gate'
@@ -54,8 +55,8 @@ function PhotoLightbox({ photos, startIdx, onClose }) {
     <div className="photo-lightbox" onClick={onClose}>
       <button className="photo-lightbox-close" onClick={onClose} aria-label="Close">✕</button>
       <img
-        src={photos[idx]}
-        alt={`Photo ${idx + 1}`}
+        src={photos[idx].file}
+        alt={photos[idx].alt}
         onClick={e => e.stopPropagation()}
         draggable={false}
       />
@@ -82,7 +83,8 @@ export default function EventPage() {
   const [previewOpen,   setPreviewOpen]   = useState(false)
   const [lightboxIdx,   setLightboxIdx]   = useState(null)
   const [nearbyEvents,  setNearbyEvents]  = useState([])
-  const [qrFailedUrl,   setQrFailedUrl]   = useState(null)
+  const [failedPhotos,  setFailedPhotos]  = useState(() => new Set())
+  const [shownBanner,   setShownBanner]   = useState(null)
 
   const {
     setRoute, start: startTracking, tracking, position,
@@ -124,7 +126,7 @@ export default function EventPage() {
           if (cancelled || current !== generation) return
           setEvent(data)
           setLoadError(null)
-          setQrFailedUrl(null)
+          setFailedPhotos(new Set())
         })
         .catch((e) => {
           if (cancelled || current !== generation) return
@@ -191,8 +193,12 @@ export default function EventPage() {
     return haversine(position.lat, position.lng, event.location.lat, event.location.lng)
   }, [position, event])
 
-  const photos = event?.photo_urls?.filter(isSafeUrl) || []
-  const poster  = isSafeUrl(event?.poster_url) ? event.poster_url : null
+  // Visitors only see static files. Stored upload or pasted addresses are ignored.
+  const posterFiles = eventPosters(event?.id)
+  const photos = posterFiles.filter(photo => !failedPhotos.has(photo.file))
+  const banner = photos.find(photo => photo === posterFiles[0])
+  const hasPoster = Boolean(banner) && shownBanner === banner.file
+  const hidePhoto = file => { setLightboxIdx(null); setFailedPhotos(failed => new Set(failed).add(file)) }
   const registrationLink = isSafeUrl(event?.registration_link) ? event.registration_link : null
   const archiveUrl = isSafeUrl(event?.archiveUrl) ? event.archiveUrl : null
 
@@ -221,7 +227,7 @@ export default function EventPage() {
   return (
     <div className="event-page-v2">
       {/* Lightbox */}
-      {lightboxIdx !== null && (
+      {lightboxIdx !== null && photos[lightboxIdx] && (
         <PhotoLightbox
           photos={photos}
           startIdx={lightboxIdx}
@@ -230,8 +236,10 @@ export default function EventPage() {
       )}
 
       {/* ── Banner ── */}
-      <div className={`event-banner${poster ? ' has-poster' : ''}`} style={poster ? { backgroundImage: `url(${poster})` } : undefined}>
-        {poster && <div className="event-banner-overlay" />}
+      <div className={`event-banner${hasPoster ? ' has-poster' : ''}`}>
+        {banner && <img key={banner.file} className="event-banner-img" src={banner.file} alt={banner.alt}
+          onLoad={() => setShownBanner(banner.file)} onError={() => hidePhoto(banner.file)} />}
+        {hasPoster && <div className="event-banner-overlay" />}
         <div className="event-banner-content">
           <div className="event-banner-tags">
             <span className="event-fest-tag" style={{ background: fest.color }}>
@@ -286,18 +294,13 @@ export default function EventPage() {
         {/* Photo gallery */}
         {photos.length > 0 && (
           <div className="event-card">
-            <div className="event-card-title">Photos ({photos.length})</div>
+            <div className="event-card-title">Posters and photos ({photos.length})</div>
             <div className="event-photo-carousel">
-              {photos.map((url, i) => (
-                <img
-                  key={i}
-                  src={url}
-                  alt={`Event photo ${i + 1}`}
-                  className="event-photo-item"
-                  loading="lazy"
-                  decoding="async"
-                  onClick={() => setLightboxIdx(i)}
-                />
+              {photos.map((photo, i) => (
+                <button type="button" key={photo.file} className="event-photo-item"
+                  aria-label={'Open ' + photo.alt} onClick={() => setLightboxIdx(i)}>
+                  <img src={photo.file} alt="" loading="lazy" decoding="async" onError={() => hidePhoto(photo.file)} />
+                </button>
               ))}
             </div>
           </div>
@@ -437,13 +440,10 @@ export default function EventPage() {
           )}
         </div>
 
-        {/* QR share card */}
+        {/* Share card */}
         <div className="event-card event-qr-row">
           <div>
-            <div className="event-card-title">{archiveUrl ? 'Share this event' : 'Share via QR'}</div>
-            {!archiveUrl && <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-              Scan to open event details
-            </div>}
+            <div className="event-card-title">Share this event</div>
             {/* Phase 4.2.1 — deep link share button */}
             <button
               onClick={async () => {
@@ -467,16 +467,6 @@ export default function EventPage() {
               ↗ Share Event Link
             </button>
           </div>
-          {!archiveUrl && (qrFailedUrl === eventQrUrl(event.id) ? (
-            <span className="state-message">QR unavailable. Use Share Event Link.</span>
-          ) : <img
-            src={eventQrUrl(event.id)}
-            alt={`QR for ${event.name}`}
-            className="event-qr-img"
-            loading="lazy"
-            decoding="async"
-            onError={() => setQrFailedUrl(eventQrUrl(event.id))}
-          />)}
         </div>
 
         {/* Phase 2 — Nearby events (same-day, within 300m) */}

@@ -612,21 +612,15 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   padding: 0 18px 16px;
   flex-shrink: 0;
 }
+.static-menu { margin-block: 6px; }
+.static-menu-trigger { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--brand); background: transparent; font: inherit; font-size: .8rem; text-align: start; }
+.static-menu-trigger img { width: 54px; height: 44px; object-fit: cover; border-radius: 6px; }
+.static-menu.compact .static-menu-trigger img { width: 40px; }
+.static-menu-dialog { border: 0; padding: 0; max-width: 94vw; max-height: 90dvh; background: transparent; }
+.static-menu-dialog::backdrop { background: rgba(0, 0, 0, .8); }
+.static-menu-dialog img { display: block; max-width: 100%; max-height: 88dvh; object-fit: contain; }
+.static-menu-dialog .venue-menu-lightbox-close { position: absolute; top: 4px; right: 4px; }
 .preview-collapsed-info { min-width: 0; flex: 1; }
-/* Priority 9 (Phase 4.2.3): compact "Today's Menu" line for food-court
-   destinations, shown right here in the always-visible collapsed row —
-   see VenueMenuInline.jsx. Truncates to one line; the full image/lightbox
-   view is still available by dragging the sheet up (VenueMenuCard). */
-.preview-menu-inline {
-  margin-top: 3px;
-  font-size: 0.78rem;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.preview-menu-inline.empty { color: var(--muted); }
-.preview-menu-inline.error { color: var(--danger); }
 .preview-collapsed-start-btn {
   flex-shrink: 0;
   background: var(--brand);
@@ -2723,6 +2717,17 @@ html.nav-sheet-driving .map-layer {
   flex-shrink: 0;
 }
 
+/* Kept hidden until the poster has really loaded. */
+.event-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  visibility: hidden;
+}
+.event-banner.has-poster .event-banner-img { visibility: visible; }
+
 .event-banner-overlay {
   position: absolute;
   inset: 0;
@@ -2874,7 +2879,12 @@ html.nav-sheet-driving .map-layer {
   cursor: pointer;
   scroll-snap-align: start;
   transition: opacity 0.15s ease;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  background: none;
 }
+.event-photo-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .event-photo-item:active { opacity: 0.85; }
 
 /* Contact / more info */

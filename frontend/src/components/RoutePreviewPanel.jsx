@@ -99,9 +99,8 @@ export default function RoutePreviewPanel({
             </div>
           )}
 
-          {/* Phase 4.2 — show today's menu for food/dining venues */}
           {['food', 'dining'].includes(destination?.category) && (
-            <VenueMenuCard venueId={destination.id} venueName={displayLocationName(destination)} />
+            <VenueMenuCard key={destination.id} venueId={destination.id} />
           )}
 
           <div className="route-preview-actions">

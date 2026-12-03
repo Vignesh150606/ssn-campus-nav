@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare deployment serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, basemap, webfonts, bundled campus data, and the public schedule snapshot. The Worker handles admin, event QR, media, and the legacy public export endpoint. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
+One Cloudflare deployment serves the React/Vite visitor PWA, a separate `/admin` entry, and the API. Cloudflare Static Assets serve the app shell, basemap, webfonts, bundled campus data, and the public schedule snapshot. The Worker handles admin (including printable event QR downloads), QR and media requests from older clients, and the legacy public export endpoint. Current event posters and food court menus are static files. D1 stores admins, sessions, events, road closures, venue menus, images, audit entries and optional analytics.
 
 ## Visitor startup and routing
 

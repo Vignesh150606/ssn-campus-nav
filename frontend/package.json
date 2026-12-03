@@ -16,6 +16,8 @@
     "test:map-motion": "node scripts/verify_map_motion.mjs",
     "test:campus-help": "node scripts/verify_campus_help.mjs",
     "test:instincts-archive": "node scripts/verify_instincts_archive.mjs",
+    "test:static-menus": "node scripts/verify_static_menus.mjs",
+    "test:static-posters": "node scripts/verify_static_posters.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {

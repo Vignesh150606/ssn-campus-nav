@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { API_BASE } from '../apiBase'
-import PosterManager from '../components/PosterManager'
-import VenueMenuAdmin from '../components/VenueMenuAdmin'
 import {
   adminFetch, decodeJwtPayload, TOKEN_STORAGE_KEY,
   STATUS_COLOR, STATUS_LABEL, LOCATION_IDS, LOCATION_DISPLAY_NAMES,
@@ -49,14 +47,11 @@ export default function AdminDashboard() {
   const [checkingSession, setCheckingSession] = useState(() => !!sessionStorage.getItem(TOKEN_STORAGE_KEY))
   const [events, setEvents]   = useState([])
   const [segments, setSegments] = useState([])
-  const [venues,   setVenues]   = useState([])
   const [error, setError]     = useState(null)
   const [msg, setMsg]         = useState(null)
   const [tab, setTab]         = useState('events')
   const [form, setForm]       = useState(BLANK_FORM)
   const [submitting, setSubmitting] = useState(false)
-  // Phase 4.2: which event card has its poster manager open
-  const [expandedEventId, setExpandedEventId] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [publication, setPublication] = useState(null)
 
@@ -87,7 +82,6 @@ export default function AdminDashboard() {
         if (cancelled) return
         setEvents(data); setAuthed(true)
         fetch(`${API_BASE}/api/road-segments`).then(r=>r.json()).then((s) => { if (!cancelled) setSegments(s) })
-        fetch(`${API_BASE}/api/locations`).then(r=>r.json()).then((v) => { if (!cancelled) setVenues(v) })
       })
       .catch((e) => {
         if (cancelled) return
@@ -131,7 +125,6 @@ export default function AdminDashboard() {
       const events = await adminFetch('/api/admin/events', 'GET', null, data.access_token)
       setEvents(events); setAuthed(true)
       fetch(`${API_BASE}/api/road-segments`).then(r=>r.json()).then(setSegments)
-      fetch(`${API_BASE}/api/locations`).then(r=>r.json()).then(setVenues)
     } catch(e) { flash(e.message,true) }
   }
 
@@ -306,7 +299,7 @@ export default function AdminDashboard() {
         <button type="button" className="staff-sign-out" onClick={logout}>Sign out</button>
       </div>
       <nav className="staff-tabs" aria-label="Admin sections">
-        {[['events',`Events (${events.length})`],['roads','Road Closures'],['menus','Menus'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['add','Add Event']].map(([t,label])=>(
+        {[['events',`Events (${events.length})`],['roads','Road Closures'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['add','Add Event']].map(([t,label])=>(
           <button key={t} type="button" onClick={()=>setTab(t)} aria-pressed={tab === t}>
             {label}
           </button>
@@ -381,39 +374,12 @@ export default function AdminDashboard() {
                   style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>Preview →</a>
                 <button onClick={() => downloadQR(e.id)}
                   style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>QR ↓</button>
-                {/* Phase 4.2 — replaced inline upload labels with proper PosterManager */}
-                <button
-                  onClick={()=>setExpandedEventId(prev => prev===e.id ? null : e.id)}
-                  style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>
-                  {expandedEventId===e.id ? '▲ Hide Posters' : '🖼 Manage Posters'}
-                </button>
               </div>
-              {/* Phase 4.2 — expandable PosterManager panel per event */}
-              {expandedEventId===e.id && (
-                <div style={{marginTop:12,borderTop:'1px solid var(--line)',paddingTop:12}}>
-                  <PosterManager
-                    eventId={e.id}
-                    token={token}
-                    onUpdated={() => flash('Images updated.')}
-                  />
-                </div>
-              )}
+              <div style={{marginTop:8,fontSize:'0.72rem',color:'var(--muted)',overflowWrap:'anywhere'}}>
+                Poster file: <code>{`/posters/${e.id}-1.webp`}</code>
+              </div>
             </div>
           ))}
-        </div>
-      )}
-
-      {/* Food Court Menus tab */}
-      {tab==='menus' && (
-        <div style={{flex:1,overflowY:'auto',padding:'16px'}}>
-          <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'1.05rem',marginBottom:6,color:'var(--ink)'}}>
-            Food Court Menus
-          </div>
-          <div style={{fontSize:'0.8rem',color:'var(--muted)',marginBottom:16,lineHeight:1.5}}>
-            Upload or replace the daily menu image for each food court.
-            Students see today's menu on the venue card.
-          </div>
-          <VenueMenuAdmin venues={venues} token={token} />
         </div>
       )}
 
@@ -513,12 +479,11 @@ export default function AdminDashboard() {
           </div>
 
           <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>
-            📸 Media & Contact (optional)
+            Contact & links (optional)
           </div>
           {[
             ['contact_info','Contact info (email / phone)','text'],
             ['registration_link','Registration link (URL)','url'],
-            ['poster_url','Event poster image URL','url'],
           ].map(([key,label,type])=>(
             <div key={key} style={{marginBottom:12}}>
               <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>{label}</label>
@@ -527,16 +492,8 @@ export default function AdminDashboard() {
                 style={inputStyle} />
             </div>
           ))}
-          <div style={{marginBottom:12}}>
-            <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>
-              Event photos (up to 10 URLs, one per line)
-            </label>
-            <textarea rows={4}
-              value={form.photo_urls}
-              onChange={e=>setForm(f=>({...f,photo_urls:e.target.value}))}
-              placeholder={'https://example.com/photo1.jpg\nhttps://example.com/photo2.jpg'}
-              style={{...textareaStyle,fontSize:'0.85rem'}} />
-            <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>Supports 0–10 photos. Each URL on a new line.</div>
+          <div style={{fontSize:'0.72rem',color:'var(--muted)',marginBottom:12}}>
+            Posters and photos are added as files in the app release, after the event is saved.
           </div>
 
           <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>

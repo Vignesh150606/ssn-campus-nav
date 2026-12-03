@@ -18,8 +18,12 @@ const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 for (const event of entries) {
   assert.ok(event.description && event.venue, event.id + ' needs a description and venue')
   assert.ok(time.test(event.start_time) && (!event.end_time || (time.test(event.end_time) && event.start_time < event.end_time)), event.id + ' has invalid hours')
-  if (event.location_id) assert.ok(venues.has(event.location_id), event.id + ' uses an unknown map pin')
-  else assert.ok(['Central Seminar Hall', 'Front of Fountain'].includes(event.venue), event.id + ' is missing its pin')
+  assert.ok(venues.has(event.location_id), event.id + ' is missing a valid map pin')
+  if (event.venue === 'Central Seminar Hall') {
+    assert.equal(event.location_id, 'ece-block')
+    assert.ok(!event.room_number && !event.floor)
+  }
+  if (event.venue === 'Front of Fountain') assert.equal(event.location_id, 'ssn-fountain')
 }
 
 const require = createRequire(import.meta.url)
@@ -148,8 +152,8 @@ try {
   await archive.getByRole('link', { name: /Just a Minute/ }).click()
   await page.getByRole('heading', { name: 'Just a Minute (JAM)' }).waitFor()
   await page.getByText('Central Seminar Hall', { exact: true }).waitFor()
-  await page.getByText('Directions are unavailable for this venue.', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /Get Directions/ }).count(), 0)
+  await page.getByRole('button', { name: /Get Directions/ }).click()
+  await page.getByRole('button', { name: /Start Navigation/ }).waitFor()
   assert.equal(await page.locator('.event-qr-img').count(), 0)
   assert.deepEqual(workerRequests, [])
   assert.deepEqual(external, [])

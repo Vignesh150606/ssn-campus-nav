@@ -2,7 +2,7 @@
 
 SSN Campus Navigator is an installable walking-navigation app for SSN College of Engineering, Chennai. Visitors can scan an event QR code, read the schedule, search campus buildings, and get turn-by-turn directions. Routing runs on the device with baked or saved campus data. Ask Campus uses that same local data to answer questions about places, facilities, menus, events and closures.
 
-The [campus site](https://campus-nav.ssn-campus-nav.workers.dev/) uses React, Vite, Leaflet, and OpenStreetMap. Cloudflare Workers serve the app and API, and D1 holds live data. Staff use the separate [admin console](https://campus-nav.ssn-campus-nav.workers.dev/admin) to approve events, publish updates, and manage road closures and menus.
+The [campus site](https://campus-nav.ssn-campus-nav.workers.dev/) uses React, Vite, Leaflet, and OpenStreetMap. Cloudflare Workers serve the app and API, and D1 holds live data. Staff use the separate [admin console](https://campus-nav.ssn-campus-nav.workers.dev/admin) to approve events, publish updates, and manage road closures. Food court menu photos ship with [static releases](docs/PUBLISHING.md#add-a-food-court-menu-photo).
 
 ## Run locally
 

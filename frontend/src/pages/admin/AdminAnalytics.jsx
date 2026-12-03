@@ -6,7 +6,7 @@
  * aggregated data and renders several tables/charts that public-facing
  * users never need to download.
  *
- * Self-contained like VenueMenuAdmin.jsx / PosterManager.jsx: own
+ * Self-contained like VenueMenuAdmin.jsx: own
  * API_BASE + token-bearer fetch helper rather than importing api.js,
  * matching this codebase's existing admin-subcomponent convention.
  */

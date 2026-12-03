@@ -138,15 +138,4 @@ export function getGraph() {
   return snap.getGraph()
 }
 
-/** Phase 4.2 — food court menu image for today (or a specific date). UI
- *  already treats a menu fetch failure as "no menu today" rather than a
- *  hard error. */
-export function getVenueMenu(venueId, date) {
-  return snap.getVenueMenu(venueId, date)
-}
-
-export function eventQrUrl(id) {
-  return snap.qrUrl(id)
-}
-
 export { API_BASE }

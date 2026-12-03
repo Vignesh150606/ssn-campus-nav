@@ -584,12 +584,10 @@ export async function getSchedule({ fest, date } = {}) {
 
 /** Ask Campus reads the public cache without starting a refresh or a live API request. */
 export async function getSavedCampusContent() {
-  if (!mem.schedule || !mem.menus) await hydrateBundle()
+  if (!mem.schedule) await hydrateBundle()
   return {
     places: mem.locations?.data || [],
     schedule: mem.schedule?.data,
-    menus: mem.menus?.data,
-    menuCoverage: mem.menus?.meta || {},
     closures: mem.closures?.data,
     savedAt: mem.schedule?.fetchedAt || mem.closures?.fetchedAt || 0,
   }

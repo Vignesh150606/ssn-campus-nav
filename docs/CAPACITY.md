@@ -1,6 +1,6 @@
 # Capacity and free-tier survival
 
-The static-first app serves the visitor shell, basemap, webfonts, graph, locations, schedules, road closures, menus, and poster metadata as Cloudflare Static Assets. Route generation and GPS rerouting run on the visitor's device. Event QR and locally hosted media use the Worker. Admin writes and publication use the Worker and D1. Visitor analytics is off by default.
+The static-first app serves the visitor shell, basemap, webfonts, graph, locations, schedules, road closures, menus, and poster metadata as Cloudflare Static Assets. Route generation and GPS rerouting run on the visitor's device. Admin QR downloads, and QR or media requests from older clients, use the Worker. The current visitor client requests neither: event posters are static files. Admin writes and publication use the Worker and D1. Visitor analytics is off by default.
 
 | Service | Relevant Free allowance |
 | --- | --- |
@@ -9,6 +9,8 @@ The static-first app serves the visitor shell, basemap, webfonts, graph, locatio
 | D1 | 5 million rows read and 100,000 written per UTC day. Storage limits are 5 GB per account and 500 MB per Free database. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) |
 
 ## Daily Worker model
+
+The QR and media figures below describe the client before static posters. Treat them as an allowance for older installs, not as current visitor traffic.
 
 Assumptions are 3 foreground sessions per visitor and 80% of sessions starting in a 4.5-hour peak. Session duration, sessions per visitor, and peak share are **unmeasured**. The model assumes one uncached event QR for 20% of visitors, no public media views in the base case, 20/40 seven-call admin cycles, and a hypothetical monitor every five minutes. QR and media view rates are **unmeasured**.
 
@@ -55,7 +57,7 @@ Static snapshot traffic is roughly **pointer polls × 235 bytes + payload downlo
 
 ### Basemap and webfont traffic
 
-The core app has no third-party runtime dependency. An approved event can still embed an external poster or photo URL if organizers enter one. Use same-origin uploads or omit those URLs to keep event pages independent of external hosts. Registration and attribution links only leave the app when selected.
+The core app has no third-party runtime dependency. Event pages show only same-origin static posters; poster and photo addresses stored with an event are not loaded. Registration and attribution links only leave the app when selected.
 
 The local 390 × 844 browser fixture measured 16 tile responses (222,712 bytes) on a fresh home load and zero on an unchanged warm reload. The previous 512 px tiles used 386,630 bytes for the same cold viewport. The phone-sized tile coverage scenario, which includes a pinch followed by panning and zooming through the supported range, requested 37 more tiles (637,012 bytes). The tiles keep their 512 px resolution and use indexed PNG where it preserves fine detail. These measurements cover responses from the local static server. Browser and service-worker cache hits are excluded. Viewed tiles also worked after an offline reload.
 

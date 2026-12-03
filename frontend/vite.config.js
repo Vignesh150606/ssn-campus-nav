@@ -8,6 +8,8 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import snapshotCaching from './pwa/runtimeCaching.snapshots.js'
 import tilesCaching from './pwa/runtimeCaching.tiles.js'
 import shellCaching from './pwa/runtimeCaching.shell.js'
+import menuCaching from './pwa/runtimeCaching.menus.js'
+import posterCaching from './pwa/runtimeCaching.posters.js'
 
 // ── Fix for "Uncaught ReferenceError: L is not defined" ─────────────────────
 // leaflet-rotate ships a UMD/IIFE build (its package.json "browser" field)
@@ -220,6 +222,8 @@ export default defineConfig(({ command, mode }) => {
         navigateFallbackDenylist: [/^\/(?:api|data|assets)\//, /^\/admin(?:\/|$)/],
         runtimeCaching: [
           ...tilesCaching,
+          ...menuCaching,
+          ...posterCaching,
           ...shellCaching,
           ...snapshotCaching,
           {

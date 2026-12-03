@@ -9,8 +9,9 @@ const schedule = [
   { id: 'robotics-demo', name: 'Robotics Demo', date: '2026-12-03', start_time: '01:30', end_time: '02:30', location_id: 'tcs-auditorium' },
   { id: 'poster-walk', name: 'Poster Walk', date: '2026-12-04', start_time: '09:00', end_time: '10:00', location_id: 'cse-block' },
 ]
-const menus = { 'main-canteen': { '2026-12-03': { description: 'Idli and sambar' } } }
-const answer = (question, context) => answerCampusQuestion(question, { places, bounds, now, schedule, menus, ...context })
+const menuPhoto = { file: '/menus/main-canteen-2026-11-01.webp', date: '2026-11-01', alt: 'Fixture menu photo' }
+const menuPhotos = { 'main-canteen': menuPhoto }
+const answer = (question, context) => answerCampusQuestion(question, { places, bounds, now, schedule, menuPhotos, ...context })
 
 for (const question of ['Where is Main Auditorium?', 'route to the auditorium', 'main auditorium enga irukku']) {
   assert.deepEqual(answer(question).links, [{ label: 'Directions to Main Auditorium', to: '/location/tcs-auditorium' }])
@@ -23,9 +24,10 @@ assert.match(answer('Nearest drinking water', { position: places[0] }).text, /to
 const mainCanteen = places.find(place => place.id === 'main-canteen')
 assert.equal(answer('Nearest canteen', { position: mainCanteen }).venueId, 'main-canteen')
 assert.match(answer('restroom at CSE Block').text, /lists a restroom at CSE Block/)
-assert.match(answer('Main Canteen menu').text, /Idli and sambar/)
-assert.match(answer('Main Canteen menu tomorrow').text, /today’s saved menu/)
-assert.match(answer('Main Canteen menu', { menus: {} }).text, /no saved menu/)
+assert.deepEqual(answer('Main Canteen menu').menuPhoto, menuPhoto)
+assert.deepEqual(answer('Main Canteen menu tomorrow').menuPhoto, menuPhoto)
+assert.match(answer('Main Canteen menu tomorrow').text, /dated photos/)
+assert.match(answer('Main Canteen menu', { menuPhotos: {} }).text, /no menu photo/i)
 assert.equal(answer('What is happening on the schedule now?').links[0].to, '/event/robotics-demo')
 assert.equal(answer('Events today').links[0].to, '/event/robotics-demo')
 assert.equal(answer('What’s happening today?').links[0].to, '/event/robotics-demo')
@@ -38,6 +40,7 @@ assert.equal(answer('Directions to Atlantis').links, undefined)
 console.log('PASS: campus answers, English and Tanglish, directions, facility lookup, menu dates, fest schedule and unsupported questions.')
 
 const cases = JSON.parse(readFileSync(new URL('./campus_help_questions.json', import.meta.url)))
+const archive = JSON.parse(readFileSync(new URL('../src/data/instincts26.json', import.meta.url)))
 const event = (id, name, location_id, start_time, end_time, fields = {}) => ({
   id, name, location_id, date: '2026-12-03', start_time, end_time, fest: 'Invente', ...fields,
 })
@@ -61,7 +64,7 @@ const expandedEvents = [
 for (const test of cases) {
   const inputs = {
     places, bounds, schedule: test.fixture === 'expanded' ? expandedEvents : events,
-    menus, menuCoverage: test.uncovered ? { date_from: '2026-12-04' } : { date_from: '2026-12-03', future_complete: true },
+    archive: test.archives ? archive : [], menuPhotos: test.noPhoto ? {} : menuPhotos,
     now: new Date('2026-12-03T' + (test.at || '12:00') + ':00+05:30'),
     route: () => ({ distance_m: 123, eta_minutes: 2 }),
     position: test.atPlace ? places.find(place => place.id === test.atPlace) : test.offCampus ? { lat: 13, lng: 80.25 } : null,
@@ -87,6 +90,7 @@ for (const test of cases) {
     test.origin && [result.originId, test.origin, 'origin'],
     test.minPlaces && [placeIds.length >= test.minPlaces, true, 'place count'],
     test.status && [result.cards?.find(card => card.type === 'event')?.status, test.status, 'event status'],
+    test.menuPhoto && [result.menuPhoto?.file, menuPhoto.file, 'dated menu photo'],
     test.eventStatus && [result.cards?.find(card => card.type === 'event')?.status, test.eventStatus, 'event card badge'],
     test.extra != null && [result.extraCount, test.extra, 'additional events'],
     test.noLinks && [placeIds.length + eventIds.length + links.length, 0, 'link count'],

@@ -1,6 +1,41 @@
 # Publish campus data
 
-Staff edit events, road closures and menus in the separate campus admin console. The Worker stores the edits in D1. **Publish public data** advances the public revision and clears the Worker snapshot cache at that Cloudflare location. Other locations can serve that cached view for up to 60 seconds. The button prepares the public export. A static deploy updates what visitors see.
+Staff edit events and road closures in the separate campus admin console. The Worker stores the edits in D1. **Publish public data** advances the public revision and clears the Worker snapshot cache at that Cloudflare location. Other locations can serve that cached view for up to 60 seconds. The button prepares the public export. A static deploy updates what visitors see.
+
+## Add a food court menu photo
+
+1. Export the approved photo as WebP. Use a long side of at most 1,600 pixels and aim for 200 KB or less.
+2. Save it as `frontend/public/menus/<venue-id>-<YYYY-MM-DD>.webp`. Use the actual date the photo was taken. The venue IDs are `food-aswins`, `main-canteen`, `food-metro`, `food-pr`, `food-rishabhs` and `food-snowcube`.
+3. Add or update the venue's entry in [foodMenus.json](../frontend/src/data/foodMenus.json). Set `file` to the matching `/menus/...` URL, `date` to the date in the filename, and `alt` to a short description. Keep one entry per venue. Use a new dated URL when retaking a photo so returning visitors pick up the new image.
+4. Run `npm.cmd run build:cloudflare` and `node scripts/verify_static_menus.mjs` from `frontend` with the Playwright setup in [AGENTS.md](../AGENTS.md). Deploy the image and manifest together. No admin publish is needed.
+
+Photos are fetched on first view and cached for subsequent offline visits. New visitors see the venue and its directions even if no image exists. Legacy snapshot fields, menu endpoints and D1 tables remain available for older clients. Before retiring them, confirm the rollout is complete and get owner approval.
+
+## Add an event poster or photos
+
+1. Find the event ID. In admin, each event shows its poster file name, for example `/posters/robo-race-1a2b3c4d-1.webp`. The **Preview** link opens `/event/<event-id>`.
+2. Export each image as WebP, long side at most 1,600 pixels, about 200 KB or less. Save it as `frontend/public/posters/<event-id>-<n>.webp`, with `n` from 1 to 99.
+3. Add the event to `events` in [eventPosters.json](../frontend/src/data/eventPosters.json), up to 11 images. The first is the banner; all appear under **Posters and photos**:
+
+   ```json
+   "robo-race-1a2b3c4d": [{ "file": "/posters/robo-race-1a2b3c4d-1.webp", "alt": "Robo Race poster" }]
+   ```
+
+4. From `frontend`, run `npm.cmd run build:cloudflare` and `npm.cmd run test:static-posters` with the Playwright setup in [AGENTS.md](../AGENTS.md). Deploy the images and manifest together.
+
+Images load when the event page opens and stay available offline afterwards. Visitor pages ignore poster and photo addresses stored in D1 or the snapshot, and event pages show no QR code. Print QR codes with **QR ↓** in admin. Upload endpoints and D1 tables remain for now.
+
+Only add images cleared for public release. Anything under `frontend/public/posters/` can be downloaded directly, even before its event appears in the schedule.
+
+To find published events that still carry older Worker media URLs, run this from `frontend`:
+
+```powershell
+$pointer = Get-Content public/data/version.json -Raw | ConvertFrom-Json
+$snapshot = Get-Content (Join-Path public/data $pointer.file) -Raw | ConvertFrom-Json
+$snapshot.schedule.data | Where-Object {
+  (@($_.poster_url) + @($_.photo_urls)) -match '^(?:https?://[^/]+)?/media/'
+} | Select-Object id, name
+```
 
 ## Publish a release
 

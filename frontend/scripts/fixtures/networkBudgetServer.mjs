@@ -232,8 +232,15 @@ export async function startBudgetServer({ phase, record, onError }) {
     version() { return release.pointer },
     overrideVersion(bytes) { versionOverride = bytes },
     overridePayload(file, bytes) { releaseAssets.set('/data/' + file, bytes) },
+    overrideStaticAsset(path, bytes) { releaseAssets.set(path, bytes) },
     missingRequests: () => [...missing],
     clearMissingRequests() { missing.length = 0 },
+    async setStoredEventImages(posterUrl, photoUrls) {
+      sqlite.prepare("UPDATE events SET data=json_set(data,'$.poster_url',?,'$.photo_urls',json(?)) WHERE id=?")
+        .run(posterUrl, JSON.stringify(photoUrls), eventId)
+      sqlite.prepare('UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1').run(Date.now())
+      return publish()
+    },
     async renamePublicEvent(name) {
       sqlite.prepare("UPDATE events SET data=json_set(data,'$.name',?) WHERE id=?").run(name, eventId)
       sqlite.prepare('UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1').run(Date.now())

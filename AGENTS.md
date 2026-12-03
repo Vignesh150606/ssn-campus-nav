@@ -15,7 +15,7 @@ Single source of project context for AI coding agents. Keep it short; put detail
 - Cloudflare static assets + one Worker (`frontend/worker/`) + D1. No other hosting, database, storage, or image service.
 - `frontend/cloudflare.config.ts`: `htmlHandling: none`, `notFoundHandling: single-page-application`, `runWorkerFirst: /api, /api/*, /snapshots/*, /media/*`. Everything else is static and never invokes the Worker.
 - Public data (approved events, menus, closure overrides) is published as immutable `/data/snapshot.<hash>.json` plus a small `/data/version.json` pointer `{sequence, hash, file, generatedAt, schemaVersion}`. The client polls the pointer (static, about every 120 s with ±20% jitter) and downloads a snapshot only when the hash changes. Admin edits live in D1 and reach visitors only through a publish plus deploy ([docs/PUBLISHING.md](docs/PUBLISHING.md)).
-- The Worker serves only: event QR codes, event/menu media, the admin API, optional analytics, the legacy `/snapshots/campus.json` (kept for old clients, remove per [docs/ROADMAP.md](docs/ROADMAP.md)), and a `GET /api/route` compatibility endpoint plus admin route inspector. The visitor client does not call `/api/route`.
+- The Worker serves only: the admin API (including printable QR downloads), event QR codes and event/menu media for older clients, optional analytics, the legacy `/snapshots/campus.json` (kept for old clients, remove per [docs/ROADMAP.md](docs/ROADMAP.md)), and a `GET /api/route` compatibility endpoint plus admin route inspector. The visitor client does not call `/api/route`.
 - Refresh scheduler (`frontend/src/data/dataClient.js`): one shared cross-tab `nextAllowedAt` (Web Locks, IndexedDB-transaction fallback), deadline clamp, exponential backoff (stop after 3 consecutive failures until next open), no fetching in hidden or offline tabs, manual retry at most once per 30 s, "Update ready" applied on the next idle foreground, never a reload mid-navigation.
 - Release guard `frontend/scripts/verify_release_snapshot.mjs` fails the build if the committed snapshot is a bootstrap or fixture, fails the allowlist validator, or is empty without an explicit flag.
 - Basemap: self-hosted pre-rendered tiles in `frontend/public/tiles/{z}/{x}/{y}` (226 PNG tiles of 512 px for a 256 CSS px layer, zoom 15–18, campus box 12.7455–12.7570 N, 80.1860–80.2070 E, about 1.76 MB). Rendered offline from saved OSM data (ODbL) plus KML layers by `frontend/scripts/render_tiles.mjs`. The map is bounded to the campus. Sources, palette and label rules are described in [tools/basemap/README.md](tools/basemap/README.md). Four Latin WOFF2 fonts are self-hosted (OFL licence files in `frontend/public/fonts/`).
@@ -63,6 +63,7 @@ Before every commit that touches code:
 4. Frontend changes also: `npm.cmd run lint`. After a change to `MapView.jsx`, `src/map/`, map CSS or a Leaflet version: `npm.cmd run test:map-motion` (needs Playwright).
 5. After Ask Campus changes: `npm.cmd run test:campus-help` and `node scripts/verify_campus_help_ui.mjs` (needs Playwright and the Cloudflare build).
 6. After schedule or event-page changes: `npm.cmd run test:instincts-archive` (needs Playwright and the Cloudflare build).
+7. After menu or poster changes: `npm.cmd run test:static-menus` and `npm.cmd run test:static-posters` (same needs).
 
 ### Parity policy
 
@@ -90,7 +91,7 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 
 - This is production. Prefer the smallest change that solves the problem. One branch per feature, small commits, descriptive subjects (`docs:`, `feat:`, `fix:`, `chore:`).
 - Free tier only. Do not add paid services, accounts, or hosts.
-- Static-first. Do not add a Worker call to any visitor path (cold load, warm load, route, GPS, reroute, schedule, closures, sessions, multi-tab). Visitor Worker calls must stay at 0 apart from QR/media.
+- Static-first. Do not add a Worker call to any visitor path (cold load, warm load, route, GPS, reroute, schedule, closures, sessions, multi-tab). Visitor Worker calls must stay at 0: event pages show no QR, and posters and menus are static files.
 - Never weaken, skip, or loosen a test. If a gate fails, diagnose with a request trace first.
 - `frontend/scripts/network-budget.json` is a ratchet. Never raise a ceiling. Targets not yet met are strict expected failures: the suite must fail when one is unexpectedly met, and then someone flips it. Timed scenarios advance the shared Playwright clock once per step and assert elapsed time.
 - No third-party runtime hosts: 0 third-party requests. Keep the visible "© OpenStreetMap contributors" attribution.
@@ -111,7 +112,7 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - Event contact details and unapproved events never appear in public data.
 - In-app feedback was removed. The D1 feedback table is kept for now; ROADMAP says to drop it once the owner confirms.
 - Analytics is off by default. Keep it off until the client batch size (40) matches the server limit (30).
-- Staff-pasted external poster or photo URLs load third-party images. Staff should upload through the admin instead. The admin map tools use the same self-hosted tiles (no OSM host in the build, verified).
+- Visitor pages show only static posters and menus added to the release ([docs/PUBLISHING.md](docs/PUBLISHING.md)); stored image addresses are ignored. The admin map tools use the same self-hosted tiles (no OSM host in the build, verified).
 - A missing static file returns `index.html` with status 200 (SPA fallback), including `/tiles/*` and `/data/snapshot.*`. Never trust status alone for static assets; check the content type. The service worker's tile and snapshot-payload caches store only `image/png` and `application/json`.
 - Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
 

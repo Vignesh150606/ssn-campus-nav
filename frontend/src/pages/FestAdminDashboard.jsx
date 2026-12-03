@@ -58,7 +58,7 @@ export default function FestAdminDashboard({ token, onLogout }) {
       description: e.description || '', open_to_external: e.open_to_external ?? true,
       organizer: e.organizer || '', category: e.category || '',
       contact_info: e.contact_info || '', registration_link: e.registration_link || '',
-      poster_url: '', photo_urls: '',  // images managed separately, not part of this form's edit payload
+      poster_url: '', photo_urls: '',  // not edited by this form
       building: e.building || '', room_number: e.room_number || '', floor: e.floor || '', wing: e.wing || '',
     })
     setEditingId(e.id); setView('form')
@@ -71,10 +71,8 @@ export default function FestAdminDashboard({ token, onLogout }) {
     setSubmitting(true)
     try {
       if (editingId) {
-        // Edit — PATCH the core fields only; poster_url/photo_urls are
-        // never part of this payload (images aren't editable through this
-        // form at all when editing — see the "Once submitted…" note below
-        // the image fields, which only render on create anyway).
+        // Edit — PATCH the core fields only. Stored poster_url/photo_urls are
+        // left untouched; visitors see static files instead.
         const {
           name, fest, department, location_id, date, start_time, end_time,
           description, open_to_external, organizer, category,
@@ -210,7 +208,7 @@ export default function FestAdminDashboard({ token, onLogout }) {
           </div>
 
           <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>
-            📸 Contact (optional)
+            Contact (optional)
           </div>
           {[
             ['contact_info','Contact info (email / phone)','text'],
@@ -224,26 +222,9 @@ export default function FestAdminDashboard({ token, onLogout }) {
             </div>
           ))}
 
-          {!editingId && (
-            <>
-              <div style={{marginBottom:12}}>
-                <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>Event poster image URL</label>
-                <input type="url" value={form.poster_url} onChange={e=>setForm(f=>({...f,poster_url:e.target.value}))}
-                  placeholder="https://…" style={inputStyle} />
-              </div>
-              <div style={{marginBottom:12}}>
-                <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>
-                  Event photos (up to 10 URLs, one per line)
-                </label>
-                <textarea rows={3} value={form.photo_urls} onChange={e=>setForm(f=>({...f,photo_urls:e.target.value}))}
-                  placeholder={'https://example.com/photo1.jpg\nhttps://example.com/photo2.jpg'}
-                  style={{...textareaStyle,fontSize:'0.85rem'}} />
-              </div>
-              <div style={{fontSize:'0.72rem',color:'var(--muted)',marginBottom:12,marginTop:-6}}>
-                Once submitted, ask a Super Admin if you need to add or change images later.
-              </div>
-            </>
-          )}
+          <div style={{fontSize:'0.72rem',color:'var(--muted)',marginBottom:12}}>
+            To add a poster or photos, send the files to a Super Admin.
+          </div>
 
           <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>
             📍 Venue Details (Room / Floor / Wing)
