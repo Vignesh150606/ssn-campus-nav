@@ -207,5 +207,18 @@
   {"question":"is the main gate open","kind":"unavailable","textIncludes":"opening hours"},
   {"question":"canteen timing","kind":"unavailable","textIncludes":"opening hours"},
   {"question":"events today => when is it","kind":"events","textIncludes":"which event"},
-  {"question":"robo race => when is it","kind":"event","events":["robo-race"],"textIncludes":"11:00"}
+  {"question":"robo race => when is it","kind":"event","events":["robo-race"],"textIncludes":"11:00"},
+  {"question":"any dance competitions","kind":"events","events":["group-dance"]},
+  {"question":"events on 20 december","kind":"events","fixture":"expanded","events":["future-talk"]},
+  {"question":"events on 20 December 2026 at 4pm","kind":"events","fixture":"expanded","events":["future-talk"]},
+  {"question":"events after 2pm","kind":"events","fixture":"expanded","events":["security-workshop","medical-quiz","paper-presentation","group-dance"]},
+  {"question":"events today please enga","kind":"events","events":["robo-race","workshop-1","workshop-2","workshop-3"],"extra":4},
+  {"question":"security workshop","kind":"event","fixture":"expanded","events":["security-workshop"]},
+  {"question":"how can i go library","kind":"place","places":["central-library"]},
+  {"question":"cse block where","kind":"place","places":["cse-block"]},
+  {"question":"head ache","kind":"medical","places":["medical-center"]},
+  {"question":"fire","kind":"emergency","noLinks":true,"textIncludes":"emergency services"},
+  {"question":"there is a fire","kind":"emergency","noLinks":true,"textIncludes":"safe place"},
+  {"question":"when is Reels of Fire","kind":"event","fixture":"expanded","events":["reels-of-fire"]},
+  {"question":"events on 31 February","kind":"events","events":[],"textIncludes":"valid date"}
 ]

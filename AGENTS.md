@@ -62,6 +62,7 @@ Before every commit that touches code:
 3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`. After a basemap change also `node scripts/render_tiles.mjs --check` and `node scripts/verify_basemap_contrast.mjs`.
 4. Frontend changes also: `npm.cmd run lint`. After a change to `MapView.jsx`, `src/map/`, map CSS or a Leaflet version: `npm.cmd run test:map-motion` (needs Playwright).
 5. After Ask Campus changes: `npm.cmd run test:campus-help` and `node scripts/verify_campus_help_ui.mjs` (needs Playwright and the Cloudflare build).
+6. After schedule or event-page changes: `npm.cmd run test:instincts-archive` (needs Playwright and the Cloudflare build).
 
 ### Parity policy
 

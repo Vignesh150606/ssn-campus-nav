@@ -158,7 +158,6 @@ export default function Home() {
   // ── Phase 1: Navigation mode state ─────────────────────────────────────
   const [navMode, setNavMode]                     = useState(false)
   // Phase 11: room/floor/wing info from event navigation
-  const [navEventInfo, setNavEventInfo]           = useState(null)  // {room,floor,wing,building}
   // Phase 7: Arrival overlay
   const [arrived, setArrived]                     = useState(false)
   // Phase 2: Events happening at the arrival venue
@@ -189,6 +188,7 @@ export default function Home() {
     // while walking, and freeze heading updates entirely while stationary.
     speed, gpsCourse,
   } = useLocationContext()
+  const navEventInfo = navDestination?.eventInfo
 
   const voice = useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingPath, offRoute })
 
@@ -441,6 +441,7 @@ export default function Home() {
   // all), then whether heading-up specifically has what it needs.
   const navStatus = useMemo(() => {
     if (!navMode) return null
+    if (gpsPermissionDenied) return { icon: '⚠', text: 'Location access is off' }
     if (!position) return { icon: '📍', text: 'Waiting for GPS…' }
     if (accuracy != null && accuracy > 150) return { icon: '⚠', text: 'Weak GPS Signal' }
     if (headingUp) {
@@ -459,7 +460,7 @@ export default function Home() {
       }
     }
     return { icon: '✅', text: 'Navigation Ready' }
-  }, [navMode, position, accuracy, headingUp, rawHeading, gpsCourse, compassSupported, compassNeedsPermission, compassPermissionState])
+  }, [navMode, gpsPermissionDenied, position, accuracy, headingUp, rawHeading, gpsCourse, compassSupported, compassNeedsPermission, compassPermissionState])
 
   // Reset voice dedup on recalculation — pass remainingPath so a turn that's
   // still the immediate upcoming one after the reroute isn't re-announced
@@ -475,21 +476,14 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recalcVersion, voice.resetForNewRoute])
 
-  // Detect active route on mount — handles EventPage → Home navigation flow.
-  // EventPage calls setRoute+start+navigate('/', {state:{eventInfo}}) →
-  // Home mounts with tracking+hasRoute already true + event room info.
+  // Restore a route that is still active when returning to the map, even without GPS.
   const voiceRef = useRef(null)
   voiceRef.current = voice
-  const locationState = window.history.state?.usr  // React Router state
   useEffect(() => {
-    if (tracking && hasRoute) {
+    if (hasRoute) {
       setNavMode(true)
       setFollowUser(autoRecenter)
       setTimeout(() => voiceRef.current?.announceNavigationStart(), 300)
-    }
-    // Phase 11: pick up room/floor/wing from EventPage navigation state
-    if (locationState?.eventInfo) {
-      setNavEventInfo(locationState.eventInfo)
     }
     // only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -624,8 +618,7 @@ export default function Home() {
   //
   // Mechanism: pushes exactly one extra history entry, cloning (not
   // replacing) whatever's already in history.state — React Router keeps
-  // its own {usr,key,idx} bookkeeping there (see the locationState read
-  // near the top of this component), and overwriting it would corrupt
+  // its own {usr,key,idx} bookkeeping there, and overwriting it would corrupt
   // back/forward navigation for deep links and every other page in the
   // app. On popstate, this closes one layer and — if another layer still
   // needs protecting — re-arms by pushing a fresh guard entry, the
@@ -879,7 +872,6 @@ export default function Home() {
     setNavMode(false)
     setArrived(false)
     setUserManuallyPanned(false)
-    setNavEventInfo(null)
     setArrivalEvents([])
     // Priority 4 (Phase 4.2.5): NOT resetting headingUp here anymore.
     // "Return to North-Up" already happens on its own — the map only
@@ -1271,10 +1263,10 @@ export default function Home() {
             </div>
             <div className="nav-turn-details">
               <div className="nav-turn-label">
-                {nextTurn ? turnLabel(nextTurn.direction) : 'Continue Straight'}
+                {gpsPermissionDenied ? 'Enable location for live directions' : nextTurn ? turnLabel(nextTurn.direction) : 'Continue Straight'}
               </div>
               {nextTurn && (
-                <div className="nav-turn-distance">In {formatDist(nextTurn.distanceM)}</div>
+                !gpsPermissionDenied && <div className="nav-turn-distance">In {formatDist(nextTurn.distanceM)}</div>
               )}
               {/* Phase 13: landmark hint */}
               {turnLandmark && (
@@ -1325,7 +1317,8 @@ export default function Home() {
           {navStatus && (
             <div className={`nav-gps-pill${navStatus.icon === '⚠' ? ' warn' : ''}`}>
               <span className="pulse-dot" />
-              {navStatus.icon} {navStatus.text}
+              <span>{navStatus.icon} <span>{navStatus.text}</span></span>
+              {gpsPermissionDenied && <button type="button" className="location-permission-retry-btn nav-gps-retry" onClick={startTracking}>Retry</button>}
             </div>
           )}
 
@@ -1349,7 +1342,7 @@ export default function Home() {
 
             {/* Visible at every tier: Next Turn · Distance · ETA */}
             <div className="nav-bottom-row-collapsed">
-              {nextTurn ? (
+              {nextTurn && !gpsPermissionDenied ? (
                 <div className="nav-sheet-turn-compact">
                   <span className="nav-sheet-turn-icon">{turnIcon(nextTurn.direction)}</span>
                   <div>
@@ -1359,7 +1352,7 @@ export default function Home() {
                 </div>
               ) : (
                 <div>
-                  <div className="nav-dist-big nav-turn-compact-label">Continue Straight</div>
+                    <div className="nav-dist-big nav-turn-compact-label">{gpsPermissionDenied ? 'Location off' : 'Continue Straight'}</div>
                   <div className="nav-dist-label">next turn</div>
                 </div>
               )}

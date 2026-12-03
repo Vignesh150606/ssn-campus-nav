@@ -14,6 +14,18 @@ const when = event => event.date + ' ' + hhmm(event.start_time)
 const normalizeEvents = value => normalize(value).replace(/\b(workshops|competitions|talks|concerts)\b/g, word => word.slice(0, -1))
 const knownTypes = /\b(?:dance|technical|cultural|workshops?|competitions?|talks?|concerts?|robotics|music|sports)\b/
 const roadWords = /\b(?:roads?|paths?|walkways?|closures?)\b/
+const months = 'january february march april may june july august september october november december'.split(' ')
+const namedDate = new RegExp('\\bon (\\d{1,2})(?:st|nd|rd|th)? (' + months.join('|') + ')(?: (\\d{4}))?\\b')
+
+function eventDate(match, today) {
+  const [, day, month, explicitYear] = match
+  const prefix = String(months.indexOf(month) + 1).padStart(2, '0') + '-' + day.padStart(2, '0')
+  const thisYear = today.slice(0, 4)
+  const year = explicitYear || (prefix < today.slice(5) ? String(Number(thisYear) + 1) : thisYear)
+  const date = `${year}-${prefix}`
+  const check = new Date(date + 'T00:00:00Z')
+  return Number.isFinite(check.getTime()) && check.toISOString().slice(0, 10) === date ? date : null
+}
 
 export function campusEventStatus(date, start, end, now = new Date()) {
   const today = campusDay(now)
@@ -99,7 +111,10 @@ export function answerCampusQuestion(input, {
     const clinic = get('medical-center')
     return placesReply('medical', 'The campus map lists the Medical Center for first aid. If you need urgent help, alert someone nearby now.', clinic ? [clinic] : [])
   }
-  if (/\b(?:emergency|first aid|feel sick|feel ill|injured|hurt|mayakkam|accident|fainted|bleeding|need (?:a )?doctor|ambulance|unwell|udambu seri illa)\b/.test(query)) return medicalReply()
+  if (/^(?:fire|fire emergency|there is (?:a )?fire)$|\b(?:on fire|fire broke out)\b/.test(query)) {
+    return reply('emergency', 'Move to a safe place and call emergency services at 112. Alert people nearby if you can do so safely.')
+  }
+  if (/\b(?:head ?aches?|emergency|first aid|feel sick|feel ill|injured|hurt|mayakkam|accident|fainted|bleeding|need (?:a )?doctor|ambulance|unwell|udambu seri illa)\b/.test(query)) return medicalReply()
   if (!query && /[\u0B80-\u0BFF]/u.test(input)) return reply('unknown', 'Try typing the place or event name using the English alphabet.')
   if (query === 'report' || /\b(?:report (?:a |an )?(?:problem|issue)|feedback)\b/.test(query)) return reply('report', reportText)
   if (/\b(?:offline|without internet|no internet)\b/.test(query)) {
@@ -153,6 +168,11 @@ export function answerCampusQuestion(input, {
     return eventReply('event', event.name + ' is listed in the saved schedule.', exactEvents)
   }
   if (exactEvents.length > 1) return eventReply('events', 'I found several events with those names.', exactEvents, Math.max(0, exactEvents.length - 4))
+  if (/^\S+(?: \S+)* workshop$/.test(query)) {
+    const matches = listed.filter(event => eventStatus(event) !== 'Ended' && hasPhrase(normalize(event.name), query))
+    if (matches.length === 1) return eventReply('event', matches[0].name + ' is listed in the saved schedule.', matches)
+    if (matches.length > 1) return eventReply('events', 'I found several matching events.', matches, Math.max(0, matches.length - 4))
+  }
   if (/\b(?:medical|dispensary|hospital)\b/.test(query)) return medicalReply()
   if (missingContent.test(query) || /\b(?:lost my|left my)\b/.test(query)) {
     return reply('unavailable', 'I don’t have verified campus information for that yet.', { chips: ['Find a place', 'Report a problem'] })
@@ -192,23 +212,30 @@ export function answerCampusQuestion(input, {
     const fest = query.match(/\b(invente|instincts)\b/)?.[1]
     const nearby = hasPhrase(query, 'near me')
     if (nearby && !gps) return eventReply('events', 'Turn on location on the campus map to see which events are near you.', [])
-    const time = eventQuery.match(/\bat (\d{1,2})(?: (\d{2}))?\s*([ap]m)\b/)
-    const atTime = time && String(Number(time[1]) % 12 + (time[3] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (time[2] || '00')
-    const venueQuery = eventQuery.replace(/\bin (?:invente|instincts)\b|\bnear me\b/g, '').replace(time?.[0] || /^$/, '')
+    const dateMatch = eventQuery.match(namedDate)
+    const requestedDate = dateMatch && eventDate(dateMatch, today)
+    if (dateMatch && !requestedDate) return eventReply('events', 'Please enter a valid date for the schedule.', [])
+    const time = eventQuery.match(/\b(at|after) (1[0-2]|0?[1-9])(?: ([0-5]\d))?\s*([ap]m)\b/)
+    const clockTime = time && String(Number(time[2]) % 12 + (time[4] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (time[3] || '00')
+    const atTime = time?.[1] === 'at' ? clockTime : null
+    const afterTime = time?.[1] === 'after' ? clockTime : null
+    const venueQuery = eventQuery.replace(/\bin (?:invente|instincts)\b|\bnear me\b/g, '')
+      .replace(dateMatch?.[0] || /^$/, '').replace(time?.[0] || /^$/, '')
     const venueFilter = venueQuery.match(/\b(?:at|in|near) (.+)$/)?.[1]
     const venueIds = venueFilter ? findPlaces(places, placeQuery(venueFilter.replace(/\b(?:today|tomorrow|now)\b/g, '').trim())).map(place => place.id)
       : hasPhrase(query, 'events here') ? (previous ? [previous.id] : []) : null
     if (venueIds?.length === 0) return eventReply('events', 'Which venue should I check for events?', [])
-    const day = /\btomorrow\b/.test(query) ? calendar(now, 1) : /\byesterday\b/.test(query) ? calendar(now, -1)
-      : atTime || /\b(today|now|tonight|this evening)\b/.test(query) ? today : null
+    const day = requestedDate || (/\btomorrow\b/.test(query) ? calendar(now, 1) : /\byesterday\b/.test(query) ? calendar(now, -1)
+      : clockTime || /\b(today|now|tonight|this evening)\b/.test(query) ? today : null)
     const next = /\bnext\b/.test(query)
     const evening = /\b(?:tonight|this evening)\b/.test(query)
     // Terms before/after "events" (including words such as dance and technical)
     // must occur in public text. Qualifiers like venue and date are separate.
     const filterText = venueQuery.replace(/\b(?:at|in|near) .+$/, '')
-      .replace(/\b(?:what is happening|what events are on|what is on|what are the|are there any|fest schedule|this evening|can you|list|all|when|enna|irukku|iruku|show|me|the|any|which|what|on|are|events?|schedule|invente|instincts|today|tomorrow|yesterday|now|next|tonight|here|upcoming|fest|is|happening)\b/g, ' ')
+      .replace(/\b(?:what is happening|what events are on|what is on|what are the|are there any|fest schedule|this evening|can you|list|all|when|enna|enga|irukku|iruku|show|me|the|any|which|what|on|are|events?|schedule|invente|instincts|today|tomorrow|yesterday|now|next|tonight|here|upcoming|fest|is|happening)\b/g, ' ')
       .trim().split(/\s+/).filter(Boolean)
     const terms = normalizeEvents(filterText.join(' ')).split(' ').filter(Boolean)
+    const keywords = terms.length > 1 ? terms.filter(term => term !== 'competition') : terms
     if (knownTypes.test(query) && terms.length === 0 && !venueFilter) return eventReply('events', 'Try a category or an event name from the schedule.', [])
     const matches = listed.filter(event =>
       (!day || event.date === day) && (!venueIds || venueIds.includes(event.location_id || event.location?.id)) &&
@@ -217,8 +244,9 @@ export function answerCampusQuestion(input, {
       (!hasPhrase(query, 'now') || eventStatus(event) === 'Now') &&
       (!evening || hhmm(event.start_time) >= '17:00') &&
       (!atTime || hhmm(event.start_time) === atTime || (hhmm(event.start_time) < atTime && hhmm(event.end_time) > atTime)) &&
+      (!afterTime || hhmm(event.start_time) > afterTime) &&
       (!next || when(event) > today + ' ' + clock) &&
-      terms.every(term => hasPhrase(normalizeEvents([event.name, event.category, event.department, event.description].filter(Boolean).join(' ')), term)),
+      keywords.every(term => hasPhrase(normalizeEvents([event.name, event.category, event.department, event.description].filter(Boolean).join(' ')), term)),
     ).sort((a, b) => when(a).localeCompare(when(b)))
     if (next && matches.length) return eventReply('events', 'The next matching event is:', matches.slice(0, 1))
     if (nearby && matches.length) {

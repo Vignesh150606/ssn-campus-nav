@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import { getEvents } from '../api'
 import { subscribe } from '../data/dataClient'
 import { FEST_META, displayLocationName } from '../constants'
 import { SkeletonScheduleList } from '../components/Skeleton'
 import { useOnlineStatus } from '../offline/useOnlineStatus'
+import { instinctsArchive, INSTINCTS_ARCHIVE_TITLE } from '../data/instinctsArchive'
+import { formatEventDate, formatEventTime } from '../utils/eventDateTime'
 
 // Secondary cache for the first paint when reopening the schedule. Replace it
 // on each successful read, including an empty schedule after all events are
@@ -29,41 +31,70 @@ function saveEventsCache(events) {
   } catch { /* storage quota exceeded or private mode — silently ignore */ }
 }
 
-// Format a YYYY-MM-DD date for display in local time.
-function formatDate(raw) {
-  if (!raw) return '—'
-  try {
-    // Append T00:00:00 so Date() parses it as local midnight, not UTC midnight
-    // (which can shift the date by one day in UTC+5:30 zones)
-    const d = new Date(`${raw.slice(0, 10)}T00:00:00`)
-    if (isNaN(d.getTime())) return raw   // unparseable — show raw
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-  } catch {
-    return raw
-  }
-}
-
-// Format "HH:MM" or "HH:MM:SS" to "HH:MM AM/PM"
-function formatTime(raw) {
-  if (!raw) return ''
-  const m = /^(\d{1,2}):(\d{2})/.exec(raw)
-  if (!m) return raw
-  let h = parseInt(m[1], 10)
-  const min = m[2]
-  const ampm = h < 12 ? 'AM' : 'PM'
-  if (h === 0) h = 12
-  else if (h > 12) h -= 12
-  return `${h}:${min} ${ampm}`
-}
-
 function venueName(event) {
-  return displayLocationName(event.location || event.location_id)
+  return event.venue || displayLocationName(event.location || event.location_id)
+}
+
+function ScheduleDays({ events }) {
+  const eventsByDate = new Map()
+  for (const event of events) {
+    const date = event.date?.slice(0, 10) || ''
+    const day = eventsByDate.get(date)
+    if (day) day.push(event)
+    else eventsByDate.set(date, [event])
+  }
+
+  return [...eventsByDate].map(([date, day]) => (
+    <section className="schedule-day" key={date} aria-label={formatEventDate(date)}>
+      <h3>{formatEventDate(date)}</h3>
+      <div className="schedule-list">
+        {day.map(event => (
+          <Link key={event.id} to={`/event/${event.id}`} className="schedule-card">
+            <span className="schedule-time">
+              <strong>{formatEventTime(event.start_time) || 'Time TBA'}</strong>
+              {event.end_time && <small>to {formatEventTime(event.end_time)}</small>}
+            </span>
+            <span className="schedule-summary">
+              <strong className="event-title">{event.name}</strong>
+              <small>{venueName(event)}</small>
+              {event.fest && !event.archiveUrl && <small>{FEST_META[event.fest]?.label || event.fest}</small>}
+            </span>
+            <span className="schedule-chevron" aria-hidden="true">›</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  ))
 }
 
 export default function EventsList() {
+  const { key } = useLocation()
+  const navigationType = useNavigationType()
+  const scrollRef = useRef(null)
   const [events, setEvents] = useState(() => loadEventsCache() || null)
   const [error, setError] = useState(null)
   const { online } = useOnlineStatus()
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    const storageKey = 'ssn_schedule_scroll:' + key
+    if (navigationType === 'POP') {
+      try {
+        const top = Number(sessionStorage.getItem(storageKey)) || 0
+        scroll.scrollTo({ top, behavior: 'instant' })
+      } catch { /* Storage is optional. */ }
+    }
+    const save = () => {
+      try { sessionStorage.setItem(storageKey, String(scroll.scrollTop)) } catch { /* Storage is optional. */ }
+    }
+    scroll.addEventListener('scroll', save, { passive: true })
+    window.addEventListener('pagehide', save)
+    return () => {
+      save()
+      scroll.removeEventListener('scroll', save)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [key, navigationType])
 
   useEffect(() => {
     // Phase 4A.1 fix: fetchEvents now lives entirely inside this effect
@@ -119,61 +150,27 @@ export default function EventsList() {
     }
   }, [])
 
-  if (error && (!events || events.length === 0)) {
-    return <div className="state-message">{error}</div>
-  }
-  if (!events) {
-    return (
-      <div className="schedule-scroll-container">
-        <div className="schedule-page">
-          <h1 className="schedule-heading">Fest Schedule</h1>
-          <SkeletonScheduleList />
-        </div>
-      </div>
-    )
-  }
-
-  const eventsByDate = new Map()
-  for (const event of events) {
-    const date = event.date?.slice(0, 10) || ''
-    const day = eventsByDate.get(date)
-    if (day) day.push(event)
-    else eventsByDate.set(date, [event])
-  }
-
   return (
     // P2 — .schedule-scroll-container gives this page its own overflow-y: auto
     // so the full list scrolls naturally on mobile (no clipped cards).
-    <div className="schedule-scroll-container">
+    <div className="schedule-scroll-container" ref={scrollRef}>
       <div className="schedule-page">
         <h1 className="schedule-heading">Fest Schedule</h1>
-        {online === false && events.length > 0 && (
-          <p className="schedule-offline-note" role="status">Showing the saved schedule. Recent changes may be missing.</p>
-        )}
-        {events.length === 0 && (
-          <div className="state-message" style={{ marginTop: 24 }}>No events posted yet — check back soon!</div>
-        )}
-        {[...eventsByDate].map(([date, day]) => (
-          <section className="schedule-day" key={date}>
-            <h2>{date ? formatDate(date) : 'Date to be announced'}</h2>
-            <div className="schedule-list">
-              {day.map(event => (
-                <Link key={event.id} to={`/event/${event.id}`} className="schedule-card">
-                  <span className="schedule-time">
-                    <strong>{formatTime(event.start_time) || 'Time TBA'}</strong>
-                    {formatTime(event.end_time) && <small>to {formatTime(event.end_time)}</small>}
-                  </span>
-                  <span className="schedule-summary">
-                    <strong className="event-title">{event.name}</strong>
-                    <small>{venueName(event)}</small>
-                    {event.fest && <small>{FEST_META[event.fest]?.label || event.fest}</small>}
-                  </span>
-                  <span className="schedule-chevron" aria-hidden="true">›</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
+        <section aria-labelledby="published-schedule-title">
+          <h2 id="published-schedule-title" className="schedule-section-heading">Published events</h2>
+          {online === false && events?.length > 0 && (
+            <p className="schedule-offline-note" role="status">Showing the saved schedule. Recent changes may be missing.</p>
+          )}
+          {error && !events?.length && <p className="schedule-offline-note" role="status">{error}</p>}
+          {!error && !events && <SkeletonScheduleList />}
+          {events?.length === 0 && !error && <p className="schedule-offline-note">No current events posted.</p>}
+          {events && <ScheduleDays events={events} />}
+        </section>
+        <section className="schedule-archive" aria-labelledby="instincts-archive-title">
+          <h2 id="instincts-archive-title" className="schedule-section-heading">{INSTINCTS_ARCHIVE_TITLE}</h2>
+          <p className="schedule-offline-note">March 12–14, 2026 · Times in IST</p>
+          <ScheduleDays events={instinctsArchive} />
+        </section>
       </div>
     </div>
   )

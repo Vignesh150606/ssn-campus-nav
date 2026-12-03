@@ -9,7 +9,7 @@
  */
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { getEvent, getEvents, getRoute, getRouteFromCoords, eventQrUrl } from '../api'
+import { getEvent, getEvents, getLocation, getRoute, getRouteFromCoords, eventQrUrl } from '../api'
 import { subscribe } from '../data/dataClient'
 import { track } from '../analytics/analyticsClient'
 import { useLocationContext } from '../context/LocationContext'
@@ -17,8 +17,17 @@ import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
 import { haversine } from '../utils/geo'
 import { isSafeUrl } from '../utils/url'
 import { FEST_META, displayLocationName } from '../constants'
+import { instinctArchiveById, INSTINCTS_ARCHIVE_TITLE } from '../data/instinctsArchive'
+import { formatEventDate, formatEventTime } from '../utils/eventDateTime'
 
 const ENTRY_ID = 'main-gate'
+
+async function loadEvent(id, options) {
+  const archived = instinctArchiveById.get(id)
+  if (!archived) return getEvent(id, options)
+  const location = archived.location_id ? await getLocation(archived.location_id) : null
+  return { ...archived, location }
+}
 
 function fmt(m) {
   if (m == null) return '—'
@@ -97,7 +106,7 @@ export default function EventPage() {
   // codes" metric. Deliberately its own effect (not folded into the
   // load/retry effect below) so a retry never double-counts a view.
   useEffect(() => {
-    track('event_page_view', { event_id: eventId })
+    if (!instinctArchiveById.has(eventId)) track('event_page_view', { event_id: eventId })
   }, [eventId])
 
   const [retryAttempt, setRetryAttempt] = useState(0)
@@ -110,7 +119,7 @@ export default function EventPage() {
 
     function load(refresh = false) {
       const current = ++generation
-      getEvent(eventId, { refresh })
+      loadEvent(eventId, { refresh })
         .then((data) => {
           if (cancelled || current !== generation) return
           setEvent(data)
@@ -131,7 +140,7 @@ export default function EventPage() {
 
   // Phase 2 — load same-day events within 300m of this venue
   useEffect(() => {
-    if (!event?.location) return
+    if (!event?.location || event.archiveUrl) return
     const today = new Date().toISOString().slice(0, 10)
     getEvents().then(evs => {
       const nearby = evs
@@ -144,7 +153,7 @@ export default function EventPage() {
 
   // ── Route preview (Phase 8) ────────────────────────────────────────────
   const handleGetDirections = useCallback(async () => {
-    if (!event) return
+    if (!event?.location) return
     setRouteLoading(true); setRouteError(null)
     try {
       const r = (tracking && position)
@@ -163,9 +172,7 @@ export default function EventPage() {
   const handleStartNavigation = useCallback(() => {
     if (!routePreview || !event) return
     voice.resetForNewRoute()
-    setRoute(routePreview.path, event.location.lat, event.location.lng, event.location.id)
-    if (!tracking) startTracking()
-    // Phase 11: pass room/floor/wing via router state → Home.jsx reads it on mount
+    // Keep room information with the active route instead of browser history.
     const eventInfo = {
       room:     event.room_number  || null,
       floor:    event.floor        || null,
@@ -173,7 +180,9 @@ export default function EventPage() {
       building: event.building     || (event.location ? displayLocationName(event.location) : null),
       name:     event.name,
     }
-    navigate('/', { state: { eventInfo } })
+    setRoute(routePreview.path, event.location.lat, event.location.lng, event.location.id, eventInfo)
+    if (!tracking) startTracking()
+    navigate('/')
   }, [routePreview, event, voice, setRoute, tracking, startTracking, navigate])
 
   // ── Distance from user to venue ───────────────────────────────────────
@@ -185,6 +194,7 @@ export default function EventPage() {
   const photos = event?.photo_urls?.filter(isSafeUrl) || []
   const poster  = isSafeUrl(event?.poster_url) ? event.poster_url : null
   const registrationLink = isSafeUrl(event?.registration_link) ? event.registration_link : null
+  const archiveUrl = isSafeUrl(event?.archiveUrl) ? event.archiveUrl : null
 
   // ── Loading / error states ────────────────────────────────────────────
   if (loadError) return (
@@ -225,7 +235,7 @@ export default function EventPage() {
         <div className="event-banner-content">
           <div className="event-banner-tags">
             <span className="event-fest-tag" style={{ background: fest.color }}>
-              {fest.label}
+              {archiveUrl ? INSTINCTS_ARCHIVE_TITLE : fest.label}
             </span>
             {event.category && (
               <span className="event-category-tag">{event.category}</span>
@@ -233,8 +243,8 @@ export default function EventPage() {
           </div>
           <h1 className="event-title-large">{event.name}</h1>
           <div className="event-banner-meta-row">
-            <span>{event.date}</span>
-            <span>{event.start_time}–{event.end_time}</span>
+            <span>{formatEventDate(event.date)}</span>
+            <span>{[formatEventTime(event.start_time), formatEventTime(event.end_time)].filter(Boolean).join(' – ') || 'Time TBA'}{archiveUrl && event.start_time && ' IST'}</span>
             {event.department && <span>{event.department}</span>}
           </div>
         </div>
@@ -244,7 +254,7 @@ export default function EventPage() {
       <div className="event-content">
 
         {/* Quick detail chips */}
-        <div className="event-card event-quick-row">
+        {!archiveUrl && <div className="event-card event-quick-row">
           {event.organizer && (
             <div className="event-quick-item">
               <div className="event-quick-label">Organiser</div>
@@ -263,7 +273,7 @@ export default function EventPage() {
               <div className="event-quick-value">{event.category}</div>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Description */}
         {event.description && (
@@ -294,7 +304,7 @@ export default function EventPage() {
         )}
 
         {/* Contact & Registration */}
-        {(event.contact_info || registrationLink) && (
+        {(event.contact_info || registrationLink || archiveUrl) && (
           <div className="event-card">
             <div className="event-card-title">More Info</div>
             {event.contact_info && (
@@ -302,6 +312,9 @@ export default function EventPage() {
                 <span className="event-info-label">Contact</span>
                 <span className="event-info-value">{event.contact_info}</span>
               </div>
+            )}
+            {archiveUrl && (
+              <a href={archiveUrl} target="_blank" rel="noreferrer" className="event-reg-link">Official Instincts ’26 schedule ↗</a>
             )}
             {registrationLink && (
               <div className="event-info-row">
@@ -327,7 +340,10 @@ export default function EventPage() {
           <div className="event-location-row">
             <span className="event-location-icon">📍</span>
             <div>
-              <div className="event-location-name">{displayLocationName(event.location || event.location_id)}</div>
+              <div className="event-location-name">{event.venue || displayLocationName(event.location || event.location_id)}</div>
+              {archiveUrl && event.building?.startsWith('SNU AB') && event.location && (
+                <div className="event-location-dist">Directions end at the SNU Academic Block map pin.</div>
+              )}
               {distToVenue != null && (
                 <div className="event-location-dist">{fmt(distToVenue)} from your location</div>
               )}
@@ -371,7 +387,9 @@ export default function EventPage() {
           )}
 
           {/* Route preview panel (Phase 8 — no tiny map) */}
-          {!previewOpen ? (
+          {!event.location ? (
+            <p className="event-location-dist">Directions are unavailable for this venue.</p>
+          ) : !previewOpen ? (
             <div className="event-nav-section" style={{ marginTop: 14 }}>
               <button
                 className="event-nav-btn primary"
@@ -422,10 +440,10 @@ export default function EventPage() {
         {/* QR share card */}
         <div className="event-card event-qr-row">
           <div>
-            <div className="event-card-title">Share via QR</div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+            <div className="event-card-title">{archiveUrl ? 'Share this event' : 'Share via QR'}</div>
+            {!archiveUrl && <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
               Scan to open event details
-            </div>
+            </div>}
             {/* Phase 4.2.1 — deep link share button */}
             <button
               onClick={async () => {
@@ -449,7 +467,7 @@ export default function EventPage() {
               ↗ Share Event Link
             </button>
           </div>
-          {qrFailedUrl === eventQrUrl(event.id) ? (
+          {!archiveUrl && (qrFailedUrl === eventQrUrl(event.id) ? (
             <span className="state-message">QR unavailable. Use Share Event Link.</span>
           ) : <img
             src={eventQrUrl(event.id)}
@@ -458,7 +476,7 @@ export default function EventPage() {
             loading="lazy"
             decoding="async"
             onError={() => setQrFailedUrl(eventQrUrl(event.id))}
-          />}
+          />)}
         </div>
 
         {/* Phase 2 — Nearby events (same-day, within 300m) */}

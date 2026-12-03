@@ -44,12 +44,12 @@ const names = place => [...new Set([displayLocationName(place), place.name, plac
 export function placeQuery(query) {
   return query
     .replace(/^(?:(?:hi|hey|hello|can you|could you|tell me|show me|i need to (?:find|get to|go to)|where (?:is|are|can i find|can i get to)|how (?:(?:do i|can i|to) )?(?:get to|reach|go to)|(?:give me )?directions? (?:for|to)|take me to|navigate to|route to|go to|find) +)+/, '')
-    .replace(/^(?:(?:i want to go to|way to|where|i am looking for|can i get directions to|which block is) +)?(?:the |a )?/, '')
+    .replace(/^(?:(?:i want to go to|how can i go|way to|where|i am looking for|can i get directions to|which block is) +)?(?:the |a )?/, '')
     .replace(/\b(?:from here|on campus)\b/g, '')
     .replace(/\s*(?:enga|enge|engae|yenga)(?: (?:irukku|iruku|irukkum|iruk|kedaikkum))?.*$/, '')
     .replace(/\s+(?:ku |kku )?(?:(?:epdi|eppadi|yeppadi)(?: (?:poganum|pogalam|poradhu|porathu|poga))?|vazhi sollu(?:nga)?|vali sollu(?:nga)?)$/, '')
     .replace(/\s+(?:ku |kku )?poganum$/, '')
-    .replace(/(?:\s+(?:located|dept|department|location))+$/, '').trim()
+    .replace(/(?:\s+(?:located|dept|department|location|where))+$/, '').trim()
 }
 
 export function mentionedPlaces(places, query) {

@@ -313,7 +313,9 @@ html.app-navmode .install-banner { display: none; }
 .visitor-shell .leaflet-control-attribution a { color: var(--brand); }
 
 .schedule-day + .schedule-day { margin-top: 20px; }
-.schedule-day h2 { font: 700 1.08rem/1.2 var(--font-display); padding: 5px 0 10px; }
+.schedule-section-heading { font: 700 1.15rem/1.2 var(--font-display); margin-bottom: 8px; }
+.schedule-archive { margin-top: 24px; }
+.schedule-day h3 { font: 650 1.02rem/1.2 var(--font-display); padding: 5px 0 10px; }
 .schedule-offline-note { margin-block: 0 14px; color: var(--muted); font-size: .86rem; }
 .visitor-shell .schedule-list { border-top: 1px solid var(--line); }
 .visitor-shell .schedule-card {

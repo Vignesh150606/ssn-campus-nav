@@ -2336,6 +2336,7 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
 .nav-gps-pill.warn {
   background: rgba(180, 83, 9, 0.75); /* amber-900 @ 75% — legible on both light and dark map tiles */
 }
+.nav-gps-retry { min-height: 44px; }
 
 /* ── Phase 6: Exit Navigation button ── */
 .nav-exit-btn {

@@ -183,7 +183,7 @@ export function LocationProvider({ children }) {
   const [fullEta, setFullEta]             = useState(null)
   const [recalculating, setRecalculating] = useState(false)
   const [recalcVersion, setRecalcVersion] = useState(0)
-  const [activeDestination, setActiveDestination] = useState(null) // {lat,lng,id} — state mirror of destRef, safe to read during render
+  const [activeDestination, setActiveDestination] = useState(null) // state mirror of destRef, safe to read during render
 
   // --- Dev-mode-only state ---
   const [useSimulatedGPS, setUseSimulatedGPS] = useState(false)
@@ -626,6 +626,8 @@ export function LocationProvider({ children }) {
         // without the user re-granting permission, so tracking really has
         // stopped and turning it off here is correct.
         if (err.code === 1) {
+          navigator.geolocation.clearWatch(watchId.current)
+          watchId.current = null
           setTracking(false)
           setPermissionDenied(true)
         }
@@ -691,12 +693,12 @@ export function LocationProvider({ children }) {
     setRecalculating(false)
   }, [stopRealWatch, stopAutoWalkInternal, showGuidance])
 
-  const setRoute = useCallback((path, destLat, destLng, destId) => {
+  const setRoute = useCallback((path, destLat, destLng, destId, eventInfo = null) => {
     // Protect the route synchronously, before React effects/GPS permission.
     window.dispatchEvent(new CustomEvent('campus:navigation-state', { detail: { active: true } }))
     stopAutoWalkInternal()
     routeRef.current  = path
-    destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null }
+    destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null, eventInfo }
     lastSnappedNodeRef.current = null
     lastSnappedAccuracyRef.current = null
     lastMatchIndexRef.current = null

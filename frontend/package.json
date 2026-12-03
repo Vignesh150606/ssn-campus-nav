@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test:map-motion": "node scripts/verify_map_motion.mjs",
     "test:campus-help": "node scripts/verify_campus_help.mjs",
+    "test:instincts-archive": "node scripts/verify_instincts_archive.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {

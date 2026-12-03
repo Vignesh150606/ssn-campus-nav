@@ -56,6 +56,7 @@ const expandedEvents = [
   event('medical-quiz', 'Medical Quiz', 'biomed-block', '15:00', '16:00'),
   event('paper-presentation', 'Paper Presentation 2026', 'cse-block', '16:00', '17:00'),
   event('future-talk', 'Future Talk', 'cse-block', '16:00', '17:00', { date: '2026-12-20' }),
+  event('reels-of-fire', 'Reels of Fire', 'tcs-auditorium', '09:00', '11:00', { date: '2026-12-03' }),
 ]
 for (const test of cases) {
   const inputs = {

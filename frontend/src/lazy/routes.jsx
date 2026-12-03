@@ -2,9 +2,7 @@
 // W3: route-level lazy wrappers. main.jsx imports these instead of the pages
 // themselves, so the <Route element={<EventPage />}> lines stay untouched.
 //
-// Only routes worth a separate file are lazy. Each lazy chunk is one more
-// file for a new visitor, so tiny pages (EventsList, ~3 KB) stay in the
-// main bundle.
+// Keep event details, schedule data and Ask Campus out of the map entry.
 import { lazy, Suspense } from 'react'
 
 function RouteFallback() {
@@ -28,4 +26,5 @@ function lazyRoute(load) {
 }
 
 export const EventPage = lazyRoute(() => import('../pages/EventPage.jsx'))
+export const EventsList = lazyRoute(() => import('../pages/EventsList.jsx'))
 export const CampusHelp = lazyRoute(() => import('../campusHelp/CampusHelp.jsx'))
