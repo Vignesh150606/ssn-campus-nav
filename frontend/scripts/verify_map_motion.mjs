@@ -44,14 +44,52 @@ const page$ = fix => `<!doctype html><meta charset="utf-8"><meta name="viewport"
     const v = line._path.getPointAtLength(0), m = line._path.getScreenCTM(), r = markers[name]._icon.getBoundingClientRect()
     return Math.hypot(v.x * m.a + v.y * m.c + m.e - r.left - r.width / 2, v.x * m.b + v.y * m.d + m.f - r.top - r.height / 2)
   }
+  // Screen distance between the drawn end of the route and where its last coordinate belongs.
+  const endError = latlng => {
+    const v = line._path.getPointAtLength(line._path.getTotalLength()), m = line._path.getScreenCTM(), p = map.latLngToContainerPoint(latlng)
+    return Math.hypot(v.x * m.a + v.y * m.c + m.e - p.x, v.x * m.b + v.y * m.d + m.f - p.y)
+  }
+  const walkerGap = () => {
+    const a = markers.place._icon.getBoundingClientRect(), b = markers.walker._icon.getBoundingClientRect()
+    return Math.hypot(a.left - b.left, a.top - b.top)
+  }
   window.t = {
-    offset, zoom: () => map.getZoom(),
+    offset, walkerGap, zoom: () => map.getZoom(),
     // Pin a marker to the ground under a screen point; slip() is how far it has moved from a point.
     hold(x, y) { markers.held?.remove(); markers.held = dot(map.containerPointToLatLng([x, y]), 'held') },
     slip(x, y) { const r = markers.held._icon.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) },
     reset(bearing) { map.setBearing(bearing); map.setView([12.751, 80.196], 17, { animate: false }); line.setLatLngs([start, end]) },
     compass: bearing => map.setBearing(bearing),
     gpsTick: () => line.setLatLngs([start, [12.7516, 80.1968]]),
+    // A +/- zoom with a GPS fix landing mid-animation: route redraw plus camera follow.
+    // The follow aims 160 px down the screen, so the ground should only slide up to it.
+    zoomTick: (bearing, direction) => new Promise(resolve => {
+      window.t.reset(bearing)
+      const height = () => markers.place._icon.getBoundingClientRect().top
+      setTimeout(() => {
+        let target, midZoom, route = 0, walker = 0, thrownBack = 0, last = height()
+        const t0 = performance.now()
+        direction > 0 ? map.zoomIn() : map.zoomOut()
+        const frame = () => {
+          const elapsed = performance.now() - t0
+          if (!target && elapsed > 90) {
+            midZoom = !!map._animatingZoom
+            target = map.containerPointToLatLng([195, 540])
+            window.t.gpsTick()
+            map.panTo(target, { animate: true, duration: 0.65, easeLinearity: 0.5, noMoveStart: true })
+          }
+          route = Math.max(route, offset('place'))
+          walker = Math.max(walker, walkerGap())
+          const now = height()
+          if (target) thrownBack = Math.max(thrownBack, now - last)
+          last = now
+          if (elapsed < 1400) return requestAnimationFrame(frame)
+          const arrived = map.latLngToContainerPoint(target)
+          resolve({ midZoom, route, walker, thrownBack, short: Math.hypot(arrived.x - 195, arrived.y - 380), end: endError([12.7516, 80.1968]) })
+        }
+        requestAnimationFrame(frame)
+      }, 500)
+    }),
     turn: bearing => new Promise(resolve => {
       let place = 0, walker = 0
       const t0 = performance.now()
@@ -123,7 +161,7 @@ async function anchoredPinch({ page, cdp }, bearing, turnTo) {
   const slip = () => page.evaluate(([px, py]) => window.t.slip(px, py), [x, y])
   await page.evaluate(([px, py]) => window.t.hold(px, py), [x, y])
   await touch('touchStart', 50)
-  let held = 0
+  let held = 0, walker = 0
   for (const spread of [60, 70, 80, 90, 100]) {
     if (spread === 80 && turnTo !== undefined) {
       await page.evaluate(value => window.t.compass(value), turnTo)
@@ -134,11 +172,12 @@ async function anchoredPinch({ page, cdp }, bearing, turnTo) {
     await touch('touchMove', spread)
     await page.waitForTimeout(80)
     held = Math.max(held, await slip())
+    walker = Math.max(walker, await page.evaluate(() => window.t.walkerGap()))
   }
   assert.ok(await page.evaluate(() => window.t.zoom()) > 17.8, 'the synthetic pinch did not zoom the map')
   await touch('touchEnd')
   await page.waitForTimeout(600)
-  return { held, released: await slip() }
+  return { held, walker, released: await slip() }
 }
 
 const onRoute = (value, label) => assert.ok(value <= MAX_OFFSET_PX, `${label}: route is ${Math.round(value)} px off`)
@@ -158,8 +197,9 @@ try {
   }
   for (const [bearing, turnTo] of [[0], [140], [250], [140, 175]]) {
     const label = `pinch at bearing ${bearing}` + (turnTo === undefined ? '' : ` turning to ${turnTo}`)
-    const { held, released } = await anchoredPinch(fixed, bearing, turnTo)
+    const { held, walker, released } = await anchoredPinch(fixed, bearing, turnTo)
     underFingers(held, label + ' (fingers down)')
+    assert.ok(walker <= MAX_OFFSET_PX, `${label}: walker dot lagged ${Math.round(walker)} px`)
     underFingers(released, label + ' (released)')
   }
   for (const [from, to] of [[0, 90], [350, 10]]) {
@@ -170,6 +210,16 @@ try {
     onRoute(result.walker, `turn ${from} to ${to}, walker dot`)
     assert.ok(Math.abs(result.bearing - to) < 0.01, `turn ${from} to ${to} ended at ${result.bearing}`)
     assert.equal(result.turning, false, 'map-turning must clear after a turn')
+  }
+  for (const [bearing, direction] of [[0, 1], [0, -1], [140, 1], [140, -1]]) {
+    const label = `zoom ${direction > 0 ? 'in' : 'out'} at bearing ${bearing} with a GPS fix`
+    const result = await fixed.page.evaluate(args => window.t.zoomTick(...args), [bearing, direction])
+    assert.ok(result.midZoom, `${label}: the fix did not land during the zoom animation`)
+    onRoute(result.route, label)
+    assert.ok(result.walker <= MAX_OFFSET_PX, `${label}: walker dot ran ${Math.round(result.walker)} px from the map`)
+    assert.ok(result.end <= MAX_OFFSET_PX, `${label}: new route end was drawn ${Math.round(result.end)} px off`)
+    assert.ok(result.thrownBack <= 2 * MAX_OFFSET_PX, `${label}: view thrown back ${Math.round(result.thrownBack)} px`)
+    assert.ok(result.short <= MAX_OFFSET_PX, `${label}: camera follow ended ${Math.round(result.short)} px short`)
   }
   assert.deepEqual(fixed.errors, [])
   await fixed.context.close()
@@ -182,9 +232,13 @@ try {
   const rotated = await anchoredPinch(unfixed, 140)
   console.log('control (no fix): ground under the fingers moved ' + Math.round(rotated.held) + ' px on a rotated map')
   assert.ok(rotated.held > 4 * MAX_OFFSET_PX, `control did not reproduce the rotated pinch jump (${Math.round(rotated.held)} px); revisit steadyMotion.js`)
+  const zoomed = await unfixed.page.evaluate(() => window.t.zoomTick(0, 1))
+  console.log(`control (no fix): zoom + GPS fix left the route ${Math.round(zoomed.route)} px off, threw the view back ${Math.round(zoomed.thrownBack)} px, follow ended ${Math.round(zoomed.short)} px short`)
+  assert.ok(zoomed.midZoom && [zoomed.route, zoomed.thrownBack, zoomed.short].every(value => value > 4 * MAX_OFFSET_PX),
+    'control did not reproduce the zoom + GPS fault; revisit steadyMotion.js')
   await unfixed.context.close()
 
-  console.log('PASS: route stays on the map through pinch (with compass and GPS updates) and turns; pinching a rotated map holds the ground under the fingers; unfixed controls reproduce both faults')
+  console.log('PASS: route stays on the map through pinch (with compass and GPS updates), turns, and +/- zoom with a GPS fix; pinching a rotated map holds the ground under the fingers; unfixed controls reproduce the faults')
 } finally {
   await browser?.close()
   server.close()

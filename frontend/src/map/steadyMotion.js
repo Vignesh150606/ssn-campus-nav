@@ -1,7 +1,7 @@
 /**
- * Three corrections to Leaflet + leaflet-rotate so the map and route stay put
- * while the walker pinches or turns. Call once, after importing leaflet-rotate
- * and before the first map is created.
+ * Corrections to Leaflet + leaflet-rotate so the map, route and walker dot stay
+ * together while the walker pinches, zooms or turns. Call once, after
+ * importing leaflet-rotate and before the first map is created.
  */
 const TURN_MS = 200
 // Below this the user dot barely moves, so it keeps its GPS glide.
@@ -81,5 +81,44 @@ export function installSteadyMotion(L) {
         delete map.mouseEventToContainerPoint
       }
     }
+  })
+
+  // 4. A +/- zoom, or the settle after a pinch, is a quarter-second CSS animation
+  //    with Leaflet already holding the target zoom. A GPS fix in that window
+  //    drew the route at the wrong scale, and the camera follow it started was
+  //    thrown back when the zoom landed. Hold both until then: Leaflet redraws
+  //    every path from its newest points on zoomend.
+  const drawPath = L.SVG.prototype._updatePath
+  L.SVG.include({
+    _updatePath(layer) {
+      if (!this._map?._animatingZoom) drawPath.call(this, layer)
+    },
+  })
+  const slide = L.Map.prototype._tryAnimatedPan
+  L.Map.include({
+    _tryAnimatedPan(center, options) {
+      if (!this._animatingZoom) return slide.call(this, center, options)
+      const alreadyWaiting = !!this._heldPan
+      this._heldPan = [center, options] // only the newest follow matters
+      if (!alreadyWaiting) {
+        this.once('zoomend', () => {
+          const held = this._heldPan
+          this._heldPan = null
+          if (this._mapPane) this.panTo(...held)
+        })
+      }
+      return true
+    },
+  })
+
+  // 5. The walker dot glides between GPS fixes. That glide has to stop while
+  //    fingers pinch, but on an animated zoom the dot must share Leaflet's own
+  //    animation, or it jumps ahead of the map.
+  L.Map.addInitHook(function () {
+    const glide = transition => {
+      for (const dot of this._container.getElementsByClassName('user-marker-icon')) dot.style.transition = transition
+    }
+    this.on('zoomstart', () => glide('none'))
+    this.on('zoomanim zoomend', () => glide(''))
   })
 }

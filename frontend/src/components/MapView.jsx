@@ -338,19 +338,6 @@ function UserLocationMarker({ position, acquiring, heading }) {
     rotateEl.style.transform = `rotate(${heading}deg)`
   }, [heading])
 
-  // Don't fight the map's own zoom animation — a marker gliding on its
-  // own transition WHILE Leaflet is separately animating the zoom looks
-  // detached/floaty. Snap position instantly during a zoom, resume
-  // transitioning once it settles.
-  useEffect(() => {
-    if (!map) return
-    const disable = () => { const e = markerRef.current?.getElement(); if (e) e.style.transition = 'none' }
-    const enable  = () => { const e = markerRef.current?.getElement(); if (e) e.style.transition = '' }
-    map.on('zoomstart', disable)
-    map.on('zoomend', enable)
-    return () => { map.off('zoomstart', disable); map.off('zoomend', enable) }
-  }, [map])
-
   useEffect(() => () => { markerRef.current?.remove() }, [map])
 
   return null
