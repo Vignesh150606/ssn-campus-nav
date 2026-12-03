@@ -60,7 +60,7 @@ Before every commit that touches code:
 1. Repo root: `python3 backend/scripts/route_quality_test.py 200` (expect 400/400).
 2. `frontend/`: `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`. Full `npm.cmd run test:parity` (expect 0 mismatches) only under the Parity policy below.
 3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`. After a basemap change also `node scripts/render_tiles.mjs --check` and `node scripts/verify_basemap_contrast.mjs`.
-4. Frontend changes also: `npm.cmd run lint`.
+4. Frontend changes also: `npm.cmd run lint`. After a change to `MapView.jsx`, `src/map/`, map CSS or a Leaflet version: `npm.cmd run test:map-motion` (needs Playwright).
 
 ### Parity policy
 
@@ -132,4 +132,4 @@ Verify with `git log` and `git status`; do not trust this list over the repo.
 
 ## Pointers
 
-[README.md](README.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/CAPACITY.md](docs/CAPACITY.md) · [docs/PUBLISHING.md](docs/PUBLISHING.md) · [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) · [docs/FEST_READINESS.md](docs/FEST_READINESS.md) · [docs/LOCAL_NAVIGATION.md](docs/LOCAL_NAVIGATION.md) · [tools/basemap/README.md](tools/basemap/README.md)
+[README.md](README.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/NEXT_GOALS.md](docs/NEXT_GOALS.md) · [docs/CAPACITY.md](docs/CAPACITY.md) · [docs/PUBLISHING.md](docs/PUBLISHING.md) · [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) · [docs/FEST_READINESS.md](docs/FEST_READINESS.md) · [docs/LOCAL_NAVIGATION.md](docs/LOCAL_NAVIGATION.md) · [tools/basemap/README.md](tools/basemap/README.md)
