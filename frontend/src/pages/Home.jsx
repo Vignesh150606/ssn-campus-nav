@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { subscribe as subscribeSnapshot } from '../data/dataClient'
-import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
 import MapView from '../components/MapView'
 import SearchBar from '../components/SearchBar'
 import CategoryChips from '../components/CategoryChips'
@@ -539,8 +539,9 @@ export default function Home() {
     if (!loc || !loc.id || deepLinkConsumedRef.current) return
     if (locations.length === 0 && !loadError) return // still loading — wait
     deepLinkConsumedRef.current = true
-    // Clear the state so a back-navigation doesn't re-trigger this
-    window.history.replaceState({}, '')
+    // Clear the consumed payload through React Router so the history entry
+    // keeps its index and Back can return to the screen that opened it.
+    navigate('/', { replace: true, state: null })
     handleDirections(loc)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locations, loadError])
@@ -639,15 +640,17 @@ export default function Home() {
   queryRef.current = query
 
   useEffect(() => {
-    const escapable = !navMode && !previewActive &&
-      (browseSheet.tier !== 'collapsed' || query.trim().length > 0)
+    const fromDirections = Boolean(routerLocation.state?.deepLinkLocation)
+    const viewingPlace = Boolean(routerLocation.state?.mapFocusLocation)
+    const escapable = !navMode && !previewActive && !fromDirections &&
+      (query.trim().length > 0 || (!viewingPlace && browseSheet.tier !== 'collapsed'))
     if (escapable && !backGuardArmedRef.current) {
       backGuardArmedRef.current = true
       window.history.pushState({ ...window.history.state, __searchGuard: true }, '')
     } else if (!escapable) {
       backGuardArmedRef.current = false
     }
-  }, [navMode, previewActive, browseSheet.tier, query])
+  }, [navMode, previewActive, browseSheet.tier, query, routerLocation.state])
 
   useEffect(() => {
     const onPopState = () => {
@@ -990,7 +993,9 @@ export default function Home() {
       >
         <MapView
           locations={locations}
-          destinationId={destination}
+          center={routerLocation.state?.mapFocusLocation ?
+            [routerLocation.state.mapFocusLocation.lat, routerLocation.state.mapFocusLocation.lng] : undefined}
+          destinationId={destination || routerLocation.state?.mapFocusLocation?.id}
           routePath={displayRoutePath}
           // MapView treats a non-empty remainingPath as "actively navigating"
           // and switches from the violet dashed *preview* line to the solid
@@ -1223,11 +1228,23 @@ export default function Home() {
                 tabIndex={-1}
               >
                 {searchResults === null && (
-                  <NearbyFacilities locations={locations} fromLat={refLat} fromLng={refLng} onNavigate={handleDirections} />
+                  <>
+                    <Link className="ask-campus-entry" to="/help">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                        <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3A7.5 7.5 0 1 1 20 11.5Z" />
+                        <path d="M10 11.5h5" strokeLinecap="round" />
+                      </svg>
+                      Ask Campus
+                    </Link>
+                    <NearbyFacilities locations={locations} fromLat={refLat} fromLng={refLng} onNavigate={handleDirections} />
+                  </>
                 )}
                 {loadError && <div className="state-message">{loadError}</div>}
                 {!loadError && listItems.length === 0 && query.trim() && (
-                  <div className="state-message">No places found. Try a building, department, or landmark.</div>
+                  <div className="state-message">
+                    <p>No places found.</p>
+                    <Link className="ask-campus-entry" to="/help" state={{ question: query }}>Ask Campus about this</Link>
+                  </div>
                 )}
                 {listItems.map(loc => (
                   <LocationCard key={loc.id} location={loc}

@@ -333,6 +333,42 @@ try {
     await page.getByText(eventName, { exact: true }).waitFor()
     await during(page, 31_000, tick => tick(31_000))
   })
+  await run('campusHelp', async () => {
+    async function ask(question) {
+      await page.getByRole('textbox', { name: 'Ask a campus question' }).fill(question)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+    }
+    await page.locator('.app-header .brand').click()
+    await page.getByRole('link', { name: 'Ask Campus', exact: true }).click()
+    await page.getByRole('heading', { name: 'Ask Campus' }).waitFor()
+    // Use the fixture's name so this check also works after the event ends.
+    await ask('When is ' + eventName + '?')
+    await page.getByRole('heading', { name: eventName, exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Details for ' + eventName, exact: true }).waitFor()
+
+    await context.setOffline(true)
+    try {
+      await page.reload()
+      await page.getByRole('heading', { name: 'Ask Campus' }).waitFor()
+      // Clear the saved conversation so an old answer cannot satisfy the
+      // assertion that a freshly opened offline page can read its schedule.
+      await page.getByRole('button', { name: 'Clear chat' }).click()
+      await ask('Where is ' + eventName + '?')
+      await page.getByRole('heading', { name: eventName, exact: true }).waitFor()
+      await ask('main auditorium enga irukku')
+      await page.getByRole('link', { name: 'Navigate to Main Auditorium', exact: true }).click()
+      await page.getByRole('button', { name: 'Start Navigation', exact: true }).first().waitFor()
+      await page.goBack()
+      await page.getByRole('heading', { name: 'Ask Campus' }).waitFor()
+      await page.getByRole('link', { name: 'Navigate to Main Auditorium', exact: true }).waitFor()
+      await page.getByRole('heading', { name: eventName, exact: true }).waitFor()
+      await ask('Report a problem')
+      await page.getByText('The report form is not available yet.', { exact: true }).waitFor()
+      assert.equal(await page.getByRole('link', { name: 'Open report form' }).count(), 0)
+    } finally {
+      await context.setOffline(false)
+    }
+  })
   await run('eventQr', async () => {
     await responseTo(page, 'GET', '/api/events/' + eventId + '/qr', async () => {
       await page.goto(fixture.origin + '/event/' + eventId)

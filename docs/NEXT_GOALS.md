@@ -16,14 +16,10 @@ Owner will send screenshots. Create the events one by one with time and place, w
 - Sponsor logos: same-origin static assets only, small WebP/PNG/SVG, with alt text; confirm the sponsors have approved use. No hotlinked images.
 - Decide whether events ship baked (static) or through the admin publish flow (docs/PUBLISHING.md); never put unapproved or contact data in public files.
 
-## 4. Offline college chatbot (Codex)
-A static chatbot that answers questions about the college and works offline. No Worker calls, no external AI API, no third-party hosts.
-- Runs fully on the device from static data shipped with the app (venues, departments, schedule, facilities, menus, FAQs). Planned approach: an offline intent classifier with retrieval over that data, English and Tanglish (see AGENTS.md "Later").
-- Answers must come only from the shipped data. When unsure it says so and points to a person or place, never invents facts.
-- Navigation answers hand over to the existing Start navigation button.
-- A "Report a problem" entry links to an external Google Form; no in-app submission.
-- Keep the bundle small, cache it through the service worker, and add a check to the network budget (0 Worker calls, 0 third-party requests).
-- Define how it is tested: a fixed list of questions with expected answers, run offline.
+## 4. Ask Campus
+Ask Campus handles campus questions in common English and Tanglish phrasing. It reads saved places, facilities, events, menus and closures in the browser. Navigate opens the existing route preview. The network gate covers offline use and the trip back to the chat.
+- Pending: owner-verified FAQs and accessibility details, the Google Form URL for "Report a problem", and real-phone testing.
+- Run the fixed question suite with `npm.cmd run test:campus-help` from `frontend/`. Reassess a classifier only if real questions expose gaps the current matching cannot handle reliably.
 
 ## 5. Live navigation behaviour in Leaflet (Claude)
 Two problems seen while navigating:

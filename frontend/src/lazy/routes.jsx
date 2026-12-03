@@ -28,3 +28,4 @@ function lazyRoute(load) {
 }
 
 export const EventPage = lazyRoute(() => import('../pages/EventPage.jsx'))
+export const CampusHelp = lazyRoute(() => import('../campusHelp/CampusHelp.jsx'))

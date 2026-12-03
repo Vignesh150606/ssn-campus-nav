@@ -66,13 +66,14 @@ function AppHeader({ theme, toggleTheme, showInstall, canInstall }) {
 
 export default function App() {
   const [theme, toggleTheme] = useTheme()
+  const { pathname } = useLocation()
   return (
     <div className="app-shell visitor-shell">
       <InstallPrompt>
         {install => <AppHeader theme={theme} toggleTheme={toggleTheme} {...install} />}
       </InstallPrompt>
       <main className="app-main"><Outlet /></main>
-      <DevLocationPanel />
+      {pathname !== '/help' && <DevLocationPanel />}
     </div>
   )
 }

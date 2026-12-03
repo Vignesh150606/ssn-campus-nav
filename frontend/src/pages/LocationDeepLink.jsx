@@ -10,11 +10,13 @@
  * if the location is unknown it drops them to the home page gracefully.
  */
 import { useEffect, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { getLocation } from '../api'
 
 export default function LocationDeepLink() {
   const { locationId } = useParams()
+  const [params] = useSearchParams()
+  const viewOnly = params.get('view') === 'map'
   const navigate = useNavigate()
   const [error, setError] = useState(null)
 
@@ -24,14 +26,14 @@ export default function LocationDeepLink() {
       .then((loc) => {
         // Navigate to home with the location in router state so Home.jsx
         // can pick it up via useEffect and open the preview sheet.
-        navigate('/', { replace: true, state: { deepLinkLocation: loc } })
+        navigate('/', { replace: true, state: viewOnly ? { mapFocusLocation: loc } : { deepLinkLocation: loc } })
       })
       .catch(() => {
         setError(true)
         setTimeout(() => navigate('/', { replace: true }), 2000)
       })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationId])
+  }, [locationId, viewOnly])
 
   return (
     <div style={{

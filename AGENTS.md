@@ -61,10 +61,11 @@ Before every commit that touches code:
 2. `frontend/`: `npm.cmd run build:cloudflare`, `npm.cmd run test:cloudflare`. Full `npm.cmd run test:parity` (expect 0 mismatches) only under the Parity policy below.
 3. `frontend/`: `node scripts/verify_pwa.mjs`, `node scripts/verify_release_snapshot.mjs`, `node scripts/verify_network_budget.mjs`. After a basemap change also `node scripts/render_tiles.mjs --check` and `node scripts/verify_basemap_contrast.mjs`.
 4. Frontend changes also: `npm.cmd run lint`. After a change to `MapView.jsx`, `src/map/`, map CSS or a Leaflet version: `npm.cmd run test:map-motion` (needs Playwright).
+5. Ask Campus changes also: `npm.cmd run test:campus-help` for the golden questions.
 
 ### Parity policy
 
-Last full parity pass: commit `3acce1c` (306,734 cases, 0 mismatches). Run full parity only when a file in the routing surface changes: `backend/utils/router.py`, `frontend/src/offline/offlineRouter.js`, `backend/data/walkway_graph.json`, `backend/data/road_segments.json`, `backend/data/locations.json`, `frontend/public/data/graph.json`, `scripts/routing_parity/`, `backend/scripts/{build_walkway_graph,route_quality_test}.py`, or the `baked-graph-consistency` block in `frontend/vite.config.js`. Otherwise run route quality (200), build, Worker tests, PWA, release guard and the network budget. Run full parity once before each release or merge to the production branch, never per commit during UI work, and record the commit it passed on here.
+Last full parity pass: Ask Campus release candidate based on `06b7d33` (307,374 cases, 0 mismatches). Run full parity only when a file in the routing surface changes: `backend/utils/router.py`, `frontend/src/offline/offlineRouter.js`, `backend/data/walkway_graph.json`, `backend/data/road_segments.json`, `backend/data/locations.json`, `frontend/public/data/graph.json`, `scripts/routing_parity/`, `backend/scripts/{build_walkway_graph,route_quality_test}.py`, or the `baked-graph-consistency` block in `frontend/vite.config.js`. Otherwise run route quality (200), build, Worker tests, PWA, release guard and the network budget. Run full parity once before each release or merge to the production branch, never per commit during UI work, and record the commit it passed on here.
 
 Docs-only commits need only a link check. Basemap regeneration (`prepare_basemap.mjs`, `render_tiles.mjs --check`) is described in [tools/basemap/README.md](tools/basemap/README.md).
 
@@ -127,7 +128,7 @@ Verify with `git log` and `git status`; do not trust this list over the repo.
 - The committed `frontend/public/data/version.json` is sequence 2 with `allowEmpty: true` and 0 events. It passes the release guard but is not a real publication. The real first snapshot is still to publish.
 - UNVERIFIED: final full parity run on the last pushed commit; Cloudflare build result for pushed `main`.
 - Open: real-phone test (GPS, compass, offline routing, schedule age, tiles, exit navigation); deploy at least 3 days before the fest (legacy clients poll the Worker at the old rate until they update); confirm `backend/.env` is untracked (it is not in `git ls-files`), rotate any real credentials, delete retired provider projects; fest-day runbook (publishers, closure process, 05:30 IST reset checklist); measure real deploy time (closure latency = deploy time + up to one poll interval).
-- Later: chatbot (offline intent classifier, Tanglish + English) with a "Report a problem" entry that links to an external Google Form, no in-app submission; drop the feedback table; remove `/snapshots/*`.
+- Ask Campus runs in the visitor's browser from saved public campus data and keeps up to 20 turns in the current tab. The report form and college FAQ are pending owner-supplied content. Later: drop the feedback table and remove `/snapshots/*`.
 - Owner-deferred decisions: closure-latency target, named publishers, code review.
 
 ## Pointers

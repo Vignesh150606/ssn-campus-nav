@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 import Home from './pages/Home.jsx'
-import { EventPage } from './lazy/routes.jsx'
+import { CampusHelp, EventPage } from './lazy/routes.jsx'
 import { registerSW } from 'virtual:pwa-register'
 import { watchCampusWorker } from './pwa/updateGuards.js'
 import EventsList from './pages/EventsList.jsx'
@@ -38,6 +38,7 @@ createRoot(document.getElementById('root')).render(
                 <Route path="event/:eventId" element={<EventPage />} />
                 <Route path="location/:locationId" element={<LocationDeepLink />} />
                 <Route path="events" element={<EventsList />} />
+                <Route path="help" element={<CampusHelp />} />
               </Route>
             </Routes>
           </BrowserRouter>

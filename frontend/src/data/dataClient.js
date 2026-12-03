@@ -12,6 +12,7 @@ import { cacheBundleResource, getCachedBundleResource, setNavigationStatus,
   reportBackendReachability, reportPublicReachability, reportSynchronizationFailure } from '../offline/offlineBundle'
 import { loadGraph } from '../routing/graphData'
 import { idbUpdate, STORE_BUNDLE_CACHE } from '../offline/db'
+import { campusDay } from '../utils/campusDate.js'
 
 const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/, '')
 const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
@@ -581,6 +582,19 @@ export async function getSchedule({ fest, date } = {}) {
   return list
 }
 
+/** Ask Campus reads the public cache without starting a refresh or a live API request. */
+export async function getSavedCampusContent() {
+  if (!mem.schedule || !mem.menus) await hydrateBundle()
+  return {
+    places: mem.locations?.data || [],
+    schedule: mem.schedule?.data,
+    menus: mem.menus?.data,
+    menuCoverage: mem.menus?.meta || {},
+    closures: mem.closures?.data,
+    savedAt: mem.schedule?.fetchedAt || mem.closures?.fetchedAt || 0,
+  }
+}
+
 /** Same object as GET /api/events/{id}: location is the full venue row. 404 error if unknown. */
 export async function getEvent(id, { refresh = false } = {}) {
   // An explicit Retry bypasses the memory TTL, but still obeys the cached-data
@@ -610,11 +624,9 @@ export async function getMenus() {
   return clone((await load('menus')).data)
 }
 
-const utcToday = () => new Date().toISOString().slice(0, 10)
-
 /** Same result/rejection as GET /api/locations/{id}/menu: a menu row, or an Error with .status 404. */
 export async function getVenueMenu(venueId, date) {
-  const d = date || utcToday()
+  const d = date || campusDay()
   let st
   try { st = await load('menus') } catch { st = null }
   const coversDate = state => {

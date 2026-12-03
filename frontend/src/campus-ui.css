@@ -244,6 +244,19 @@ html.app-navmode .install-banner { display: none; }
   box-shadow: none;
 }
 .visitor-shell .location-card:active { transform: none; }
+.visitor-shell .ask-campus-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  margin-bottom: 8px;
+  border-radius: 22px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 650;
+}
+.ask-campus-entry svg { width: 20px; height: 20px; color: var(--brand); }
 .visitor-shell .facility-card {
   padding: 6px 0;
   background: transparent;
