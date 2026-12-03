@@ -64,6 +64,7 @@ Before every commit that touches code:
 5. After Ask Campus changes: `npm.cmd run test:campus-help` and `node scripts/verify_campus_help_ui.mjs` (needs Playwright and the Cloudflare build).
 6. After schedule or event-page changes: `npm.cmd run test:instincts-archive` (needs Playwright and the Cloudflare build).
 7. After menu or poster changes: `npm.cmd run test:static-menus` and `npm.cmd run test:static-posters` (same needs).
+8. After admin console, admin Worker or snapshot-refresh changes: `npm.cmd run test:admin-entry` and `npm.cmd run test:event-freshness` (same needs).
 
 ### Parity policy
 

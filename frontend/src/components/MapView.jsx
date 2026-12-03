@@ -736,14 +736,23 @@ function FitToRoute({ path, topInset, viewportHeight }) {
   const map = useMap()
   useEffect(() => {
     if (!viewportHeight || !(path?.length >= 2)) return
-    map.invalidateSize({ pan: false })
     const bounds = L.latLngBounds(path.map(p => [p.lat, p.lng]))
     if (topInset == null) {
+      map.invalidateSize({ pan: false })
       map.fitBounds(bounds, { padding: [60, 60] })
       return
     }
-    const padding = Math.max(4, Math.min(24, Math.floor(map.getSize().y / 6)))
-    map.fitBounds(bounds, { padding: [24, padding], animate: false })
+    // Resizing can start a bounds-correction pan from the old center. Keep
+    // that pan from restarting while fitBounds stops it and frames the route.
+    const campusBounds = map.options.maxBounds
+    if (campusBounds) map.setMaxBounds(null)
+    try {
+      map.invalidateSize({ pan: false })
+      const padding = Math.max(4, Math.min(24, Math.floor(map.getSize().y / 6)))
+      map.fitBounds(bounds, { padding: [24, padding], animate: false })
+    } finally {
+      if (campusBounds) map.setMaxBounds(campusBounds)
+    }
   }, [path, map, topInset, viewportHeight])
   return null
 }

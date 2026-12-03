@@ -18,6 +18,8 @@
     "test:instincts-archive": "node scripts/verify_instincts_archive.mjs",
     "test:static-menus": "node scripts/verify_static_menus.mjs",
     "test:static-posters": "node scripts/verify_static_posters.mjs",
+    "test:admin-entry": "node scripts/verify_admin_entry.mjs",
+    "test:event-freshness": "node scripts/verify_event_freshness.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {

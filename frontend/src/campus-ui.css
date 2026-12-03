@@ -15,6 +15,7 @@
 [data-theme="dark"] .visitor-shell {
   --surface-subtle: #26272b;
   --chrome-shadow: 0 2px 12px rgba(0, 0, 0, .24);
+  --sheet-radius: 28px;
   --action-bg: #9ac6ff;
   --action-hover: #b8d7ff;
   --action-ink: #10263e;
@@ -204,6 +205,69 @@ html.app-navmode .install-banner { display: none; }
 }
 .visitor-shell .results-sheet .route-preview-close { min-height: 44px; min-width: 44px; }
 
+.visitor-shell:has(.route-preview-active) .app-header { display: none; }
+/* Use the saved basemap's ground color between loaded tiles and at its edge. */
+.route-preview-active > .map-layer .leaflet-container { background: #f2efe9; }
+.preview-sheet-controls {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  padding-inline: 6px;
+}
+.preview-sheet-controls .nav-sheet-grip {
+  grid-column: 2;
+  min-height: 44px;
+}
+.preview-sheet-close {
+  grid-column: 3;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--ink-2);
+  background: transparent;
+  border-radius: 50%;
+}
+.preview-sheet-close:hover { background: var(--ring); }
+.route-preview-active .preview-collapsed-row {
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 8px;
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+.route-preview-active .preview-collapsed-start-btn { padding: 8px 12px; font-size: .875rem; }
+.route-preview-active .route-preview-dest {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.preview-collapsed-info .route-preview-dest {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-trip-summary {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.35;
+}
+.preview-trip-summary span { display: block; }
+.preview-menu-photo, .preview-notice { margin: 0 16px 8px; }
+.preview-mode > :is(.preview-menu-photo, .preview-notice) { width: min(calc(100% - 32px), 728px); margin-inline: auto; }
+.preview-notice { color: var(--warning-ink); font-size: .8125rem; line-height: 1.35; }
+.preview-notice[role="alert"] { color: var(--danger); }
+.preview-notice button {
+  margin-inline-start: 8px;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--brand-strong);
+  background: transparent;
+  font-weight: 650;
+}
+.route-preview-active .route-preview-btn:disabled { opacity: .55; }
+
 .visitor-shell .results-sheet, .visitor-shell .nav-bottom-sheet {
   background: var(--surface);
   backdrop-filter: none;
@@ -288,10 +352,17 @@ html.app-navmode .install-banner { display: none; }
 .visitor-shell .nav-turn-compact-label { white-space: normal; }
 [data-theme="dark"] .visitor-shell :is(.results-sheet, .nav-bottom-sheet) {
   background: var(--elevated);
-  border-radius: 28px 28px 0 0;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
   box-shadow: 0 -2px 12px rgba(0, 0, 0, .15);
 }
 [data-theme="dark"] .visitor-shell .results-sheet.empty { box-shadow: none; }
+/* Paint past the lower edge into the curved corners without resizing Leaflet. */
+[data-theme="dark"] .visitor-shell .home:has(> .browse-mode:not(.empty)) > .map-layer {
+  clip-path: inset(0 0 calc(-1 * var(--sheet-radius)));
+}
+[data-theme="dark"] .visitor-shell .home:has(> .browse-mode:not(.empty)) > .map-layer > .leaflet-container {
+  overflow: visible;
+}
 [data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(max-content, 1fr));

@@ -25,6 +25,9 @@ export default function RoutePreviewPanel({
   onSelectRoute,
   loading,
   error,
+  warning,
+  outsideCampus,
+  onLocationRetry,
   onPreview,
   onStart,
   onCancel,
@@ -36,15 +39,18 @@ export default function RoutePreviewPanel({
   return (
     <div className="route-preview-panel">
       <div className="route-preview-header">
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="route-preview-label">Destination</div>
-          <div className="route-preview-dest">{displayLocationName(destination)}</div>
-        </div>
-        <button className="route-preview-close" onClick={onCancel} aria-label="Cancel">✕</button>
+        <h2 className="route-preview-dest">{displayLocationName(destination)}</h2>
       </div>
 
       {loading && <SkeletonRoutePreview />}
       {error && <div className="state-message" style={{ color: 'var(--danger)' }}>{error}</div>}
+      {warning && <p className="preview-notice" role="status">{warning}</p>}
+      {onLocationRetry && (
+        <div className="preview-notice" role="status">
+          Location access is off
+          <button type="button" onClick={onLocationRetry}>Retry</button>
+        </div>
+      )}
 
       {/* Defensive fallback: none of the three states above should ever
           all be false/null/false at once now that handleDirections in
@@ -85,10 +91,11 @@ export default function RoutePreviewPanel({
               {formatDistance(active.distanceM)}
             </div>
             <div>
-              <span className="meta-label">ETA</span>
-              {active.etaMinutes} min
+              <span className="meta-label">Walk time</span>
+              {Math.max(1, Math.round(active.etaMinutes))} min
             </div>
           </div>
+          {active.fromGate && <p className="preview-trip-summary">From Main Gate</p>}
 
           {active.landmarks?.length > 0 && (
             <div className="route-preview-landmarks">
@@ -105,10 +112,10 @@ export default function RoutePreviewPanel({
 
           <div className="route-preview-actions">
             <button className="route-preview-btn secondary" onClick={onPreview}>
-              Preview Route
+              Back to map
             </button>
-            <button className="route-preview-btn primary" onClick={onStart}>
-              Start Navigation
+            <button className="route-preview-btn primary" onClick={onStart} disabled={outsideCampus}>
+              {outsideCampus ? 'Start on campus' : 'Start Navigation'}
             </button>
           </div>
         </>

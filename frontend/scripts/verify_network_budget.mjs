@@ -326,6 +326,8 @@ try {
   await run('location', async () => {
     await page.goto(fixture.origin + '/location/main-canteen')
     await page.getByRole('button', { name: 'Start Navigation', exact: true }).first().waitFor()
+    await page.getByRole('button', { name: 'Close route preview' }).click()
+    await page.getByRole('textbox', { name: 'Search campus' }).waitFor()
   })
   await run('scheduleClosures', async () => {
     await expectClosure(page)

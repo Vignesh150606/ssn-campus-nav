@@ -36,12 +36,15 @@ import { computeUpcomingTurn, computeAllTurns, haversine } from '../utils/geo'
 import { displayLocationName } from '../constants'
 import { useDraggableSheet } from '../hooks/useDraggableSheet'
 import VenueMenuCard from '../components/VenueMenuCard'
+import { foodMenus } from '../data/foodMenus'
+import basemap from '../map/campusBasemap.json'
 import { track } from '../analytics/analyticsClient'
 
 const SHEET_HEIGHT = 38
 const CONTROL_GAP = 8
 const ENTRY_ID     = 'main-gate'
 const ARRIVED_DIST_M = 20
+const [CAMPUS_SOUTH, CAMPUS_WEST, CAMPUS_NORTH, CAMPUS_EAST] = basemap.bounds
 
 // ── Turn display helpers ────────────────────────────────────────────────────
 function turnIcon(dir) {
@@ -211,18 +214,18 @@ export default function Home() {
   useEffect(() => {
     const home = homeRef.current
     const overlay = searchOverlayRef.current
-    if (!home || !overlay) return
+    if (!home) return
     const resize = new ResizeObserver(() => {
       const height = home.clientHeight
-      const topInset = Math.ceil(overlay.getBoundingClientRect().bottom - home.getBoundingClientRect().top)
+      const topInset = overlay ? Math.ceil(overlay.getBoundingClientRect().bottom - home.getBoundingClientRect().top) : 0
       setMapLayout(prev => prev?.height === height && prev.topInset === topInset ? prev : { height, topInset })
     })
     // The home box shrinks when an install banner appears. The overlay can
     // grow independently when permissions, filters, or road notices change.
     resize.observe(home)
-    resize.observe(overlay)
+    if (overlay) resize.observe(overlay)
     return () => resize.disconnect()
-  }, [navMode])
+  }, [navMode, previewActive])
   const maxSheetPeek = mapLayout ? Math.max(0, mapLayout.height - mapLayout.topInset - CONTROL_GAP) : viewportH
   const focusedPlace = !navMode && !previewActive && !query.trim() ? routerLocation.state?.mapFocusLocation : null
 
@@ -286,17 +289,14 @@ export default function Home() {
   // needs a binary collapsed/expanded state, not three distinct tiers —
   // that keeps this a plain reuse of useDraggableSheet with zero changes
   // to the hook itself (Bug 3 says not to rebuild the draggable sheet).
-  // Priority 3 (Phase 4.2.3): collapsed peek bumped 132 → 160px — the old
-  // height was cramped even before Priority 9 added the inline food-menu
-  // line to this row; 160px gives both the dest/ETA/menu text stack and
-  // the Start Navigation button comfortable breathing room. Keep this in
-  // sync with the matching `calc(70vh - 160px)` fallback in index.css
-  // (.results-sheet.preview-mode) if it's ever changed again.
+  const previewHasMenu = Boolean(previewLoc && foodMenus[previewLoc.id])
+  const previewNotice = previewError || routeWarning || (gpsPermissionDenied ? 'Location access is off' : null)
+  const previewPeek = 112 + (previewHasMenu ? 50 : 0) + (previewNotice ? 52 : 0)
   const previewSheetPeeks = useMemo(() => ({
-    collapsed: Math.min(160, maxSheetPeek),
+    collapsed: Math.min(previewPeek, maxSheetPeek),
     half: Math.min(Math.round(viewportH * 0.7), maxSheetPeek),
     full: Math.min(Math.round(viewportH * 0.7), maxSheetPeek),
-  }), [viewportH, maxSheetPeek])
+  }), [viewportH, maxSheetPeek, previewPeek])
   const previewSheet = useDraggableSheet(previewSheetPeeks, 'collapsed', previewActive, undefined, false, true)
   // Every new route preview starts collapsed (peek) so the map — and the
   // route "Preview Route" just zoomed to — stays the primary focus; the
@@ -711,6 +711,11 @@ export default function Home() {
     : null
 
   // ── Handlers ──────────────────────────────────────────────────────────
+  const outsideCampus = Boolean(position && (
+    position.lat < CAMPUS_SOUTH || position.lat > CAMPUS_NORTH ||
+    position.lng < CAMPUS_WEST || position.lng > CAMPUS_EAST
+  ))
+
   function selectDestination(loc) {
     if (!navMode && ['food', 'dining'].includes(loc.category)) handleDirections(loc)
     else setDestination(loc.id)
@@ -737,17 +742,18 @@ export default function Home() {
     setPreviewError(null)
     setPreviewLoading(true)
     setPreviewRoutes(null)
+    setRoutePath(null)
     setRouteWarning(null)
     setRouteError(null)
     try {
-      const usedFallback = !(tracking && position)
+      const usedFallback = !tracking || !position || outsideCampus
       routeFromFallbackRef.current = usedFallback
       const r = usedFallback
         ? await getRoute(ENTRY_ID, loc.id)
         : await getRouteFromCoords(position.lat, position.lng, loc.id, accuracy)
       if (previewRequestIdRef.current !== requestId) return // superseded — discard
       const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, loc.id])
-      setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks }])
+      setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: usedFallback }])
       setRoutePath(r.path)
       setRouteDist(r.distance_m)
       setRouteEta(r.eta_minutes)
@@ -765,7 +771,7 @@ export default function Home() {
   }
 
   function handleStartNavigation() {
-    if (!previewLoc || !routePath) return
+    if (!previewLoc || !routePath || outsideCampus) return
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
     voice.resetForNewRoute()
     setRoute(routePath, previewLoc.lat, previewLoc.lng, previewLoc.id)
@@ -821,7 +827,7 @@ export default function Home() {
   // fallback, re-request it from the real position. This is event-driven
   // off the position update itself — no guessed delay, no polling.
   useEffect(() => {
-    if (!position || !routeFromFallbackRef.current || !previewLoc) return
+    if (!position || outsideCampus || previewLoading || !routeFromFallbackRef.current || !previewLoc) return
     routeFromFallbackRef.current = false
     let cancelled = false
     ;(async () => {
@@ -829,6 +835,10 @@ export default function Home() {
         const r = await getRouteFromCoords(position.lat, position.lng, previewLoc.id, accuracy)
         if (cancelled) return
         setRoutePath(r.path)
+        if (previewActive) {
+          const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, previewLoc.id])
+          setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: false }])
+        }
         setRouteDist(r.distance_m)
         setRouteEta(r.eta_minutes)
         setRouteWarning(r.warning || null)
@@ -842,7 +852,7 @@ export default function Home() {
       }
     })()
     return () => { cancelled = true }
-  }, [position, accuracy, previewLoc, navMode, setRoute])
+  }, [position, accuracy, outsideCampus, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, setRoute])
 
   function handleCancelPreview() {
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
@@ -963,7 +973,7 @@ export default function Home() {
 
   // ── Render ──────────────────────────────────────────────────────────────
   return (
-    <div ref={homeRef} className={`home${navMode ? ' nav-mode' : ''}`}>
+    <div ref={homeRef} className={`home${navMode ? ' nav-mode' : previewActive ? ' route-preview-active' : ''}`}>
 
       {/* Map — full-height in nav mode */}
       <div
@@ -971,7 +981,7 @@ export default function Home() {
         style={{
           // Fit against the usable map viewport. The campus max bounds
           // can clamp a padded center when the overlay covers the map.
-          top: (previewActive || focusedPlace) && mapLayout ? mapLayout.topInset + CONTROL_GAP : undefined,
+          top: focusedPlace && mapLayout ? mapLayout.topInset + CONTROL_GAP : undefined,
           bottom: navMode
             ? 0
             // Priority 3 fix (and Priority X.1, same reasoning): both the
@@ -984,7 +994,7 @@ export default function Home() {
             // (useDraggableSheet) keeps the map's visible area exactly
             // matched to the sheet's real height at all times.
             : previewActive
-              ? 'var(--sheet-h, 160px)'
+              ? 'var(--sheet-h, 112px)'
               : sheetEmpty ? 0 : `var(--sheet-h, ${SHEET_HEIGHT}%)`
         }}
       >
@@ -1032,7 +1042,7 @@ export default function Home() {
           mapHeading={navMode ? mapHeading : null}
           headingUp={navMode && headingUp}
           headingMode={headingMode}
-          declutter={navMode}
+          declutter={navMode || previewActive}
           nextTurnDist={navMode ? nextTurn?.distanceM ?? null : null}
           remainingDist={navMode ? remainingDist : null}
           recalcVersion={recalcVersion}
@@ -1045,7 +1055,7 @@ export default function Home() {
       {/* ── Browse UI — hidden in navigation mode ── */}
       {!navMode && (
         <>
-          <div className="search-overlay" ref={searchOverlayRef}>
+          {!previewActive && <div className="search-overlay" ref={searchOverlayRef}>
             <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} placeholder="Search campus" />
             {searchResults === null && <CategoryChips active={category} onChange={setCategory} />}
 
@@ -1060,7 +1070,7 @@ export default function Home() {
                 <span className="location-permission-banner-icon">📍</span>
                 <div className="location-permission-banner-text">
                   <strong>Location access is off</strong>
-                  <span>{previewActive ? 'This preview starts at Main Gate.' : 'Enable location to see where you are on the map.'}</span>
+                  <span>Enable location to see where you are on the map.</span>
                 </div>
                 <button className="location-permission-retry-btn" onClick={() => startTracking()}>
                   Retry
@@ -1088,13 +1098,13 @@ export default function Home() {
                   </span>
                 )}
                 {recalculating && <span className="status-pill recalculating">🔄 Recalculating…</span>}
-                {!previewActive && displayDist != null && (
+                {displayDist != null && (
                   <span className={`status-pill route ${offRoute ? 'error' : ''}`}>
                     {formatDist(displayDist)}
                     {tracking && remainingDist != null ? ' remaining' : ''}
                   </span>
                 )}
-                {!previewActive && displayEta != null && <span className="status-pill">~{displayEta} min</span>}
+                {displayEta != null && <span className="status-pill">~{displayEta} min</span>}
                 <button className="voice-settings-trigger status-pill"
                   onClick={() => setNavSettingsOpen(true)} aria-label="Navigation settings">
                   {voice.settings.enabled ? '🔊' : '🔇'}
@@ -1107,10 +1117,10 @@ export default function Home() {
             )}
 
             {routeWarning && <div className="closure-banner">⚠️ {routeWarning}</div>}
-          </div>
+          </div>}
 
           <CompassWidget
-            active={tracking && hasRoute}
+            active={!previewActive && tracking && hasRoute}
             position={position}
             destination={compassDestination}
           />
@@ -1122,14 +1132,23 @@ export default function Home() {
               className={`results-sheet preview-mode tier-${previewSheet.tier}${previewSheet.dragging ? ' dragging' : ''}`}
               ref={previewSheet.sheetRef}
             >
-              <button
-                className="nav-sheet-grip"
-                onPointerDown={previewSheet.onPointerDown}
-                onClick={() => previewSheet.snapToTier(previewSheet.tier === 'collapsed' ? 'half' : 'collapsed')}
-                aria-label="Drag or tap to resize route preview"
-              >
-                <div className="sheet-handle" />
-              </button>
+              <div className="preview-sheet-controls">
+                <button
+                  type="button"
+                  className="nav-sheet-grip"
+                  onPointerDown={previewSheet.onPointerDown}
+                  onClick={() => previewSheet.snapToTier(previewSheet.tier === 'collapsed' ? 'half' : 'collapsed')}
+                  aria-label={previewSheet.tier === 'collapsed' ? 'Show route details' : 'Collapse route details'}
+                  aria-expanded={previewSheet.tier !== 'collapsed'}
+                >
+                  <span className="sheet-handle" />
+                </button>
+                <button type="button" className="preview-sheet-close" onClick={handleCancelPreview} aria-label="Close route preview">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="m6 6 12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
 
               {/* Bug 7 — always-visible collapsed row: Destination, ETA,
                   Distance, and a large Start Navigation button anchored to
@@ -1139,27 +1158,32 @@ export default function Home() {
               {previewSheet.tier === 'collapsed' && (
                 <div className="preview-collapsed-row">
                   <div className="preview-collapsed-info">
-                    <div className="route-preview-dest" style={{ fontSize:'0.95rem' }}>
-                      {previewLoc ? displayLocationName(previewLoc) : '—'}
-                    </div>
+                    <h2 className="route-preview-dest">{previewLoc ? displayLocationName(previewLoc) : '—'}</h2>
                     {previewRoutes?.[0] && (
-                      <div className="nav-dist-label" style={{ marginTop: 2 }}>
-                        {previewRoutes[0].etaMinutes} min · {formatDist(previewRoutes[0].distanceM)}
-                      </div>
+                      <p className="preview-trip-summary">
+                        {Math.max(1, Math.round(previewRoutes[0].etaMinutes))} min walk · {formatDist(previewRoutes[0].distanceM)}
+                        {previewRoutes[0].fromGate && <span>From Main Gate</span>}
+                      </p>
                     )}
-                    {/* Priority 9 — food court menu, visible immediately,
-                        no need to drag the sheet open to see it. */}
-                    {['food', 'dining'].includes(previewLoc?.category) && (
-                      <VenueMenuCard key={previewLoc.id} venueId={previewLoc.id} compact />
-                    )}
+                    {previewLoading && <p className="preview-trip-summary" role="status">Finding a walking route…</p>}
                   </div>
                   <button
                     className="preview-collapsed-start-btn"
                     onClick={handleStartNavigation}
-                    disabled={!previewRoutes?.[0] || previewLoading}
+                    disabled={!previewRoutes?.[0] || previewLoading || outsideCampus}
                   >
-                    Start Navigation
+                    {outsideCampus ? 'Start on campus' : 'Start Navigation'}
                   </button>
+                </div>
+              )}
+
+              {previewSheet.tier === 'collapsed' && previewHasMenu && (
+                <div className="preview-menu-photo"><VenueMenuCard key={previewLoc.id} venueId={previewLoc.id} compact /></div>
+              )}
+              {previewSheet.tier === 'collapsed' && previewNotice && (
+                <div className="preview-notice" role={previewError ? 'alert' : 'status'}>
+                  {previewNotice}
+                  {gpsPermissionDenied && <button type="button" onClick={() => startTracking()}>Retry</button>}
                 </div>
               )}
 
@@ -1170,6 +1194,9 @@ export default function Home() {
                     routes={previewRoutes}
                     loading={previewLoading}
                     error={previewError}
+                    warning={routeWarning}
+                    outsideCampus={outsideCampus}
+                    onLocationRetry={gpsPermissionDenied ? startTracking : undefined}
                     onPreview={handlePreviewRoute}
                     onStart={handleStartNavigation}
                     onCancel={handleCancelPreview}

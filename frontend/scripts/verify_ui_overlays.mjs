@@ -81,22 +81,72 @@ try {
   assert.equal(await page.getByText(/User denied Geolocation/).count(), 0)
   await page.waitForFunction(() => {
     const line = document.querySelector('path.route-preview-dash')
-    const overlay = document.querySelector('.search-overlay')
     const map = document.querySelector('.leaflet-container')
-    if (!line || !overlay || !map) return false
+    if (!line || !map || document.querySelector('.search-overlay')) return false
     const route = line.getBoundingClientRect()
-    return route.height > 0 && route.top > overlay.getBoundingClientRect().bottom &&
-      route.bottom < map.getBoundingClientRect().bottom
+    const viewport = map.getBoundingClientRect()
+    return viewport.top < 2 && viewport.height >= innerHeight * 0.76 && route.height > 0 &&
+      route.top > viewport.top && route.bottom < viewport.bottom
   }, undefined, { timeout: 6_000 }).catch(async error => {
     const boxes = await page.evaluate(() => Object.fromEntries(
-      ['.results-sheet', '.search-overlay', '.leaflet-container', 'path.route-preview-dash', '.map-layer'].map(selector =>
+      ['.results-sheet', '.leaflet-container', 'path.route-preview-dash', '.map-layer'].map(selector =>
         [selector, document.querySelector(selector)?.getBoundingClientRect().toJSON()]),
     ))
     throw new Error('The route is not in the usable map area: ' + JSON.stringify(boxes), { cause: error })
   })
+  await page.getByRole('button', { name: 'Retry', exact: true }).click({ trial: true })
+  await page.getByRole('button', { name: 'Show route details' }).click()
+  await page.getByRole('button', { name: 'Back to map' }).click()
+  await page.getByRole('button', { name: 'Close route preview' }).click()
+  await page.getByRole('textbox', { name: 'Search campus' }).waitFor()
   await context.close()
+
+  const offCampus = await browser.newContext({
+    ...devices['iPhone SE'],
+    viewport: { width: 390, height: 844 },
+    colorScheme: 'dark',
+    permissions: ['geolocation'],
+    geolocation: { latitude: 12.97, longitude: 77.59, accuracy: 4 },
+    reducedMotion: 'reduce',
+  })
+  const remote = await offCampus.newPage()
+  await remote.goto(fixture.origin)
+  await remote.getByText(/GPS ±4m/).waitFor()
+  await remote.getByRole('textbox', { name: 'Search campus' }).fill('Civil Block')
+  await remote.locator('.location-card').filter({ hasText: 'Civil Block' }).first().getByRole('button', { name: 'Directions' }).click()
+  await remote.getByText('From Main Gate', { exact: true }).waitFor()
+  const summary = await remote.locator('.preview-trip-summary').textContent()
+  assert.match(summary, /^\d{1,2} min walk · (?:\d{1,3} m|[12]\.\d km)/)
+  assert.equal(await remote.getByRole('button', { name: 'Start on campus' }).isDisabled(), true)
+  await offCampus.setGeolocation({ latitude: 12.75137, longitude: 80.204085, accuracy: 4 })
+  await remote.getByText('From Main Gate', { exact: true }).waitFor({ state: 'hidden' })
+  await remote.getByRole('button', { name: 'Start Navigation', exact: true }).click()
+  await remote.getByRole('button', { name: 'Exit navigation' }).click()
+  await remote.getByRole('textbox', { name: 'Search campus' }).waitFor()
+  await offCampus.close()
+
+  const tablet = await browser.newContext({
+    viewport: { width: 768, height: 1024 },
+    colorScheme: 'dark',
+    permissions: ['geolocation'],
+    geolocation: { latitude: 12.75137, longitude: 80.204085, accuracy: 4 },
+    reducedMotion: 'reduce',
+  })
+  const wide = await tablet.newPage()
+  await wide.goto(fixture.origin)
+  await wide.getByText(/GPS ±4m/).waitFor()
+  await wide.getByRole('textbox', { name: 'Search campus' }).fill('Civil Block')
+  await wide.locator('.location-card').filter({ hasText: 'Civil Block' }).first().getByRole('button', { name: 'Directions' }).click()
+  await wide.getByRole('button', { name: 'Start Navigation', exact: true }).waitFor()
+  await wide.waitForFunction(() => {
+    if (document.querySelector('.leaflet-pan-anim')) return false
+    const path = document.querySelector('path.route-preview-dash')?.getBoundingClientRect()
+    const map = document.querySelector('.leaflet-container')?.getBoundingClientRect()
+    return path && map && path.left > map.left && path.right < map.right
+  }, undefined, { timeout: 6_000 })
+  await tablet.close()
   assert.deepEqual(errors, [])
-  console.log('PASS: expanded sheets leave search and retry controls clickable, denied GPS previews fit below notices, manual install help stays available.')
+  console.log('PASS: browse overlays, compact route preview and retry, tablet route framing, outside-campus gate preview, on-campus navigation and exit.')
 } finally {
   await browser?.close()
   await fixture.close()

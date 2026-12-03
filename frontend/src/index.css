@@ -564,12 +564,12 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   display: flex;
   flex-direction: column;
   will-change: transform;
-  /* Priority 3: matches previewSheetPeeks.collapsed (160px) in Home.jsx —
+  /* Matches the base collapsed preview peek (112px) in Home.jsx —
      this is only the same-paint-frame fallback before useDraggableSheet's
      own mount effect takes over (see the comment on .nav-bottom-sheet
      above), so it must stay in sync with that value.
      dvh (not vh) — see the root-cause note on .nav-bottom-sheet. */
-  transform: translate3d(0, calc(70dvh - 160px), 0);
+  transform: translate3d(0, calc(70dvh - 112px), 0);
 }
 .results-sheet.preview-mode.dragging .nav-sheet-scroll { pointer-events: none; }
 
