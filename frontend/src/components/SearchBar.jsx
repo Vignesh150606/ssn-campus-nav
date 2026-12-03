@@ -64,12 +64,7 @@ export default function SearchBar({ value, onChange, placeholder, onSubmit }) {
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          style={{
-            width: 22, height: 22, borderRadius: 999,
-            display: 'grid', placeItems: 'center',
-            background: 'var(--ring)', color: 'var(--ink-2)',
-            fontSize: 12, lineHeight: 1,
-          }}
+          className="search-clear"
         >
           ✕
         </button>

@@ -266,26 +266,26 @@ export default function AdminDashboard() {
 
   if (!authed) {
     return (
-    <div className="admin-fullpage">
-      <div style={{fontFamily:'var(--font-display)',fontSize:'1.3rem',fontWeight:700}}>Admin Login</div>
+    <form className="admin-fullpage staff-sign-in" onSubmit={event => { event.preventDefault(); login() }}>
+      <h1>Staff sign-in</h1>
       {/* Task 3 — dark mode safe input */}
       <input type="text" aria-label="Username" placeholder="Username" defaultValue="" autoComplete="username"
-        ref={usernameRef} onKeyDown={e=>e.key==='Enter'&&login()}
+        ref={usernameRef}
         className="admin-input"
         style={{...inputStyle, width:260}} />
       <input type="password" aria-label="Access key" placeholder="Access key" defaultValue="" autoComplete="current-password"
-        ref={passwordRef} onKeyDown={e=>e.key==='Enter'&&login()}
+        ref={passwordRef}
         className="admin-input"
         style={{...inputStyle, width:260}} />
-      <button onClick={login} style={{background:'var(--brand)',color:'#fff',padding:'10px 28px',borderRadius:999,fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.9rem'}}>Sign in</button>
-      {error && <div style={{color:'#D7263D',fontSize:'0.85rem'}}>{error}</div>}
+      <button type="submit" className="staff-primary">Sign in</button>
+      {error && <div role="alert" style={{color:'var(--danger)',fontSize:'0.85rem'}}>{error}</div>}
       {/* Priority 7 — recovery path for a profile stuck on a stale
           service worker / cached bundle (see hardResetAndRetry above). */}
-      <button onClick={hardResetAndRetry}
+      <button type="button" onClick={hardResetAndRetry}
         style={{background:'transparent',border:'none',color:'var(--muted)',fontSize:'0.78rem',textDecoration:'underline',cursor:'pointer',marginTop:2}}>
         Trouble logging in? Clear cached data &amp; retry
       </button>
-    </div>
+    </form>
   )}
 
   // RBAC redesign — "one login page, role determines destination". Same
@@ -301,29 +301,23 @@ export default function AdminDashboard() {
 
   return (
     <div style={{height:'100%',overflow:'hidden',display:'flex',flexDirection:'column'}}>
-      {/* Tab bar */}
-      <div style={{display:'flex',gap:8,padding:'12px 16px',borderBottom:'1px solid var(--line)',flexShrink:0,flexWrap:'wrap',alignItems:'center'}}>
-        <span style={{fontSize:'0.68rem',fontWeight:700,padding:'4px 10px',borderRadius:999,
-          background:'var(--brand)22',color:'var(--brand)',border:'1px solid var(--brand)',
-          textTransform:'uppercase',letterSpacing:'0.06em',marginRight:2}}>
-          Role: Super Admin
-        </span>
-        {[['events',`Events (${events.length})`],['roads','Road Closures'],['menus','🍴 Menus'],['analytics','📊 Analytics'],['festadmins','👥 Manage Fest Admins'],['devtools','🛠 Dev Tools'],['account','⚙ Account Settings'],['add','+ Add Event']].map(([t,label])=>(
-          <button key={t} onClick={()=>setTab(t)} style={{...pill,
-            background:tab===t?'var(--ink)':'transparent',
-            color:tab===t?'var(--canvas)':'var(--ink)',
-            border:'1px solid var(--line)'}}>
+      <div className="staff-workspace-heading">
+        <div><h1>Campus administration</h1><p>Super Admin</p></div>
+        <button type="button" className="staff-sign-out" onClick={logout}>Sign out</button>
+      </div>
+      <nav className="staff-tabs" aria-label="Admin sections">
+        {[['events',`Events (${events.length})`],['roads','Road Closures'],['menus','Menus'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['add','Add Event']].map(([t,label])=>(
+          <button key={t} type="button" onClick={()=>setTab(t)} aria-pressed={tab === t}>
             {label}
           </button>
         ))}
-        <div style={{flex:1}}/>
-        <button type="button" onClick={publishPublicData} disabled={publishing}
-          style={{...pill,background:'var(--brand)',color:'#fff'}}>
+      </nav>
+      <div className="staff-publish-row">
+        <button type="button" className="staff-primary" onClick={publishPublicData} disabled={publishing}>
           {publishing ? 'Publishing…' : 'Publish public data'}
         </button>
         {msg   && <span style={{fontSize:'0.8rem',color:'#2E9E5B',alignSelf:'center'}}>{msg}</span>}
         {error && <span style={{fontSize:'0.8rem',color:'#D7263D',alignSelf:'center'}}>{error}</span>}
-        <button onClick={logout} style={{...pill,background:'transparent',border:'1px solid var(--line)',color:'var(--muted)'}}>Sign out</button>
       </div>
 
       {publication && (
@@ -335,10 +329,10 @@ export default function AdminDashboard() {
 
       {/* Events list */}
       {tab==='events' && (
-        <div style={{flex:1,overflowY:'auto',padding:'14px 16px',display:'flex',flexDirection:'column',gap:10}}>
+        <div className="staff-event-list">
           {events.length===0 && <div className="state-message">No events yet.</div>}
           {events.map(e=>(
-            <div key={e.id} style={{background:'var(--surface)',borderRadius:14,padding:'14px 18px',boxShadow:'var(--shadow-md)'}}>
+            <div key={e.id} className="staff-event-row">
               <div style={{display:'flex',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
                 <span style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.97rem',flex:1,color:'var(--ink)'}}>{e.name}</span>
                 <span style={{fontSize:'0.7rem',fontWeight:700,padding:'3px 10px',borderRadius:999,

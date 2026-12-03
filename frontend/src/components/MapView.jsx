@@ -721,25 +721,19 @@ function NavigationController({
 //  Utility Leaflet sub-components (unchanged from original)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function FitToRoute({ path }) {
+function FitToRoute({ path, topInset, viewportHeight }) {
   const map = useMap()
   useEffect(() => {
-    if (path?.length >= 2) {
-      const bounds = L.latLngBounds(path.map(p => [p.lat, p.lng]))
-      map.fitBounds(bounds, { padding: [60, 60] })
-    }
-  }, [path, map])
-  return null
-}
-
-function FitToBoundsOnTrigger({ path, trigger }) {
-  const map = useMap()
-  useEffect(() => {
-    if (!trigger || !(path?.length >= 2)) return
+    if (!viewportHeight || !(path?.length >= 2)) return
+    map.invalidateSize({ pan: false })
     const bounds = L.latLngBounds(path.map(p => [p.lat, p.lng]))
-    map.fitBounds(bounds, { padding: [60, 60] })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger])
+    if (topInset == null) {
+      map.fitBounds(bounds, { padding: [60, 60] })
+      return
+    }
+    const padding = Math.max(4, Math.min(24, Math.floor(map.getSize().y / 6)))
+    map.fitBounds(bounds, { padding: [24, padding], animate: false })
+  }, [path, map, topInset, viewportHeight])
   return null
 }
 
@@ -806,7 +800,9 @@ export default function MapView({
   followUser,
   /** Priority 1 (Phase 4.2.4): Navigation Settings — Dynamic Zoom toggle */
   dynamicZoom = true,
-  previewTrigger,
+  previewActive,
+  previewTopInset,
+  previewViewportHeight,
   /** Phase 4A: smoothed heading for the user marker arrow */
   userHeading = null,
   /** Phase 4A: heading used to rotate the map (slightly coarser threshold) */
@@ -1035,9 +1031,8 @@ export default function MapView({
       )}
 
       {/* ── Route preview fitting ───────────────────────────────────── */}
-      {routePath?.length >= 2 && !userPosition && <FitToRoute path={routePath} />}
-      {routePath?.length >= 2 && (
-        <FitToBoundsOnTrigger path={routePath} trigger={previewTrigger} />
+      {routePath?.length >= 2 && (previewActive ? previewTopInset != null : !userPosition) && (
+        <FitToRoute path={routePath} topInset={previewTopInset} viewportHeight={previewViewportHeight} />
       )}
 
       {/* ── Navigation controller (camera / rotation / zoom) ────────── */}

@@ -12,7 +12,7 @@ export function useTheme() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     try { localStorage.setItem('ssn-theme', theme) } catch { /* Keep the in-memory preference. */ }
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', '#0d4ba0'))
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', theme === 'dark' ? '#18181b' : '#ffffff'))
   }, [theme])
   return [theme, () => setTheme(t => t === 'dark' ? 'light' : 'dark')]
 }

@@ -208,10 +208,6 @@ export default function EventPage() {
   )
 
   const fest = FEST_META?.[event.fest] || { label: event.fest || 'Event', color: '#6B7280' }
-  const bannerBg = poster
-    ? `url(${poster}) center / cover no-repeat`
-    : `linear-gradient(135deg, ${fest.color}cc 0%, ${fest.color} 100%)`
-
   return (
     <div className="event-page-v2">
       {/* Lightbox */}
@@ -224,8 +220,8 @@ export default function EventPage() {
       )}
 
       {/* ── Banner ── */}
-      <div className="event-banner" style={{ background: bannerBg }}>
-        <div className="event-banner-overlay" />
+      <div className={`event-banner${poster ? ' has-poster' : ''}`} style={poster ? { backgroundImage: `url(${poster})` } : undefined}>
+        {poster && <div className="event-banner-overlay" />}
         <div className="event-banner-content">
           <div className="event-banner-tags">
             <span className="event-fest-tag" style={{ background: fest.color }}>
@@ -237,9 +233,9 @@ export default function EventPage() {
           </div>
           <h1 className="event-title-large">{event.name}</h1>
           <div className="event-banner-meta-row">
-            <span>📅 {event.date}</span>
-            <span>⏰ {event.start_time}–{event.end_time}</span>
-            {event.department && <span>🏛 {event.department}</span>}
+            <span>{event.date}</span>
+            <span>{event.start_time}–{event.end_time}</span>
+            {event.department && <span>{event.department}</span>}
           </div>
         </div>
       </div>

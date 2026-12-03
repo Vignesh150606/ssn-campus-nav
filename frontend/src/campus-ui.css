@@ -1,0 +1,356 @@
+/* Campus Navigator surfaces share the existing theme tokens. */
+.visitor-shell {
+  --header-h: 50px;
+  --surface-subtle: #f0f3f7;
+  --chrome-shadow: 0 2px 10px rgba(13, 35, 58, .13);
+  --action-bg: var(--ssn-navy);
+  --action-hover: var(--ssn-navy-strong);
+  --action-ink: #fff;
+}
+.visitor-shell .app-main {
+  /* The translated sheets extend beyond this viewport. Scrolling belongs
+     to their own lists, including when the browser focuses a result. */
+  overflow: clip;
+}
+[data-theme="dark"] .visitor-shell {
+  --surface-subtle: #26272b;
+  --chrome-shadow: 0 2px 12px rgba(0, 0, 0, .24);
+  --action-bg: #9ac6ff;
+  --action-hover: #b8d7ff;
+  --action-ink: #10263e;
+}
+
+.visitor-shell .app-header {
+  height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(12px, var(--safe-r)) 0 max(12px, var(--safe-l));
+  gap: 6px;
+  background: var(--surface);
+  backdrop-filter: none;
+  border: 0;
+  z-index: 40;
+}
+.visitor-shell .app-header .brand {
+  flex: 1;
+  min-height: 44px;
+  gap: 7px;
+  font-size: .875rem;
+}
+.visitor-shell .app-header .brand span { min-width: 0; }
+.visitor-shell .app-header .brand-logo { flex: none; height: 15px; filter: none; background: transparent; }
+.visitor-shell .app-header nav { gap: 3px; }
+.visitor-shell .app-header .schedule-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--brand);
+  background: transparent;
+  font-size: .8rem;
+  font-weight: 600;
+}
+.visitor-shell .app-header .schedule-link:hover,
+.visitor-shell .app-header .schedule-link.active { background: var(--brand-soft); }
+.schedule-link svg { width: 17px; height: 17px; flex: none; }
+.visitor-shell .offline-indicator { margin-inline-end: 2px; }
+.visitor-shell .offline-indicator-detail { display: none; }
+
+.app-options { position: relative; flex: none; }
+.app-options summary {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.app-options summary::-webkit-details-marker { display: none; }
+.app-options summary svg { width: 20px; height: 20px; }
+.app-options summary:hover, .app-options[open] summary { background: var(--surface-subtle); }
+.app-options-popover {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  min-width: 185px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.app-options-popover button {
+  display: block;
+  color: var(--ink);
+  background: transparent;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  white-space: nowrap;
+  text-align: start;
+  font-size: .85rem;
+}
+.app-options-popover button:hover { background: var(--surface-subtle); }
+.app-options summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+.install-banner {
+  z-index: 35;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 5px max(10px, var(--safe-r)) 5px max(12px, var(--safe-l));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.install-banner img { width: 30px; height: 30px; border-radius: 8px; flex: none; }
+.install-banner-copy { flex: 1; min-width: 0; font-size: .8rem; line-height: 1.25; }
+.install-banner-copy span { display: block; color: var(--muted); }
+.install-primary {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 24px;
+  background: var(--action-bg);
+  color: var(--action-ink);
+  font-weight: 600;
+}
+.install-primary:disabled { opacity: .65; cursor: wait; }
+.install-dismiss {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: transparent;
+  font-size: 1.25rem;
+}
+.install-dismiss:hover { background: var(--surface-subtle); }
+html.app-navmode .install-banner { display: none; }
+.install-help {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  padding: 16px 18px max(18px, env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 26px);
+  width: min(100%, 460px);
+  overflow: auto;
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  background: var(--surface);
+}
+.install-help::backdrop { background: rgba(15, 24, 40, .46); }
+.install-help-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.install-help h2 { font: 700 1.15rem/1.2 var(--font-display); letter-spacing: -.02em; }
+.install-help p, .install-help ol { color: var(--ink-2); margin: 10px 0 15px; }
+.install-help ol { padding-inline-start: 22px; }
+.install-help li + li { margin-block-start: 6px; }
+.install-help p:empty { margin: 0; }
+.install-help p[role="status"]:not(:empty) { margin-block: 6px 12px; }
+
+.visitor-shell .search-overlay {
+  top: 12px;
+  gap: 7px;
+  max-width: 38rem;
+}
+.visitor-shell .search-box {
+  min-height: 48px;
+  background: var(--surface);
+  border-color: transparent;
+  backdrop-filter: none;
+  box-shadow: var(--chrome-shadow);
+}
+.visitor-shell .search-box:focus-within { border-color: var(--brand); }
+.visitor-shell .search-box input { min-width: 0; }
+.visitor-shell .search-box .search-clear {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+}
+.visitor-shell .search-box .search-clear:hover { background: var(--surface-subtle); }
+.visitor-shell .chip-row {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 44px;
+  background: var(--surface);
+  box-shadow: var(--chrome-shadow);
+  border-radius: 24px;
+  gap: 3px;
+  padding: 3px 7px;
+  margin: 0;
+  scrollbar-width: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.visitor-shell .chip {
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding-inline: 10px;
+  backdrop-filter: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+.visitor-shell .chip-dot { display: none; }
+.visitor-shell .chip.active { background: var(--brand-soft); color: var(--brand); }
+.visitor-shell .search-overlay > :is(.status-bar, .closure-banner, .guidance-banner, .location-permission-banner) {
+  position: static;
+}
+.visitor-shell .search-overlay .status-pill,
+.visitor-shell .search-overlay .status-clear {
+  background: var(--surface);
+  backdrop-filter: none;
+}
+.visitor-shell .search-overlay .status-bar { width: fit-content; max-width: 100%; }
+.visitor-shell .search-overlay .status-clear { margin-left: 0; }
+.visitor-shell .search-overlay button:is(.status-pill, .status-clear) { min-width: 44px; min-height: 44px; }
+.visitor-shell .search-overlay .closure-banner,
+.visitor-shell .search-overlay .location-permission-banner {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.visitor-shell .location-permission-retry-btn {
+  background: var(--brand-soft);
+  color: var(--brand);
+  min-height: 44px;
+}
+.visitor-shell .results-sheet .route-preview-close { min-height: 44px; min-width: 44px; }
+
+.visitor-shell .results-sheet, .visitor-shell .nav-bottom-sheet {
+  background: var(--surface);
+  backdrop-filter: none;
+  border-top: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -3px 14px rgba(13, 35, 58, .1);
+}
+.visitor-shell .results-sheet.empty { box-shadow: none; }
+.visitor-shell .browse-sheet-grip {
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  align-items: flex-start;
+}
+.visitor-shell .sheet-title { letter-spacing: -.025em; }
+.visitor-shell .location-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.visitor-shell .location-card:active { transform: none; }
+.visitor-shell .facility-card {
+  padding: 6px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.visitor-shell .facility-label { text-transform: none; letter-spacing: 0; }
+.visitor-shell .facility-sub { white-space: normal; }
+.visitor-shell .facility-nav-btn { min-height: 44px; }
+.visitor-shell .location-btn,
+.visitor-shell .go-button,
+.visitor-shell .preview-collapsed-start-btn,
+.visitor-shell .route-preview-btn { min-height: 44px; border-radius: 22px; }
+.visitor-shell .route-preview-stats { border-block: 1px solid var(--line); }
+.visitor-shell .route-preview-stats > div {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.visitor-shell .route-preview-btn.secondary { background: var(--surface-subtle); color: var(--ink); }
+.visitor-shell :is(.facility-nav-btn, .preview-collapsed-start-btn, .route-preview-btn.primary, .event-nav-btn.primary, .arrival-btn.primary, .location-btn.active) {
+  background: var(--action-bg);
+  color: var(--action-ink);
+}
+.visitor-shell :is(.facility-nav-btn, .preview-collapsed-start-btn, .route-preview-btn.primary, .event-nav-btn.primary, .arrival-btn.primary, .location-btn.active):hover {
+  background: var(--action-hover);
+}
+.visitor-shell .preview-collapsed-row .nav-dist-label { text-transform: none; letter-spacing: 0; }
+.visitor-shell .nav-instruction-card {
+  top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 8px);
+  background: var(--surface);
+  border-radius: 18px;
+  color: var(--ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--chrome-shadow);
+  gap: 10px;
+  animation: none;
+}
+.visitor-shell .nav-turn-icon-wrap { background: transparent; color: var(--brand); }
+.visitor-shell :is(.nav-turn-distance, .nav-turn-landmark, .nav-dest-badge) { color: var(--muted); opacity: 1; }
+.visitor-shell .nav-dest-badge { background: none; padding-inline: 0; }
+.visitor-shell :is(.nav-exit-btn, .recenter-btn, .arrival-btn) { min-height: 44px; }
+.visitor-shell .nav-exit-btn, .visitor-shell .preview-collapsed-start-btn { box-shadow: none; }
+.visitor-shell .nav-turn-compact-label { white-space: normal; }
+.visitor-shell .arrival-card { background: var(--surface); border-radius: 22px; box-shadow: var(--chrome-shadow); }
+.visitor-shell .leaflet-control-zoom { border-radius: 24px !important; }
+.visitor-shell .leaflet-control-attribution { background: var(--surface) !important; backdrop-filter: none; }
+.visitor-shell .leaflet-control-attribution a { color: var(--brand); }
+
+.schedule-day + .schedule-day { margin-top: 20px; }
+.schedule-day h2 { font: 700 1.08rem/1.2 var(--font-display); padding: 5px 0 10px; }
+.schedule-offline-note { margin-block: 0 14px; color: var(--muted); font-size: .86rem; }
+.visitor-shell .schedule-list { border-top: 1px solid var(--line); }
+.visitor-shell .schedule-card {
+  display: grid;
+  grid-template-columns: minmax(74px, 100px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 62px;
+  margin: 0;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--ink);
+}
+.visitor-shell .schedule-card:hover { border-color: var(--line); background: var(--surface-subtle); }
+.schedule-time { align-self: start; color: var(--ink-2); font-size: .79rem; font-variant-numeric: tabular-nums; }
+.schedule-time small { display: block; color: var(--muted); }
+.schedule-summary { min-width: 0; display: grid; gap: 3px; }
+.schedule-summary .event-title { margin: 0; font-size: .98rem; }
+.schedule-summary small { font-size: .81rem; color: var(--muted); }
+.schedule-chevron { color: var(--muted); }
+.visitor-shell .event-content { gap: 0; padding-inline: 16px; }
+.visitor-shell .event-card {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 0;
+}
+.visitor-shell .event-card-title { font-size: 1rem; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.visitor-shell .event-nav-btn { min-height: 44px; border-radius: 24px; }
+.visitor-shell .event-banner:not(.has-poster) { background: var(--surface); height: auto; padding-top: 18px; }
+.visitor-shell .event-banner:not(.has-poster) .event-title-large { color: var(--ink); }
+.visitor-shell .event-banner:not(.has-poster) :is(.event-banner-meta-row, .event-category-tag) { color: var(--muted); }
+.visitor-shell .event-fest-tag, .visitor-shell .event-category-tag { text-transform: none; letter-spacing: 0; }
+
+@media (max-width: 350px) {
+  .visitor-shell .app-header { padding-inline: max(8px, var(--safe-l)) max(8px, var(--safe-r)); }
+  .visitor-shell .app-header .brand span { display: block; font-size: .8rem; }
+  .visitor-shell .app-header .schedule-link { gap: 4px; padding-inline: 5px; }
+  .visitor-shell .app-header .schedule-link svg { width: 15px; height: 15px; }
+  .visitor-shell .app-header .offline-indicator-compact { font-size: .68rem; }
+  .visitor-shell .app-header nav:has(.offline-indicator) .schedule-link span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .visitor-shell .app-header nav:has(.offline-indicator) .schedule-link { min-width: 44px; justify-content: center; }
+  .visitor-shell .install-banner-copy { font-size: .75rem; }
+  .visitor-shell .install-banner-copy span { display: none; }
+  .visitor-shell .install-primary { padding-inline: 10px; }
+}

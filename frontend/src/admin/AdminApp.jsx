@@ -1,5 +1,6 @@
 import AdminDashboard from '../pages/AdminDashboard'
 import { useTheme } from '../hooks/useTheme'
+import './staff-ui.css'
 
 export default function AdminApp() {
   const [theme, toggleTheme] = useTheme()

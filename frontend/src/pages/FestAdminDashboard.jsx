@@ -139,7 +139,7 @@ export default function FestAdminDashboard({ token, onLogout }) {
           {events.map(e => {
             const editable = EDITABLE_STATUSES.includes(e.status)
             return (
-              <div key={e.id} style={{background:'var(--surface)',borderRadius:14,padding:'14px 18px',boxShadow:'var(--shadow-md)'}}>
+              <div key={e.id} className="staff-event-row">
                 <div style={{display:'flex',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
                   <span style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.97rem',flex:1,color:'var(--ink)'}}>{e.name}</span>
                   <span style={{fontSize:'0.7rem',fontWeight:700,padding:'3px 10px',borderRadius:999,

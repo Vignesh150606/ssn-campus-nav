@@ -4,6 +4,7 @@ import { getEvents } from '../api'
 import { subscribe } from '../data/dataClient'
 import { FEST_META, displayLocationName } from '../constants'
 import { SkeletonScheduleList } from '../components/Skeleton'
+import { useOnlineStatus } from '../offline/useOnlineStatus'
 
 // Secondary cache for the first paint when reopening the schedule. Replace it
 // on each successful read, including an empty schedule after all events are
@@ -55,15 +56,6 @@ function formatTime(raw) {
   return `${h}:${min} ${ampm}`
 }
 
-// Format the time slot — "10:00 AM – 5:00 PM"
-function formatTimeRange(start, end) {
-  const s = formatTime(start)
-  const e = formatTime(end)
-  if (!s && !e) return '—'
-  if (!e) return s
-  return `${s} – ${e}`
-}
-
 function venueName(event) {
   return displayLocationName(event.location || event.location_id)
 }
@@ -71,6 +63,7 @@ function venueName(event) {
 export default function EventsList() {
   const [events, setEvents] = useState(() => loadEventsCache() || null)
   const [error, setError] = useState(null)
+  const { online } = useOnlineStatus()
 
   useEffect(() => {
     // Phase 4A.1 fix: fetchEvents now lives entirely inside this effect
@@ -140,40 +133,47 @@ export default function EventsList() {
     )
   }
 
+  const eventsByDate = new Map()
+  for (const event of events) {
+    const date = event.date?.slice(0, 10) || ''
+    const day = eventsByDate.get(date)
+    if (day) day.push(event)
+    else eventsByDate.set(date, [event])
+  }
+
   return (
     // P2 — .schedule-scroll-container gives this page its own overflow-y: auto
     // so the full list scrolls naturally on mobile (no clipped cards).
     <div className="schedule-scroll-container">
       <div className="schedule-page">
         <h1 className="schedule-heading">Fest Schedule</h1>
+        {online === false && events.length > 0 && (
+          <p className="schedule-offline-note" role="status">Showing the saved schedule. Recent changes may be missing.</p>
+        )}
         {events.length === 0 && (
           <div className="state-message" style={{ marginTop: 24 }}>No events posted yet — check back soon!</div>
         )}
-        {events.map((event) => {
-          const fest = FEST_META[event.fest] || { label: event.fest, color: '#6B7280' }
-          return (
-            <Link key={event.id} to={`/event/${event.id}`} className="schedule-card">
-              <span className="fest-tag" style={{ background: fest.color }}>
-                {fest.label}
-              </span>
-              <div className="event-title">{event.name}</div>
-              <div className="event-meta-row">
-                <div>
-                  <span className="meta-label">Venue</span>
-                  {venueName(event)}
-                </div>
-                <div>
-                  <span className="meta-label">Date</span>
-                  {formatDate(event.date)}
-                </div>
-                <div>
-                  <span className="meta-label">Time</span>
-                  {formatTimeRange(event.start_time, event.end_time)}
-                </div>
-              </div>
-            </Link>
-          )
-        })}
+        {[...eventsByDate].map(([date, day]) => (
+          <section className="schedule-day" key={date}>
+            <h2>{date ? formatDate(date) : 'Date to be announced'}</h2>
+            <div className="schedule-list">
+              {day.map(event => (
+                <Link key={event.id} to={`/event/${event.id}`} className="schedule-card">
+                  <span className="schedule-time">
+                    <strong>{formatTime(event.start_time) || 'Time TBA'}</strong>
+                    {formatTime(event.end_time) && <small>to {formatTime(event.end_time)}</small>}
+                  </span>
+                  <span className="schedule-summary">
+                    <strong className="event-title">{event.name}</strong>
+                    <small>{venueName(event)}</small>
+                    {event.fest && <small>{FEST_META[event.fest]?.label || event.fest}</small>}
+                  </span>
+                  <span className="schedule-chevron" aria-hidden="true">›</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   )

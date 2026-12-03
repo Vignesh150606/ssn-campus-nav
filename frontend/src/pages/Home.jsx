@@ -40,10 +40,7 @@ import VenueMenuInline from '../components/VenueMenuInline'
 import { track } from '../analytics/analyticsClient'
 
 const SHEET_HEIGHT = 38
-// Must match --header-h in index.css — used to keep the browse sheet's
-// 'full' tier from ever growing tall enough to cover the search bar
-// (see browseSheetPeeks below).
-const HEADER_H = 56
+const CONTROL_GAP = 8
 const ENTRY_ID     = 'main-gate'
 const ARRIVED_DIST_M = 20
 
@@ -129,7 +126,6 @@ export default function Home() {
   const [previewRoutes, setPreviewRoutes]   = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError]     = useState(null)
-  const [previewTrigger, setPreviewTrigger] = useState(0)
   // Monotonically-increasing id identifying the most recent
   // handleDirections fetch. Any async response
   // (success or error) whose captured id no longer matches this ref's
@@ -209,6 +205,27 @@ export default function Home() {
       window.removeEventListener('orientationchange', onResize)
     }
   }, [])
+  const homeRef = useRef(null)
+  const searchOverlayRef = useRef(null)
+  const [mapLayout, setMapLayout] = useState(null)
+
+  useEffect(() => {
+    const home = homeRef.current
+    const overlay = searchOverlayRef.current
+    if (!home || !overlay) return
+    const resize = new ResizeObserver(() => {
+      const height = home.clientHeight
+      const topInset = Math.ceil(overlay.getBoundingClientRect().bottom - home.getBoundingClientRect().top)
+      setMapLayout(prev => prev?.height === height && prev.topInset === topInset ? prev : { height, topInset })
+    })
+    // The home box shrinks when an install banner appears. The overlay can
+    // grow independently when permissions, filters, or road notices change.
+    resize.observe(home)
+    resize.observe(overlay)
+    return () => resize.disconnect()
+  }, [navMode])
+  const maxSheetPeek = mapLayout ? Math.max(0, mapLayout.height - mapLayout.topInset - CONTROL_GAP) : viewportH
+
   // Priority 3 (Phase 4.2.7) — root cause of "fully-expanded sheet collides
   // with the turn instruction card": the sheet's 'full' tier was a flat
   // 86% of viewport height with no awareness of the turn card at all,
@@ -276,11 +293,11 @@ export default function Home() {
   // sync with the matching `calc(70vh - 160px)` fallback in index.css
   // (.results-sheet.preview-mode) if it's ever changed again.
   const previewSheetPeeks = useMemo(() => ({
-    collapsed: 160,
-    half: Math.round(viewportH * 0.7),
-    full: Math.round(viewportH * 0.7),
-  }), [viewportH])
-  const previewSheet = useDraggableSheet(previewSheetPeeks, 'collapsed', previewActive)
+    collapsed: Math.min(160, maxSheetPeek),
+    half: Math.min(Math.round(viewportH * 0.7), maxSheetPeek),
+    full: Math.min(Math.round(viewportH * 0.7), maxSheetPeek),
+  }), [viewportH, maxSheetPeek])
+  const previewSheet = useDraggableSheet(previewSheetPeeks, 'collapsed', previewActive, undefined, false, true)
   // Every new route preview starts collapsed (peek) so the map — and the
   // route "Preview Route" just zoomed to — stays the primary focus; the
   // user can drag it up for landmarks/menu/etc. Never remembers the
@@ -318,31 +335,14 @@ export default function Home() {
   // hand the screen to the map.
   const sheetEmpty = !previewActive && !loadError && listItems.length === 0 && searchResults === null
 
-  // Priority X.1 (Phase 4.2.7) — the "Campus Locations" panel on the Home
-  // screen used to be a plain static div fixed at 38% height (SHEET_HEIGHT
-  // below); it's now a full 3-tier draggable sheet, same as nav/preview.
-  // 'half' keeps the same 38%-of-viewport default so nothing about the
-  // everyday look changes — it's just draggable now, both up and down.
-  // Bug fix (production UX hardening) — 'full' was a flat 86% of
-  // viewport height with no ceiling. .results-sheet (z-index 25) sits
-  // ABOVE .search-overlay (z-index 20) in the stacking order, so on any
-  // viewport where 86% left less than ~120px of clearance at the top,
-  // dragging/tapping the sheet to 'full' would visually — and for touch
-  // purposes, functionally — bury the search box under the sheet with no
-  // way to reach it. This is the reported "search bar disappears after
-  // searching" bug. 120px matches the exact, already-measured clearance
-  // this file uses for the same overlap problem on the zoom control
-  // above (12px top offset + 48px search box + 10px gap + 38px chip row
-  // + 12px margin), and HEADER_H mirrors --header-h from index.css, so
-  // 'full' can now never climb higher than the bottom edge of the search
-  // box + category chips, on any screen size.
+  // Keep every sheet tier clear of the current search controls and notices.
   const browseSheetPeeks = useMemo(() => ({
-    collapsed: 132,
-    half: Math.round(viewportH * (SHEET_HEIGHT / 100)),
-    full: Math.min(Math.round(viewportH * 0.86), viewportH - HEADER_H - 120),
-  }), [viewportH])
+    collapsed: Math.min(132, maxSheetPeek),
+    half: Math.min(Math.round(viewportH * (SHEET_HEIGHT / 100)), maxSheetPeek),
+    full: Math.min(Math.round(viewportH * 0.86), maxSheetPeek),
+  }), [viewportH, maxSheetPeek])
   // When the browse sheet is empty, reset --sheet-h so map controls also move.
-  const browseSheet = useDraggableSheet(browseSheetPeeks, 'half', !navMode && !previewActive, undefined, sheetEmpty)
+  const browseSheet = useDraggableSheet(browseSheetPeeks, 'half', !navMode && !previewActive, undefined, sheetEmpty, true)
   // Bug fix — root cause of "returning to Home after navigating (or backing
   // out of a route preview) flashes an oversized panel that then collapses":
   // navSheet and previewSheet above both reset themselves to a known-good
@@ -760,7 +760,6 @@ export default function Home() {
   }
 
   function handlePreviewRoute() {
-    setPreviewTrigger(t => t + 1)
     previewSheet.snapToTier('collapsed')
   }
 
@@ -964,12 +963,15 @@ export default function Home() {
 
   // ── Render ──────────────────────────────────────────────────────────────
   return (
-    <div className={`home${navMode ? ' nav-mode' : ''}`}>
+    <div ref={homeRef} className={`home${navMode ? ' nav-mode' : ''}`}>
 
       {/* Map — full-height in nav mode */}
       <div
         className="map-layer"
         style={{
+          // Fit against the usable map viewport. The campus max bounds
+          // can clamp a padded center when the overlay covers the map.
+          top: previewActive && mapLayout ? mapLayout.topInset + CONTROL_GAP : undefined,
           bottom: navMode
             ? 0
             // Priority 3 fix (and Priority X.1, same reasoning): both the
@@ -1007,7 +1009,9 @@ export default function Home() {
           followUser={followUser}
           dynamicZoom={dynamicZoom}
           zoom={17}
-          previewTrigger={previewTrigger}
+          previewActive={previewActive}
+          previewTopInset={previewActive && previewSheet.tier === 'collapsed' && !previewSheet.dragging ? mapLayout?.topInset : undefined}
+          previewViewportHeight={mapLayout?.height}
           // The user's own marker icon lives in Leaflet's markerPane, which
           // leaflet-rotate deliberately does NOT rotate along with the map
           // (only tilePane/overlayPane rotate — see node_modules/leaflet-
@@ -1040,29 +1044,69 @@ export default function Home() {
       {/* ── Browse UI — hidden in navigation mode ── */}
       {!navMode && (
         <>
-          <div className="search-overlay">
-            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} />
+          <div className="search-overlay" ref={searchOverlayRef}>
+            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} placeholder="Search campus" />
             {searchResults === null && <CategoryChips active={category} onChange={setCategory} />}
-          </div>
 
-          {/* Priority 11 (Phase 4.2.7) — the only feedback a user got
-              before this fix, if they denied the location prompt on first
-              launch, was silence: gpsError was only ever surfaced inside
-              the nav-mode status bar, which never renders in browse mode
-              with no route yet. This is the missing "clear prompt +
-              retry" the requirement asks for. */}
-          {gpsPermissionDenied && (
-            <div className="location-permission-banner">
-              <span className="location-permission-banner-icon">📍</span>
-              <div className="location-permission-banner-text">
-                <strong>Location access is off</strong>
-                <span>Turn it on so the map can show where you are and navigate you across campus.</span>
+            {/* Priority 11 (Phase 4.2.7) — the only feedback a user got
+                before this fix, if they denied the location prompt on first
+                launch, was silence: gpsError was only ever surfaced inside
+                the nav-mode status bar, which never renders in browse mode
+                with no route yet. This is the missing "clear prompt +
+                retry" the requirement asks for. */}
+            {gpsPermissionDenied && (
+              <div className="location-permission-banner">
+                <span className="location-permission-banner-icon">📍</span>
+                <div className="location-permission-banner-text">
+                  <strong>Location access is off</strong>
+                  <span>{previewActive ? 'This preview starts at Main Gate.' : 'Enable location to see where you are on the map.'}</span>
+                </div>
+                <button className="location-permission-retry-btn" onClick={() => startTracking()}>
+                  Retry
+                </button>
               </div>
-              <button className="location-permission-retry-btn" onClick={() => startTracking()}>
-                Retry
-              </button>
-            </div>
-          )}
+            )}
+
+            {guidance && (
+              <div className={`guidance-banner ${offRoute ? 'off-route' : ''}`}>{guidance}</div>
+            )}
+
+            {(routePath || tracking) && (
+              <div className="status-bar">
+                {tracking && (
+                  <span className="status-pill gps">
+                    <span className="pulse-dot" />
+                    {(() => {
+                      if (!accuracy)       return 'Obtaining your location…'
+                      if (accuracy > 1000) return 'No GPS Signal'
+                      if (accuracy > 150)  return `Low GPS ±${Math.round(accuracy)}m`
+                      if (acquiringGps)    return `Waiting… ±${Math.round(accuracy)}m`
+                      if (accuracy <= 15)  return `GPS ±${Math.round(accuracy)}m ✓`
+                      return `GPS ±${Math.round(accuracy)}m`
+                    })()}
+                  </span>
+                )}
+                {recalculating && <span className="status-pill recalculating">🔄 Recalculating…</span>}
+                {!previewActive && displayDist != null && (
+                  <span className={`status-pill route ${offRoute ? 'error' : ''}`}>
+                    {formatDist(displayDist)}
+                    {tracking && remainingDist != null ? ' remaining' : ''}
+                  </span>
+                )}
+                {!previewActive && displayEta != null && <span className="status-pill">~{displayEta} min</span>}
+                <button className="voice-settings-trigger status-pill"
+                  onClick={() => setNavSettingsOpen(true)} aria-label="Navigation settings">
+                  {voice.settings.enabled ? '🔊' : '🔇'}
+                </button>
+                {routePath && <button className="status-clear" aria-label="Clear route" onClick={handleClear}>✕</button>}
+                {(routeError || (gpsError && !gpsPermissionDenied)) && (
+                  <span className="status-pill error">{routeError || gpsError}</span>
+                )}
+              </div>
+            )}
+
+            {routeWarning && <div className="closure-banner">⚠️ {routeWarning}</div>}
+          </div>
 
           <CompassWidget
             active={tracking && hasRoute}
@@ -1070,49 +1114,10 @@ export default function Home() {
             destination={compassDestination}
           />
 
-          {guidance && (
-            <div className={`guidance-banner ${offRoute ? 'off-route' : ''}`}>{guidance}</div>
-          )}
-
-          {(routePath || tracking) && (
-            <div className="status-bar">
-              {tracking && (
-                <span className="status-pill gps">
-                  <span className="pulse-dot" />
-                  {(() => {
-                    if (!accuracy)       return 'Obtaining your location…'
-                    if (accuracy > 1000) return 'No GPS Signal'
-                    if (accuracy > 150)  return `Low GPS ±${Math.round(accuracy)}m`
-                    if (acquiringGps)    return `Waiting… ±${Math.round(accuracy)}m`
-                    if (accuracy <= 15)  return `GPS ±${Math.round(accuracy)}m ✓`
-                    return `GPS ±${Math.round(accuracy)}m`
-                  })()}
-                </span>
-              )}
-              {recalculating && <span className="status-pill recalculating">🔄 Recalculating…</span>}
-              {displayDist != null && (
-                <span className={`status-pill route ${offRoute ? 'error' : ''}`}>
-                  {formatDist(displayDist)}
-                  {tracking && remainingDist != null ? ' remaining' : ''}
-                </span>
-              )}
-              {displayEta != null && <span className="status-pill">~{displayEta} min</span>}
-              <button className="voice-settings-trigger status-pill"
-                onClick={() => setNavSettingsOpen(true)} aria-label="Navigation settings">
-                {voice.settings.enabled ? '🔊' : '🔇'}
-              </button>
-              {routePath && <button className="status-clear" onClick={handleClear}>✕</button>}
-              {(routeError || gpsError) && (
-                <span className="status-pill error">{routeError || gpsError}</span>
-              )}
-            </div>
-          )}
-
-          {routeWarning && <div className="closure-banner">⚠️ {routeWarning}</div>}
-
           {/* Bottom sheet */}
           {previewActive ? (
             <div
+              key="route-preview"
               className={`results-sheet preview-mode tier-${previewSheet.tier}${previewSheet.dragging ? ' dragging' : ''}`}
               ref={previewSheet.sheetRef}
             >
@@ -1173,20 +1178,24 @@ export default function Home() {
             </div>
           ) : (
             <div
+              key="campus-results"
               className={`results-sheet browse-mode tier-${browseSheet.tier}${browseSheet.dragging ? ' dragging' : ''} ${sheetEmpty ? 'empty' : ''}`}
               ref={browseSheet.sheetRef}
             >
-              <div
+              <button
+                type="button"
                 className="browse-sheet-grip"
                 onPointerDown={browseSheet.onPointerDown}
                 onClick={browseSheet.cycleTier}
+                aria-label="Resize campus places sheet"
+                aria-expanded={browseSheet.tier !== 'collapsed'}
               >
-                <div className="sheet-handle" />
-              </div>
+                <span className="sheet-handle" />
+              </button>
               <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'0 18px 8px', gap:8 }}>
                 <div style={{ display:'flex', alignItems:'center', gap:4, minWidth:0 }}>
                   <div className="sheet-title" style={{ padding:0 }}>
-                    {searchResults !== null ? `"${query}"` : 'Campus locations'}
+                    {searchResults !== null ? `"${query}"` : 'Explore campus'}
                   </div>
                   {/* Bug fix (production UX hardening) — previously this was
                       static text with no way to clear or edit the search
@@ -1218,7 +1227,7 @@ export default function Home() {
                 )}
                 {loadError && <div className="state-message">{loadError}</div>}
                 {!loadError && listItems.length === 0 && query.trim() && (
-                  <div className="state-message">No matches found.</div>
+                  <div className="state-message">No places found. Try a building, department, or landmark.</div>
                 )}
                 {listItems.map(loc => (
                   <LocationCard key={loc.id} location={loc}

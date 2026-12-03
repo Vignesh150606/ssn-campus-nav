@@ -43,7 +43,7 @@ const SNAP_ANIM_MS = 280
 const DRAG_ACTIVATE_PX = 4        // ignore sub-pixel jitter before committing to a drag
 const VELOCITY_FLING_PX_MS = 0.5  // fast flick threshold
 
-export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active = true, boxHeight, forceZero = false) {
+export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active = true, boxHeight, forceZero = false, capTop = false) {
   const nodeRef        = useRef(null)   // current sheet DOM node (was sheetRef; see sheetRef below)
   const roRef           = useRef(null)  // current ResizeObserver instance, torn down/rebuilt per node
   const rafRef         = useRef(null)
@@ -211,7 +211,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
     cancelAnimationFrame(rafRef.current)
     const from = peekRef.current
     const delta = targetPeek - from
-    if (Math.abs(delta) < 0.5) {
+    if (Math.abs(delta) < 0.5 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       applyPeek(targetPeek)
       setTier(targetTier)
       return
@@ -338,7 +338,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
       // Small rubber-band past the ends instead of a hard stop.
       let next = d.startPeek + dy
       if (next < lo) next = lo - (lo - next) * 0.35
-      if (next > hi) next = hi + (next - hi) * 0.35
+      if (next > hi) next = capTop ? hi : hi + (next - hi) * 0.35
       applyPeek(next)
     }
 
@@ -357,7 +357,7 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
-  }, [applyPeek, nearestTier, snapToTier, stopDragListening])
+  }, [applyPeek, capTop, nearestTier, snapToTier, stopDragListening])
 
   const cycleTier = useCallback(() => {
     const order = ['collapsed', 'half', 'full']
