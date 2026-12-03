@@ -25,6 +25,7 @@ const files = {
   '/leaflet-rotate.js': 'node_modules/leaflet-rotate/dist/leaflet-rotate-src.js',
   '/index.css': 'src/index.css',
   '/steadyMotion.js': 'src/map/steadyMotion.js',
+  '/campusBasemap.json': 'src/map/campusBasemap.json',
 }
 const page$ = fix => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/index.css">
@@ -32,6 +33,7 @@ const page$ = fix => `<!doctype html><meta charset="utf-8"><meta name="viewport"
 <script src="/leaflet.js"></script><script src="/leaflet-rotate.js"></script>
 <script type="module">
   import { installSteadyMotion } from '/steadyMotion.js'
+  import basemap from '/campusBasemap.json' with { type: 'json' }
   ${fix ? 'installSteadyMotion(L)' : ''}
   const map = L.map('map', { center: [12.751, 80.196], zoom: 17, rotate: true, bearing: 0, touchRotate: false, zoomControl: false })
   map.touchGestures?.disable() // as MapView does
@@ -54,12 +56,27 @@ const page$ = fix => `<!doctype html><meta charset="utf-8"><meta name="viewport"
     return Math.hypot(a.left - b.left, a.top - b.top)
   }
   window.t = {
-    offset, walkerGap, zoom: () => map.getZoom(),
+    offset, walkerGap, zoom: () => map.getZoom(), bearing: () => map.getBearing(),
     // Pin a marker to the ground under a screen point; slip() is how far it has moved from a point.
     hold(x, y) { markers.held?.remove(); markers.held = dot(map.containerPointToLatLng([x, y]), 'held') },
     slip(x, y) { const r = markers.held._icon.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) },
     reset(bearing) { map.setBearing(bearing); map.setView([12.751, 80.196], 17, { animate: false }); line.setLatLngs([start, end]) },
     compass: bearing => map.setBearing(bearing),
+    prepareCampusDrag({ zoom, height, bearing }) {
+      const [south, west, north, east] = basemap.bounds
+      const bounds = L.latLngBounds([[south, west], [north, east]])
+      map.options.maxBoundsViscosity = 1
+      map.setMaxBounds(bounds)
+      map.setView(bounds.getCenter(), zoom === 'min' ? basemap.minZoom : zoom, { animate: false })
+      map.getContainer().style.height = height + 'px'
+      map.invalidateSize()
+      map.setBearing(bearing)
+      return {
+        zoom: map.getZoom(),
+        height: map.getSize().y,
+        campusHeight: map.project(bounds.getSouthEast()).y - map.project(bounds.getNorthWest()).y,
+      }
+    },
     gpsTick: () => line.setLatLngs([start, [12.7516, 80.1968]]),
     // A +/- zoom with a GPS fix landing mid-animation: route redraw plus camera follow.
     // The follow aims 160 px down the screen, so the ground should only slide up to it.
@@ -111,7 +128,7 @@ const server = createServer(async (request, response) => {
     return response.end(page$(path === '/'))
   }
   if (!files[path]) { response.writeHead(404); return response.end() }
-  const type = extname(path) === '.css' ? 'text/css' : 'text/javascript'
+  const type = { '.css': 'text/css', '.json': 'application/json' }[extname(path)] || 'text/javascript'
   response.writeHead(200, { 'content-type': type })
   response.end(await readFile(new URL(files[path], root)))
 })
@@ -183,8 +200,56 @@ async function anchoredPinch({ page, cdp }, bearing, turnTo) {
 const onRoute = (value, label) => assert.ok(value <= MAX_OFFSET_PX, `${label}: route is ${Math.round(value)} px off`)
 const underFingers = (value, label) => assert.ok(value <= MAX_OFFSET_PX, `${label}: ground under the fingers moved ${Math.round(value)} px`)
 
+async function campusDrag({ page, cdp }, dx, dy, pause = 0) {
+  const x = 195, y = 235
+  const send = (type, px, py) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }],
+  })
+  await page.evaluate(([px, py]) => window.t.hold(px, py), [x, y])
+  await send('touchStart', x, y)
+  for (let step = 1; step <= 6; step++) {
+    await send('touchMove', x + dx * step / 6, y + dy * step / 6)
+    if (pause) await page.waitForTimeout(pause)
+  }
+  const held = await page.evaluate(([px, py]) => window.t.slip(px, py), [x, y])
+  await send('touchEnd')
+  await page.waitForTimeout(650)
+  const released = await page.evaluate(([px, py]) => window.t.slip(px, py), [x, y])
+  return { held, released }
+}
+
 try {
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome' })
+  for (const config of [
+    { zoom: 'min', height: 473, bearing: 0 },
+    { zoom: 16, height: 582, bearing: 0 },
+    { zoom: 16, height: 582, bearing: 0.0001 },
+    { zoom: 16, height: 582, bearing: 359.9999 },
+  ]) {
+    const browse = await open('/')
+    try {
+      await browse.page.evaluate(() => window.t.reset(140))
+      await browse.page.waitForFunction(() => Math.abs(window.t.bearing() - 140) < 0.000001)
+      const viewport = await browse.page.evaluate(options => window.t.prepareCampusDrag(options), config)
+      await browse.page.waitForFunction(bearing => Math.abs(window.t.bearing() - bearing) < 0.000001, config.bearing)
+      const label = `campus overview at zoom ${viewport.zoom}, height ${viewport.height}, bearing ${config.bearing}`
+      assert.ok(viewport.height > viewport.campusHeight, label + ': the campus must already fit vertically')
+      const dragSpeeds = config.zoom === 16 && config.bearing === 0 ? [0, 70] : [0]
+      for (const pause of dragSpeeds) {
+        const vertical = await campusDrag(browse, 0, 150, pause)
+        const dragLabel = label + (pause ? ', slow drag' : ', fast drag')
+        console.log(`${dragLabel}: ${Math.round(vertical.held)} px during drag, ${Math.round(vertical.released)} px after release`)
+        assert.ok(vertical.held <= MAX_OFFSET_PX && vertical.released <= MAX_OFFSET_PX,
+          dragLabel + ': the map must not slide away and snap back')
+      }
+      const horizontal = await campusDrag(browse, 42, 0)
+      assert.ok(horizontal.held >= 20 && horizontal.released >= 20, label + ': the map must still pan where it has room')
+      assert.deepEqual(browse.errors, [])
+    } finally {
+      await browse.context.close()
+    }
+  }
+
   const fixed = await open('/')
   for (const [label, during] of [
     ['pinch', null],

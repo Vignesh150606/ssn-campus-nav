@@ -121,4 +121,28 @@ export function installSteadyMotion(L) {
     this.on('zoomstart', () => glide('none'))
     this.on('zoomanim zoomend', () => glide(''))
   })
+
+  // Leaflet sorts its drag limits even when the viewport is larger than
+  // maxBounds. That makes an inverted range temporarily pannable, and the
+  // moveend bounds check then slides the view back to its midpoint.
+  L.Map.addInitHook(function () {
+    this.on('dragstart', () => {
+      const bounds = this.options.maxBounds
+      const limit = this.dragging?._offsetLimit
+      if (!bounds || !limit || this.options.maxBoundsViscosity !== 1) return
+      // Treat tiny compass residue on either side of north as north-up.
+      const bearing = this._rotate ? this.getBearing() : 0
+      const fromNorth = Math.abs(((bearing + 180) % 360) - 180)
+      if (fromNorth > 0.5) return
+
+      const start = this.project(bounds.getNorthWest())
+      const end = this.project(bounds.getSouthEast())
+      const viewport = this.getSize()
+      for (const axis of ['x', 'y']) {
+        if (viewport[axis] >= end[axis] - start[axis]) {
+          limit.min[axis] = limit.max[axis] = Math.round((limit.min[axis] + limit.max[axis]) / 2)
+        }
+      }
+    })
+  })
 }
