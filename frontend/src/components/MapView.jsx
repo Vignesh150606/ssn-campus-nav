@@ -20,10 +20,10 @@
 import 'leaflet-rotate'
 
 import { useEffect, useRef, useCallback, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle, Tooltip } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { CATEGORY_META } from '../constants'
+import { CATEGORY_META, displayLocationName } from '../constants'
 import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
 import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
 import { previewLine, remainingLine } from '../utils/routeDisplay'
@@ -146,6 +146,17 @@ if (L.Control.Rotate) {
 }
 
 const CAMPUS_CENTER = [12.7510, 80.1970]
+
+function FocusPlace({ place }) {
+  const map = useMap()
+  useEffect(() => {
+    const centerOnPlace = () => map.setView([place.lat, place.lng], map.getZoom(), { animate: false })
+    centerOnPlace()
+    map.on('resize', centerOnPlace)
+    return () => { map.off('resize', centerOnPlace) }
+  }, [map, place])
+  return null
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Location / destination markers
@@ -793,6 +804,7 @@ export default function MapView({
   remainingPath,
   onSelect,
   center,
+  focusedPlace,
   zoom = 17,
   userPosition,
   userAccuracy,
@@ -843,7 +855,7 @@ export default function MapView({
   return (
     <MapContainer
       ref={keepLeafletPinchZoom}
-      center={center || CAMPUS_CENTER}
+      center={focusedPlace ? [focusedPlace.lat, focusedPlace.lng] : center || CAMPUS_CENTER}
       zoom={zoom}
       {...campusMapOptions}
       style={{ height: '100%', width: '100%' }}
@@ -888,6 +900,7 @@ export default function MapView({
           lands exactly on an integer zoom, Leaflet may not emit another
           zoom event after the gesture to switch the tile level. */}
       <CacheVisibleTilesAfterInstall />
+      {focusedPlace && <FocusPlace place={focusedPlace} />}
       <TileLayer
         {...campusTileOptions}
         keepBuffer={8}
@@ -904,8 +917,11 @@ export default function MapView({
             key={loc.id}
             position={[loc.lat, loc.lng]}
             icon={markerIcon(loc.category, loc.id === destinationId)}
+            title={loc.id === focusedPlace?.id ? displayLocationName(loc) : undefined}
             eventHandlers={{ click: () => onSelect?.(loc) }}
-          />
+          >
+            {loc.id === focusedPlace?.id && <Tooltip permanent direction="bottom">{displayLocationName(loc)}</Tooltip>}
+          </Marker>
         ))}
 
       {/* ── Route rendering ────────────────────────────────────────── */}

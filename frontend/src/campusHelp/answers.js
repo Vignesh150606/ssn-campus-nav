@@ -6,13 +6,23 @@ import { findPlaces, hasPhrase, mentionedPlaces, normalize, placeQuery } from '.
 const campusTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
 const DEFAULT_CHIPS = ['Find the library', 'Nearest restroom', 'Events today']
 const reportText = 'The report form is not available yet.'
-const missingContent = /\b(?:wi fi|wifi|atm|bank|xerox|printouts?|stationery|bus|exam cell|gym|biotech|lost and found|security|wheelchair|accessible|contact|phone number|opening hours|college timings|fest rules|register|registration|who is the principal)\b/
+const missingContent = /\b(?:wi fi|wifi|atm|bank|xerox|printouts?|stationery|bus|exam cell|gym|biotech|lost and found|security|wheelchair|accessible|contact|phone number|fest rules|register|registration|who is the principal)\b/
 const isFood = place => place && ['food', 'dining'].includes(place.category)
 const calendar = (now, offset) => campusDay(new Date(now.getTime() + offset * 86_400_000))
 const hhmm = value => value?.slice(0, 5) || ''
 const when = event => event.date + ' ' + hhmm(event.start_time)
 const normalizeEvents = value => normalize(value).replace(/\b(workshops|competitions|talks|concerts)\b/g, word => word.slice(0, -1))
 const knownTypes = /\b(?:dance|technical|cultural|workshops?|competitions?|talks?|concerts?|robotics|music|sports)\b/
+const roadWords = /\b(?:roads?|paths?|walkways?|closures?)\b/
+
+export function campusEventStatus(date, start, end, now = new Date()) {
+  const today = campusDay(now)
+  if (date < today) return 'Ended'
+  if (date > today) return date === calendar(now, 1) ? 'Next' : 'Upcoming'
+  const clock = campusTime.format(now)
+  if (end && end <= clock) return 'Ended'
+  return start && start <= clock ? 'Now' : 'Next'
+}
 
 function reply(kind, text, options = {}) {
   return { kind, text, chips: DEFAULT_CHIPS, context: {}, ...options }
@@ -62,8 +72,7 @@ export function answerCampusQuestion(input, {
   const venueReply = candidates => placesReply('place', candidates.length === 1
     ? candidates[0].description || displayLocationName(candidates[0]) + ' is on the campus map.'
     : 'Which place did you mean?', candidates)
-  const eventStatus = event => event.date < today || (event.date === today && hhmm(event.end_time) && hhmm(event.end_time) <= clock)
-    ? 'Ended' : event.date === today && hhmm(event.start_time) && hhmm(event.start_time) <= clock ? 'Now' : 'Next'
+  const eventStatus = event => campusEventStatus(event.date, hhmm(event.start_time), hhmm(event.end_time), now)
   const eventCards = list => list.slice(0, 4).map(event => {
     const venueId = event.location_id || event.location?.id
     const venue = get(venueId)
@@ -78,30 +87,33 @@ export function answerCampusQuestion(input, {
     const venueId = kind === 'event' ? cards[0]?.venueId : undefined
     const venue = get(venueId)
     return reply(kind, text, {
-      cards, extraCount: more, context: { venueId }, venueId,
+      cards, extraCount: more,
+      context: { venueId, eventId: list.length === 1 ? cards[0]?.id : undefined }, venueId,
       links: [...cards.map(card => ({ label: card.name, to: '/event/' + card.id })),
         ...(venue ? [{ label: 'Directions to ' + displayLocationName(venue), to: '/location/' + venue.id }] : []), calendarLink],
       chips: ['Events today', 'Events now', 'Next event'],
     })
   }
 
-  if (/\b(?:emergency|first aid|medical|dispensary|hospital|feel sick|feel ill|injured|hurt|mayakkam)\b/.test(query)) {
+  const medicalReply = () => {
     const clinic = get('medical-center')
     return placesReply('medical', 'The campus map lists the Medical Center for first aid. If you need urgent help, alert someone nearby now.', clinic ? [clinic] : [])
   }
+  if (/\b(?:emergency|first aid|feel sick|feel ill|injured|hurt|mayakkam|accident|fainted|bleeding|need (?:a )?doctor|ambulance|unwell|udambu seri illa)\b/.test(query)) return medicalReply()
   if (!query && /[\u0B80-\u0BFF]/u.test(input)) return reply('unknown', 'Try typing the place or event name using the English alphabet.')
-  if (/\b(?:report (?:a |an )?(?:problem|issue)|feedback)\b/.test(query)) return reply('report', reportText)
-  if (missingContent.test(query) || /\b(?:canteen|food court)\b.*\b(?:hours|open|close)\b/.test(query)) {
-    return reply('unavailable', 'I don’t have verified campus information for that yet.', { chips: ['Find a place', 'Report a problem'] })
-  }
+  if (query === 'report' || /\b(?:report (?:a |an )?(?:problem|issue)|feedback)\b/.test(query)) return reply('report', reportText)
   if (/\b(?:offline|without internet|no internet)\b/.test(query)) {
     return reply('help', 'Open Campus Navigator online once to save campus data. The map, walking routes, and campus help can then use that saved data offline. The schedule and menus show information from the last saved publication.')
   }
-  if (/^(?:hi|hey|hello|vanakkam|good morning|good afternoon|good evening|thanks|thank you|nandri|ok|okay|bye)$/.test(query)) {
+  if (/^(?:(?:hi+|hey|hello)(?: there)?|vanakkam|good morning|good afternoon|good evening|(?:thanks|thank you)(?: so much| very much| a lot)?|nandri|ok|okay|bye)$/.test(query)) {
     const text = /thanks|thank you|nandri/.test(query) ? 'You’re welcome.' : query === 'bye' ? 'See you around campus!' : 'Hi! What are you looking for?'
     return reply('social', text)
   }
-  if (/^(?:help|what can you do|who made you|find a place)$/.test(query)) {
+  if (query === 'find a place') {
+    const picks = ['main-gate', 'central-library', 'tcs-auditorium', 'cse-block'].map(get).filter(Boolean)
+    return placesReply('place', 'Choose a campus place, or type the name of a destination.', picks)
+  }
+  if (/^(?:help|what can you do|who made you)$/.test(query)) {
     return reply('help', 'Ask me for directions, food, restrooms, road closures or the fest schedule.')
   }
   if (/\bwhere am i\b/.test(query)) {
@@ -109,8 +121,14 @@ export function answerCampusQuestion(input, {
     const near = closest(places, gps).slice(0, 1)
     return placesReply('position', near.length ? 'Your location is near ' + names(near) + '.' : 'Your location is inside the campus map.', near, gps)
   }
-  if (/^(?:(?:how do i (?:get|go)|can you take me|directions|go|navigate)(?: to)? )?(?:there|that place)$/.test(query)) {
+  if (query === 'where is it' || /^(?:(?:how do i (?:get|go)|can you take me|directions|go|navigate)(?: to)? )?(?:there|that place)$/.test(query)) {
     return previous ? venueReply([previous]) : reply('unknown', 'Which campus place do you want directions to?')
+  }
+  const mentions = mentionedPlaces(places, query)
+  if (/\b(?:opening hours|college timings)\b/.test(query) ||
+      ((mentions.length || /\b(?:canteen|food court)\b/.test(query)) && !roadWords.test(query) &&
+        !hasPhrase(query, 'near') && /\b(?:closed|close|opens?|timings?|hours)\b/.test(query.replace(/\bopen air theat(?:re|er)\b/g, 'venue')))) {
+    return reply('unavailable', 'The app does not have verified opening hours. Ask about road closures for saved road status.')
   }
   if (/\b(?:closures?|closed|blocked)\b/.test(query)) {
     const closed = closures?.filter(segment => segment.closed) || []
@@ -121,6 +139,11 @@ export function answerCampusQuestion(input, {
   }
 
   const listed = schedule || []
+  if (/^(?:when|what time) (?:is|does) (?:it|that event)(?: start)?$/.test(query)) {
+    const event = listed.find(item => item.id === context.eventId)
+    if (event) return eventReply('event', hhmm(event.start_time) ? event.name + ' starts at ' + hhmm(event.start_time) + ' campus time.' : 'A start time is unavailable in the saved schedule.', [event])
+    return eventReply('events', 'Which event do you want the time for?', [])
+  }
   const exactEvents = listed.filter(event => {
     const name = normalize(event.name)
     return name.length >= 3 && hasPhrase(query, name)
@@ -130,14 +153,26 @@ export function answerCampusQuestion(input, {
     return eventReply('event', event.name + ' is listed in the saved schedule.', exactEvents)
   }
   if (exactEvents.length > 1) return eventReply('events', 'I found several events with those names.', exactEvents, Math.max(0, exactEvents.length - 4))
+  if (/\b(?:medical|dispensary|hospital)\b/.test(query)) return medicalReply()
+  if (missingContent.test(query) || /\b(?:lost my|left my)\b/.test(query)) {
+    return reply('unavailable', 'I don’t have verified campus information for that yet.', { chips: ['Find a place', 'Report a problem'] })
+  }
 
-  const asksEvents = /\b(?:events?|schedule|invente|instincts|what is happening|what is on|workshops?)\b/.test(query)
+  const eventListQuery = /\b(?:events?|schedule|invente|instincts|what is happening|what is on|workshops?|competitions?|talks?|concerts?)\b/.test(query)
+  const abbreviatedEvents = !eventListQuery && !mentions.length && query.length >= 4 && listed.filter(event =>
+    eventStatus(event) !== 'Ended' && normalize(event.name).split(' ').some((word, index, words) =>
+      words.slice(index).join(' ').startsWith(query) && (word.startsWith(query) || query.includes(' '))),
+  )
+  if (abbreviatedEvents?.length === 1) {
+    return eventReply('event', abbreviatedEvents[0].name + ' is listed in the saved schedule.', abbreviatedEvents)
+  }
+  if (abbreviatedEvents?.length > 1) return eventReply('events', 'I found several matching events.', abbreviatedEvents, Math.max(0, abbreviatedEvents.length - 4))
   const wantsMenu = /\bmenus?\b/.test(query)
-  const mentions = mentionedPlaces(places, query)
   const foodNames = places.filter(isFood)
-  const menuVenue = mentions.find(isFood) || (context.pending === 'menu' && findPlaces(foodNames, target)[0]) ||
+  const answeringMenu = context.pending === 'menu' && target === query
+  const menuVenue = mentions.find(isFood) || (answeringMenu && findPlaces(foodNames, target)[0]) ||
     (wantsMenu && isFood(previous) ? previous : null)
-  if (wantsMenu || (context.pending === 'menu' && menuVenue)) {
+  if (wantsMenu || (answeringMenu && menuVenue)) {
     if (!menuVenue || /food and menus/.test(query)) return reply('menu', 'Which canteen or food court menu would you like?', {
       context: { pending: 'menu' }, chips: ['Main Canteen', 'Aswins Food Court', 'Snow Cube'],
     })
@@ -151,21 +186,27 @@ export function answerCampusQuestion(input, {
     return placesReply('menu', text, [menuVenue])
   }
 
-  if (asksEvents) {
+  if (eventListQuery) {
     if (!schedule) return eventReply('events', 'The fest schedule hasn’t been saved on this device yet.', [])
     const eventQuery = query.replace(/\bin (?:the )?(?:fest )?schedule\b/g, 'schedule')
-    const venueFilter = eventQuery.match(/\b(?:at|in|near) (.+)$/)?.[1]
+    const fest = query.match(/\b(invente|instincts)\b/)?.[1]
+    const nearby = hasPhrase(query, 'near me')
+    if (nearby && !gps) return eventReply('events', 'Turn on location on the campus map to see which events are near you.', [])
+    const time = eventQuery.match(/\bat (\d{1,2})(?: (\d{2}))?\s*([ap]m)\b/)
+    const atTime = time && String(Number(time[1]) % 12 + (time[3] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (time[2] || '00')
+    const venueQuery = eventQuery.replace(/\bin (?:invente|instincts)\b|\bnear me\b/g, '').replace(time?.[0] || /^$/, '')
+    const venueFilter = venueQuery.match(/\b(?:at|in|near) (.+)$/)?.[1]
     const venueIds = venueFilter ? findPlaces(places, placeQuery(venueFilter.replace(/\b(?:today|tomorrow|now)\b/g, '').trim())).map(place => place.id)
       : hasPhrase(query, 'events here') ? (previous ? [previous.id] : []) : null
     if (venueIds?.length === 0) return eventReply('events', 'Which venue should I check for events?', [])
-    const fest = query.match(/\b(invente|instincts)\b/)?.[1]
     const day = /\btomorrow\b/.test(query) ? calendar(now, 1) : /\byesterday\b/.test(query) ? calendar(now, -1)
-      : /\b(today|now|tonight)\b/.test(query) ? today : null
+      : atTime || /\b(today|now|tonight|this evening)\b/.test(query) ? today : null
     const next = /\bnext\b/.test(query)
+    const evening = /\b(?:tonight|this evening)\b/.test(query)
     // Terms before/after "events" (including words such as dance and technical)
     // must occur in public text. Qualifiers like venue and date are separate.
-    const filterText = eventQuery.replace(/\b(?:at|in|near) .+$/, '')
-      .replace(/\b(?:what is happening|what events are on|what is on|show me|what are the|are there any|fest schedule|show|me|the|any|which|what|on|are|events?|schedule|invente|instincts|today|tomorrow|yesterday|now|next|tonight|here|upcoming|fest|is|happening)\b/g, ' ')
+    const filterText = venueQuery.replace(/\b(?:at|in|near) .+$/, '')
+      .replace(/\b(?:what is happening|what events are on|what is on|what are the|are there any|fest schedule|this evening|can you|list|all|when|enna|irukku|iruku|show|me|the|any|which|what|on|are|events?|schedule|invente|instincts|today|tomorrow|yesterday|now|next|tonight|here|upcoming|fest|is|happening)\b/g, ' ')
       .trim().split(/\s+/).filter(Boolean)
     const terms = normalizeEvents(filterText.join(' ')).split(' ').filter(Boolean)
     if (knownTypes.test(query) && terms.length === 0 && !venueFilter) return eventReply('events', 'Try a category or an event name from the schedule.', [])
@@ -174,27 +215,45 @@ export function answerCampusQuestion(input, {
       (!fest || normalize(event.fest) === fest) &&
       (day && day < today || eventStatus(event) !== 'Ended') &&
       (!hasPhrase(query, 'now') || eventStatus(event) === 'Now') &&
+      (!evening || hhmm(event.start_time) >= '17:00') &&
+      (!atTime || hhmm(event.start_time) === atTime || (hhmm(event.start_time) < atTime && hhmm(event.end_time) > atTime)) &&
       (!next || when(event) > today + ' ' + clock) &&
       terms.every(term => hasPhrase(normalizeEvents([event.name, event.category, event.department, event.description].filter(Boolean).join(' ')), term)),
     ).sort((a, b) => when(a).localeCompare(when(b)))
     if (next && matches.length) return eventReply('events', 'The next matching event is:', matches.slice(0, 1))
+    if (nearby && matches.length) {
+      const ordered = closest(places, gps).map(place => place.id)
+      const rank = event => {
+        const index = ordered.indexOf(event.location_id || event.location?.id)
+        return index < 0 ? ordered.length : index
+      }
+      return eventReply('events', 'Saved events ordered by how close their venues are to you:', matches.sort((a, b) => rank(a) - rank(b)), Math.max(0, matches.length - 4))
+    }
     return eventReply('events', matches.length ? 'From the saved fest schedule:' : 'I couldn’t find a matching event in the saved schedule.', matches, Math.max(0, matches.length - 4))
   }
 
-  const facility = /\b(?:toilets?|bathrooms?|restrooms?|washrooms?)\b/.test(query) ? 'restroom'
-    : /\b(?:water|thanni|thani)\b/.test(query) ? 'water_station' : null
+  const restrooms = /\b(?:toilets?|bathrooms?|restrooms?|washrooms?)\b/.test(query)
+  const water = /\b(?:water|thanni|thani)\b/.test(query)
+  const facility = restrooms ? 'restroom' : water ? 'water_station' : null
   const wantsDistance = /\b(?:how far|how long|distance|walking time)\b/.test(query)
   const wantsFood = /\b(?:food|canteens?|eat|hungry|lunch|saapadu|sapadu|sappadu|pasikudhu|pasikuthu|juice|coffee)\b/.test(query)
-  const originText = query.match(/\b(?:near to|near|from|(?:nearest|closest) .+? to) (.+?)(?: to .+)?$/)?.[1]
-  const namedOrigin = originText && findPlaces(places, placeQuery(originText))[0]
-  const base = namedOrigin || gps || gate
-  const originNote = offCampus && !namedOrigin ? 'You appear to be off campus. ' : ''
+  const pair = wantsDistance && (query.match(/\bfrom (.+?) to (.+)$/) || query.match(/\bbetween (.+?) and (.+)$/))
+  const originText = pair?.[1] || query.match(/\b(?:near to|near|from|(?:nearest|closest) .+? to) (.+?)(?: to .+)?$/)?.[1]
+  const nearbyOrigin = hasPhrase(query, 'near') && mentions.find(place =>
+    mentionedPlaces([place], query.split(' near ')[0]).length && !isFood(place))
+  const namedOrigin = nearbyOrigin || (originText && findPlaces(places, placeQuery(originText))[0])
+  const contextualOrigin = facility && !originText && !mentions.length && /\b(?:nearest|closest)\b/.test(query) ? previous : null
+  const base = namedOrigin || contextualOrigin || gps || gate
+  const originNote = offCampus && !namedOrigin && !contextualOrigin ? 'You appear to be off campus. ' : ''
   const source = base?.id ? 'to the ' + displayLocationName(base).replace(/ \/ Entrance$/, '') : 'to your location'
 
   if (wantsDistance) {
-    const dest = query.replace(/^.*?\b(?:how far(?: is)?|how long(?: does it take)?(?: to walk)?|distance|walking time)\b/, '')
-      .replace(/^\s*(?:to|is)\s+/, '').replace(/\bfrom .+$/, '').trim()
-    const matches = dest === 'canteen' ? [get('main-canteen')].filter(Boolean) : findPlaces(places, placeQuery(dest))
+    const dest = pair?.[2] || query.replace(/^.*?\b(?:how far(?: is)?|how long(?: does it take)?|distance|walking time)\b/, '')
+      .replace(/^\s*(?:to walk to|to|is)\s+/, '').replace(/\bfrom .+$/, '').trim()
+    if (pair && !namedOrigin) return reply('distance', 'Which campus place should I start from?')
+    const matches = /^(?:it|there|that place)$/.test(dest) ? (previous ? [previous] : [])
+      : dest === 'canteen' ? [get('main-canteen')].filter(Boolean)
+        : findPlaces(places, placeQuery(dest || query.replace(/\s+how far$/, '')))
     if (!matches.length) return reply('distance', 'Which place do you want walking distance to?')
     if (matches.length > 1) return placesReply('distance', 'Which destination did you mean?', matches, base)
     const result = placesReply('distance', originNote + 'Estimated walk from ' + (base?.id ? displayLocationName(base) : 'your location') + '.', matches, base)
@@ -211,20 +270,26 @@ export function answerCampusQuestion(input, {
   if (facility) {
     const label = facility === 'restroom' ? 'restroom' : 'water station'
     const notice = /\b(?:ladies|women|female|men|gents|male)\b/.test(query) ? 'The campus map does not record restroom types. ' : ''
+    if (originText && !namedOrigin && originText !== 'me') return reply('facility', 'Which campus place should I start from?')
+    if (restrooms && water) {
+      const toilet = closest(places.filter(place => place.facilities?.includes('restroom')), base)[0]
+      const tap = closest(places.filter(place => place.facilities?.includes('water_station')), base)[0]
+      const text = `${notice}Closest listed to ${base?.id ? displayLocationName(base) : 'your location'}. Restroom: ${toilet ? displayLocationName(toilet) : 'none saved'}. Drinking water: ${tap ? displayLocationName(tap) : 'none saved'}.`
+      return placesReply('facility', originNote + text, [...new Set([toilet, tap].filter(Boolean))], base)
+    }
     const specific = !originText && mentions.length === 1 ? mentions[0] : null
     if (specific) {
       const text = specific.facilities?.includes(facility) ? 'The campus map lists a ' + label + ' at ' + displayLocationName(specific) + '.'
         : 'The campus map has no record of a ' + label + ' at ' + displayLocationName(specific) + '.'
       return placesReply('facility', notice + text, [specific])
     }
-    if (originText && !namedOrigin && originText !== 'me') return reply('facility', 'Which campus place should I start from?')
     const nearest = closest(places.filter(place => place.facilities?.includes(facility)), base).slice(0, 1)
     return placesReply('facility', nearest.length ? originNote + notice + 'Closest listed ' + label + ' ' + source + ' is at ' + names(nearest) + '.'
       : 'I don’t have a matching facility in the saved campus map.', nearest, base)
   }
-  if (wantsFood && (target === 'canteen' || !mentions.length)) {
+  if (wantsFood && (originText || target === 'canteen' || !mentions.length)) {
     if (originText && !namedOrigin && originText !== 'me') return reply('food', 'Which campus place should I start from?')
-    const sorted = /\b(?:nearest|closest|near|nearby|hungry|eat|juice|coffee)\b/.test(query)
+    const sorted = gps || /\b(?:nearest|closest|near|nearby|hungry|eat|juice|coffee)\b/.test(query)
       ? closest(foodNames, base) : [get('main-canteen'), ...foodNames.filter(place => place.id !== 'main-canteen')].filter(Boolean)
     const text = sorted.length ? originNote + 'Food places ' + source.replace(/^to /, 'near ') + '. Menus and opening hours depend on what’s published.'
       : 'I don’t have any food places in the saved campus map.'
@@ -232,7 +297,7 @@ export function answerCampusQuestion(input, {
     return placesReply('food', text, sorted, base)
   }
 
-  if (!/^(?:it|block|building|department|dept|hall|gate|sports|campus|place|location|office|main)$/.test(target) || /\bit(?: dept| department)?$/.test(query)) {
+  if (!/^(?:it|block|building|department|dept|hall|gate|campus|place|location|office|main)$/.test(target) || /\bit(?: dept| department)?$/.test(query)) {
     const exact = findPlaces(places, target)
     if (exact.length) return venueReply(exact)
     const suggestions = findPlaces(places, target, { fuzzy: true })

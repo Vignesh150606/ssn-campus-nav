@@ -48,12 +48,22 @@ const events = [
   ...Array.from({ length: 6 }, (_, i) => event('workshop-' + (i + 1), 'Workshop ' + (i + 1), 'it-block', '14:00', '15:00')),
 ]
 const failures = []
+const expandedEvents = [
+  { ...events[0], registration_link: 'https://example.test/register' },
+  { ...events[1], category: 'Dance competition' },
+  ...events.slice(2),
+  event('security-workshop', 'Cyber Security Workshop', 'cse-block', '15:00', '16:00'),
+  event('medical-quiz', 'Medical Quiz', 'biomed-block', '15:00', '16:00'),
+  event('paper-presentation', 'Paper Presentation 2026', 'cse-block', '16:00', '17:00'),
+  event('future-talk', 'Future Talk', 'cse-block', '16:00', '17:00', { date: '2026-12-20' }),
+]
 for (const test of cases) {
   const inputs = {
-    places, bounds, schedule: events, menus, menuCoverage: test.uncovered ? { date_from: '2026-12-04' } : { date_from: '2026-12-03', future_complete: true },
+    places, bounds, schedule: test.fixture === 'expanded' ? expandedEvents : events,
+    menus, menuCoverage: test.uncovered ? { date_from: '2026-12-04' } : { date_from: '2026-12-03', future_complete: true },
     now: new Date('2026-12-03T' + (test.at || '12:00') + ':00+05:30'),
     route: () => ({ distance_m: 123, eta_minutes: 2 }),
-    position: test.offCampus ? { lat: 13, lng: 80.25 } : null,
+    position: test.atPlace ? places.find(place => place.id === test.atPlace) : test.offCampus ? { lat: 13, lng: 80.25 } : null,
     closures: [{ id: 'sports-road', name: 'Sports Complex Road', closed: true }],
   }
   let result
@@ -68,12 +78,15 @@ for (const test of cases) {
   const eventIds = result.cards?.filter(card => card.type === 'event').map(card => card.id)
     ?? links.filter(link => link.to.startsWith('/event/')).map(link => link.to.split('/').at(-1))
   const checks = [
-    test.places && [JSON.stringify(placeIds.sort()), JSON.stringify([...test.places].sort()), 'places'],
+    test.places && [JSON.stringify([...placeIds].sort()), JSON.stringify([...test.places].sort()), 'places'],
+    test.firstPlace && [placeIds[0], test.firstPlace, 'first place'],
+    test.bothFacilities && [['restroom', 'water_station'].every(facility => result.cards?.some(card => card.facilities?.includes(facility))), true, 'both facilities'],
     test.events && [JSON.stringify(eventIds), JSON.stringify(test.events), 'events'],
     test.kind && [result.kind, test.kind, 'intent'],
     test.origin && [result.originId, test.origin, 'origin'],
     test.minPlaces && [placeIds.length >= test.minPlaces, true, 'place count'],
     test.status && [result.cards?.find(card => card.type === 'event')?.status, test.status, 'event status'],
+    test.eventStatus && [result.cards?.find(card => card.type === 'event')?.status, test.eventStatus, 'event card badge'],
     test.extra != null && [result.extraCount, test.extra, 'additional events'],
     test.noLinks && [placeIds.length + eventIds.length + links.length, 0, 'link count'],
     test.textIncludes && [result.text.toLowerCase().includes(test.textIncludes.toLowerCase()), true, 'answer text'],

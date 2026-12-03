@@ -225,6 +225,7 @@ export default function Home() {
     return () => resize.disconnect()
   }, [navMode])
   const maxSheetPeek = mapLayout ? Math.max(0, mapLayout.height - mapLayout.topInset - CONTROL_GAP) : viewportH
+  const focusedPlace = !navMode && !previewActive && !query.trim() ? routerLocation.state?.mapFocusLocation : null
 
   // Priority 3 (Phase 4.2.7) — root cause of "fully-expanded sheet collides
   // with the turn instruction card": the sheet's 'full' tier was a flat
@@ -363,9 +364,9 @@ export default function Home() {
   // at — the moment it (re)activates makes every return to browsing behave
   // identically regardless of what state it was left in before.
   useEffect(() => {
-    if (!navMode && !previewActive) browseSheet.snapToTier('half')
+    if (!navMode && !previewActive) browseSheet.snapToTier(focusedPlace ? 'collapsed' : 'half')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navMode, previewActive])
+  }, [navMode, previewActive, focusedPlace])
 
   // Priority X.2 (Phase 4.2.7) — pressing Enter/Search on the mobile
   // keyboard dismisses it (handled in SearchBar itself) and moves focus
@@ -974,7 +975,7 @@ export default function Home() {
         style={{
           // Fit against the usable map viewport. The campus max bounds
           // can clamp a padded center when the overlay covers the map.
-          top: previewActive && mapLayout ? mapLayout.topInset + CONTROL_GAP : undefined,
+          top: (previewActive || focusedPlace) && mapLayout ? mapLayout.topInset + CONTROL_GAP : undefined,
           bottom: navMode
             ? 0
             // Priority 3 fix (and Priority X.1, same reasoning): both the
@@ -993,9 +994,8 @@ export default function Home() {
       >
         <MapView
           locations={locations}
-          center={routerLocation.state?.mapFocusLocation ?
-            [routerLocation.state.mapFocusLocation.lat, routerLocation.state.mapFocusLocation.lng] : undefined}
-          destinationId={destination || routerLocation.state?.mapFocusLocation?.id}
+          focusedPlace={focusedPlace}
+          destinationId={destination || focusedPlace?.id}
           routePath={displayRoutePath}
           // MapView treats a non-empty remainingPath as "actively navigating"
           // and switches from the violet dashed *preview* line to the solid
@@ -1229,7 +1229,7 @@ export default function Home() {
               >
                 {searchResults === null && (
                   <>
-                    <Link className="ask-campus-entry" to="/help">
+                    <Link className="ask-campus-entry" to="/help" state={{ fromMap: true }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                         <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3A7.5 7.5 0 1 1 20 11.5Z" />
                         <path d="M10 11.5h5" strokeLinecap="round" />
@@ -1243,7 +1243,7 @@ export default function Home() {
                 {!loadError && listItems.length === 0 && query.trim() && (
                   <div className="state-message">
                     <p>No places found.</p>
-                    <Link className="ask-campus-entry" to="/help" state={{ question: query }}>Ask Campus about this</Link>
+                    <Link className="ask-campus-entry" to="/help" state={{ fromMap: true, question: query }}>Ask Campus about this</Link>
                   </div>
                 )}
                 {listItems.map(loc => (

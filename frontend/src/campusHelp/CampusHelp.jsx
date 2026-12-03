@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLocationContext } from '../context/LocationContext'
 import { useOnlineStatus } from '../offline/useOnlineStatus'
 import { getSavedCampusContent } from '../data/dataClient'
 import { routeFromCoordsSync, routeToLocationSync } from '../routing/clientRouting'
 import basemap from '../map/campusBasemap.json'
-import { answerCampusQuestion } from './answers'
+import { answerCampusQuestion, campusEventStatus } from './answers'
 import './campusHelp.css'
 
 const STORAGE_KEY = 'ssn-campus-help-v1'
@@ -16,8 +16,8 @@ const topics = [
   ['water', 'Restrooms and water', 'Restroom and water'],
   ['calendar', 'Fest events', 'Events today'],
   ['medical', 'Medical help', 'Medical help'],
-  ['flag', 'Report a problem', 'Report a problem'],
 ]
+if (REPORT_FORM_URL) topics.push(['flag', 'Report a problem', 'Report a problem'])
 const exampleQuestions = ['Where is the library?', 'How far is Main Auditorium?']
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
 const eventDate = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })
@@ -62,11 +62,12 @@ function dateLabel(card) {
   return [eventDate.format(date), time].filter(Boolean).join(' · ')
 }
 
-function AnswerCard({ card }) {
+function AnswerCard({ card, now }) {
   if (card.type === 'event') {
+    const status = campusEventStatus(card.date, card.start, card.end, now)
     return (
       <article className="campus-help-card">
-        <div className="campus-help-card-title"><h3>{card.name}</h3><span className="campus-help-status" data-status={card.status}>{card.status}</span></div>
+        <div className="campus-help-card-title"><h3>{card.name}</h3><span className="campus-help-status" data-status={status}>{status}</span></div>
         <p>{[dateLabel(card), card.venueName].filter(Boolean).join(' · ')}</p>
         <div className="campus-help-card-actions">
           <Link to={'/event/' + encodeURIComponent(card.id)}>Details<span className="campus-help-sr"> for {card.name}</span></Link>
@@ -85,7 +86,7 @@ function AnswerCard({ card }) {
     <article className="campus-help-card">
       <div className="campus-help-card-title"><h3>{card.name}</h3><Icon name="pin" /></div>
       {!!info.length && <p>{info.join(' · ')}</p>}
-      {distance && <p>{distance}{card.eta != null && ' · about ' + card.eta + ' min walk'} from {card.fromName}</p>}
+      {distance && <p>{distance}{card.eta != null && ' · about ' + Math.max(1, Math.round(card.eta)) + ' min walk'} from {card.fromName}</p>}
       <div className="campus-help-card-actions">
         <Link className="campus-help-primary" to={directions(card.id)}>Navigate<span className="campus-help-sr"> to {card.name}</span></Link>
         <Link to={directions(card.id) + '?view=map'}>View on map<span className="campus-help-sr"> for {card.name}</span></Link>
@@ -96,19 +97,44 @@ function AnswerCard({ card }) {
 
 export default function CampusHelp() {
   const { state } = useLocation()
+  const navigate = useNavigate()
   const { position, accuracy } = useLocationContext()
   const { online } = useOnlineStatus()
   const [question, setQuestion] = useState(() => typeof state?.question === 'string' ? state.question.slice(0, 180) : '')
   const [turns, setTurns] = useState(readTurns)
   const [pending, setPending] = useState(false)
   const [savedAt, setSavedAt] = useState(0)
+  const [now, setNow] = useState(() => new Date())
+  const hasEventCards = turns.some(turn => turn.answer.cards?.some(card => card.type === 'event'))
   const busy = useRef(false)
   const shell = useRef(null)
   const log = useRef(null)
+  const latestTurn = useRef(null)
+
+  useLayoutEffect(() => {
+    const scroller = log.current
+    if (!scroller || !latestTurn.current) return
+    scroller.scrollTop += latestTurn.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8
+  }, [turns])
 
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [turns, pending])
+    if (!hasEventCards) return
+    let timer
+    const update = () => {
+      clearTimeout(timer)
+      if (document.hidden) return
+      const current = new Date()
+      setNow(current)
+      timer = setTimeout(update, 60_000 - current.getTime() % 60_000)
+    }
+    // Start at the next minute boundary. On return to the tab, update immediately.
+    timer = setTimeout(update, 60_000 - Date.now() % 60_000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [hasEventCards])
 
   useEffect(() => {
     let active = true
@@ -153,6 +179,7 @@ export default function CampusHelp() {
       answer = { text: 'Saved campus data is unavailable. Try opening the map once you’re online.' }
     }
     const next = [...turns, { question: text, answer }].slice(-20)
+    setNow(new Date())
     saveTurns(next)
     setTurns(next)
     setPending(false)
@@ -160,10 +187,15 @@ export default function CampusHelp() {
   }
 
   const latest = turns.at(-1)?.answer
+  const followUps = latest?.chips?.filter(chip => REPORT_FORM_URL || chip !== 'Report a problem')
   return (
     <section className="campus-help" ref={shell} aria-labelledby="campus-help-title">
       <header className="campus-help-heading">
-        <Link to="/" aria-label="Back to map"><Icon name="back" /></Link>
+        <Link to="/" replace aria-label="Back to map" onClick={event => {
+          if (!state?.fromMap || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          navigate(-1)
+        }}><Icon name="back" /></Link>
         <h1 id="campus-help-title">Ask Campus</h1>
         {turns.length > 0 && <button type="button" disabled={pending} onClick={() => { saveTurns([]); setTurns([]) }}>Clear chat</button>}
       </header>
@@ -185,11 +217,11 @@ export default function CampusHelp() {
           </>
         )}
         {turns.map(({ question: asked, answer }, index) => (
-          <div className="campus-help-turn" key={index}>
+          <div className="campus-help-turn" key={index} ref={index === turns.length - 1 ? latestTurn : null}>
             <p className="campus-help-question">{asked}</p>
             <div className="campus-help-answer">
               <p>{answer.text}</p>
-              {!!answer.cards?.length && <div className="campus-help-cards">{answer.cards.map(card => <AnswerCard key={card.type + card.id} card={card} />)}</div>}
+              {!!answer.cards?.length && <div className="campus-help-cards">{answer.cards.map(card => <AnswerCard key={card.type + card.id} card={card} now={now} />)}</div>}
               {answer.kind === 'events' && <Link className="campus-help-schedule" to="/events">
                 {answer.extraCount > 0 ? 'See ' + answer.extraCount + ' more in the schedule' : 'Open fest schedule'}
               </Link>}
@@ -198,8 +230,8 @@ export default function CampusHelp() {
           </div>
         ))}
         {pending && <p className="campus-help-pending">Looking up saved campus data…</p>}
-        {!pending && !!latest?.chips?.length && <div className="campus-help-chips" aria-label="Follow-up questions">
-          {latest.chips.map(chip => <button key={chip} type="button" onClick={() => ask(chip)}>{chip}</button>)}
+        {!pending && !!followUps?.length && <div className="campus-help-chips" aria-label="Follow-up questions">
+          {followUps.map(chip => <button key={chip} type="button" onClick={() => ask(chip)}>{chip}</button>)}
         </div>}
       </div>
       <form className="campus-help-form" onSubmit={event => { event.preventDefault(); ask(question) }}>

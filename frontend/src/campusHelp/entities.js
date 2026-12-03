@@ -2,7 +2,7 @@ import { displayLocationName } from '../constants.js'
 import { searchCampusLocations } from '../routing/searchLocations.js'
 
 const aliases = {
-  'admin-block': ['admin', 'admin office', 'principal office', 'reception'],
+  'admin-block': ['admin', 'admin office', 'principal office', 'reception', 'main block'],
   'biomed-block': ['bme', 'biomedical', 'chemical engineering'],
   'cdc-block': ['cdc', 'cdc block', 'placement cell'],
   'central-library': ['library'],
@@ -26,6 +26,7 @@ export function normalize(value = '') {
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\b(?:wheres|wher is)\b/g, 'where is')
     .replace(/\bwhats\b/g, 'what is')
+    .replace(/\b(today|tomorrow|yesterday)s\b/g, '$1')
     .replace(/\bblok\b/g, 'block')
     .replace(/\b(?:innaiku|inniku|innikki|innaikku)\b/g, 'today')
     .replace(/\b(?:naalaiku|naalaikku|nalaikku)\b/g, 'tomorrow')
@@ -43,11 +44,12 @@ const names = place => [...new Set([displayLocationName(place), place.name, plac
 export function placeQuery(query) {
   return query
     .replace(/^(?:(?:hi|hey|hello|can you|could you|tell me|show me|i need to (?:find|get to|go to)|where (?:is|are|can i find|can i get to)|how (?:(?:do i|can i|to) )?(?:get to|reach|go to)|(?:give me )?directions? (?:for|to)|take me to|navigate to|route to|go to|find) +)+/, '')
-    .replace(/^(?:the|a) +/, '')
+    .replace(/^(?:(?:i want to go to|way to|where|i am looking for|can i get directions to|which block is) +)?(?:the |a )?/, '')
     .replace(/\b(?:from here|on campus)\b/g, '')
     .replace(/\s*(?:enga|enge|engae|yenga)(?: (?:irukku|iruku|irukkum|iruk|kedaikkum))?.*$/, '')
     .replace(/\s+(?:ku |kku )?(?:(?:epdi|eppadi|yeppadi)(?: (?:poganum|pogalam|poradhu|porathu|poga))?|vazhi sollu(?:nga)?|vali sollu(?:nga)?)$/, '')
-    .replace(/\s+(?:located|dept|department)$/, '').trim()
+    .replace(/\s+(?:ku |kku )?poganum$/, '')
+    .replace(/(?:\s+(?:located|dept|department|location))+$/, '').trim()
 }
 
 export function mentionedPlaces(places, query) {
@@ -62,7 +64,7 @@ export function mentionedPlaces(places, query) {
 export function findPlaces(places, target, { fuzzy = false } = {}) {
   if (!target) return []
   const exact = places.filter(place => names(place).includes(target))
-  if (target === 'sports complex') return places.filter(place => place.id.startsWith('sports-complex'))
+  if (target === 'sports complex' || target === 'sports') return places.filter(place => place.id.startsWith('sports-complex'))
   if (target === 'fountain') return places.filter(place => ['ssn-fountain', 'clock-tower'].includes(place.id))
   if (exact.length) return exact
   if (target === 'ground') return places.filter(place => /ground/.test(normalize(displayLocationName(place))))
