@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LocationContext } from './LocationContext'
 import { pathLength, matchToPath, remainingPathFromMatch, destinationPoint, pointAtDistanceAlongPath } from '../utils/geo'
-import { getRouteFromCoordsSync } from '../api'
+import { getRouteFromCoordsSync, isAwayFromCampus, MAX_GPS_JOIN_M } from '../api'
 // TEMPORARY — see utils/rerouteDebug.js. Remove once the live-navigation
 // "route through CSE Annexure" investigation concludes.
 import { logRerouteEvent } from '../utils/rerouteDebug'
@@ -254,6 +254,7 @@ export function LocationProvider({ children }) {
   // which is treated as "already expired" so nothing is ever blocked by
   // default — ungated is the original/fail-open behaviour.
   const acquireDeadlineRef  = useRef(null)
+  const heldFixTimerRef     = useRef(null)  // releases a withheld first fix at the deadline
   // True once a position has actually been shown to the user this
   // session — latches like goodFixReceivedRef, so the grace window can
   // only ever withhold the FIRST displayed fix, never a later one.
@@ -427,9 +428,18 @@ export function LocationProvider({ children }) {
     // and only while still isAcquiring AND the grace window hasn't
     // expired yet — so this never delays a genuinely accurate fix, and
     // never blocks longer than GPS_ACQUIRE_GRACE_MS even on poor signal.
+    clearTimeout(heldFixTimerRef.current)
     if (isAcquiring && !shownPositionRef.current) {
       const deadline = acquireDeadlineRef.current
-      if (deadline != null && now < deadline) return // still narrowing in — nothing to show yet
+      if (deadline != null && now < deadline) {
+        // A phone lying still may never report again, so show this fix when
+        // the window closes unless a newer one replaces it first.
+        heldFixTimerRef.current = setTimeout(() => {
+          shownPositionRef.current = true
+          setPosition({ lat, lng })
+        }, deadline - now)
+        return // still narrowing in — nothing to show yet
+      }
     }
     shownPositionRef.current = true
 
@@ -465,6 +475,13 @@ export function LocationProvider({ children }) {
     // indices have nothing to do with the old one's.
     const match = matchToPath(lat, lng, routeRef.current, lastMatchIndexRef.current)
     if (!match) return
+    // Too far from every walkway to join the route: leave it alone, so this
+    // point never replaces it or counts as progress or arrival along it.
+    if (match.distance > MAX_GPS_JOIN_M && destRef.current?.id &&
+        isAwayFromCampus(lat, lng, destRef.current.id)) {
+      showGuidance('You are away from campus. Live directions start when you get closer.', 4000)
+      return
+    }
     lastMatchIndexRef.current = match.segmentIndex
     const distFromPath = match.distance
 
@@ -626,6 +643,7 @@ export function LocationProvider({ children }) {
         // without the user re-granting permission, so tracking really has
         // stopped and turning it off here is correct.
         if (err.code === 1) {
+          clearTimeout(heldFixTimerRef.current)
           navigator.geolocation.clearWatch(watchId.current)
           watchId.current = null
           setTracking(false)
@@ -637,6 +655,7 @@ export function LocationProvider({ children }) {
   }, [processPosition])
 
   const stopRealWatch = useCallback(() => {
+    clearTimeout(heldFixTimerRef.current)
     if (watchId.current !== null) {
       navigator.geolocation.clearWatch(watchId.current)
       watchId.current = null

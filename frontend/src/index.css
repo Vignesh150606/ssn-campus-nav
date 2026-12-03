@@ -592,6 +592,12 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
 }
 .results-sheet.browse-mode.empty { height: 0; padding: 0; border: none; box-shadow: none; }
 .results-sheet.browse-mode.dragging .nav-sheet-scroll { pointer-events: none; }
+/* The lower part of this box is off screen below the full tier, so the list
+   needs that much extra scroll room (--sheet-hidden is set by Home.jsx). */
+.results-sheet.browse-mode .sheet-list {
+  padding-bottom: calc(20px + var(--sheet-hidden, 0px));
+  scroll-padding-bottom: var(--sheet-hidden, 0px);
+}
 
 .browse-sheet-grip {
   flex-shrink: 0;

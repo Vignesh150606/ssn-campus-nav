@@ -1,7 +1,7 @@
-import { CATEGORY_META, displayLocationName } from '../constants'
+import { CATEGORY_META, categoryKey, displayLocationName } from '../constants'
 
 export default function LocationCard({ location, onSelect, onDirections, isDestination }) {
-  const meta = CATEGORY_META[location.category] || {}
+  const meta = CATEGORY_META[categoryKey(location.category)] || {}
   return (
     <div
       className="location-card"

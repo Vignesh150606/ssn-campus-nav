@@ -29,6 +29,36 @@ import {
   routeToLocationSync, routeFromCoordsSync,
   setRoadSegmentsSnapshot, setLocationsSnapshot, prepareClientRouting,
 } from './routing/clientRouting'
+import { haversine } from './utils/geo'
+
+/** A live position joins the walkway network by one straight line. Beyond this
+ *  distance that line cuts across whatever is in the way, so it is not used.
+ *  Every campus place is within 60 m of a walkway; the road outside the Main
+ *  Gate map edge is about 370 m away. */
+export const MAX_GPS_JOIN_M = 500
+
+function joinsFromNearby(route) {
+  const [live, join] = route.path
+  return haversine(live.lat, live.lng, join.lat, join.lng) <= MAX_GPS_JOIN_M
+}
+
+/** Route from the visitor's position, or null when they are too far from every
+ *  walkway and the caller should start at the Main Gate instead. */
+export async function getVisitorRoute(lat, lng, toId, accuracyM) {
+  await prepareClientRouting()
+  return getVisitorRouteSync(lat, lng, toId, accuracyM)
+}
+
+export function getVisitorRouteSync(lat, lng, toId, accuracyM) {
+  const route = getRouteFromCoordsSync(lat, lng, toId, accuracyM)
+  return joinsFromNearby(route) ? route : null
+}
+
+/** Same distance rule for the live rerouter, which works within one GPS tick. */
+export function isAwayFromCampus(lat, lng, toId) {
+  try { return !joinsFromNearby(routeFromCoordsSync(lat, lng, toId)) }
+  catch { return false }
+}
 
 export async function getLocations(category) {
   const data = await snap.getLocations(category)

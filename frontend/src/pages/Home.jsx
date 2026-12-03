@@ -25,7 +25,7 @@ import NearbyFacilities from '../components/NearbyFacilities'
 import CompassWidget from '../components/CompassWidget'
 import NavCompass from '../components/NavCompass'
 import NavSettingsPanel from '../components/NavSettingsPanel'
-import { getLocations, searchLocations, getRoute, getRouteFromCoords, getRoadSegments, getEvents } from '../api'
+import { getLocations, searchLocations, getRoute, getVisitorRoute, getRoadSegments, getEvents } from '../api'
 import { useLocationContext } from '../context/LocationContext'
 import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
 import { useCompassHeading } from '../hooks/useCompassHeading'
@@ -33,18 +33,16 @@ import { useNavCamera, circDiff } from '../hooks/useNavCamera'
 import { useElementHeightVar } from '../hooks/useElementHeightVar'
 import { landmarksAlongPath } from '../utils/facilities'
 import { computeUpcomingTurn, computeAllTurns, haversine } from '../utils/geo'
-import { displayLocationName } from '../constants'
+import { categoryKey, displayLocationName } from '../constants'
 import { useDraggableSheet } from '../hooks/useDraggableSheet'
 import VenueMenuCard from '../components/VenueMenuCard'
 import { foodMenus } from '../data/foodMenus'
-import basemap from '../map/campusBasemap.json'
 import { track } from '../analytics/analyticsClient'
 
 const SHEET_HEIGHT = 38
 const CONTROL_GAP = 8
 const ENTRY_ID     = 'main-gate'
 const ARRIVED_DIST_M = 20
-const [CAMPUS_SOUTH, CAMPUS_WEST, CAMPUS_NORTH, CAMPUS_EAST] = basemap.bounds
 
 // ── Turn display helpers ────────────────────────────────────────────────────
 function turnIcon(dir) {
@@ -292,6 +290,7 @@ export default function Home() {
   const previewHasMenu = Boolean(previewLoc && foodMenus[previewLoc.id])
   const previewNotice = previewError || routeWarning || (gpsPermissionDenied ? 'Location access is off' : null)
   const previewPeek = 112 + (previewHasMenu ? 50 : 0) + (previewNotice ? 52 : 0)
+    + (previewRoutes?.[0]?.away ? 20 : 0)
   const previewSheetPeeks = useMemo(() => ({
     collapsed: Math.min(previewPeek, maxSheetPeek),
     half: Math.min(Math.round(viewportH * 0.7), maxSheetPeek),
@@ -315,7 +314,7 @@ export default function Home() {
   // only depends on state already declared above (locations, category,
   // searchResults, loadError, previewActive), so nothing here changes.
   const visibleLocations = useMemo(() => {
-    if (category) return locations.filter(l => l.category === category)
+    if (category) return locations.filter(l => categoryKey(l.category) === category)
     return locations
   }, [locations, category])
 
@@ -373,6 +372,15 @@ export default function Home() {
   // navigable with no extra tap. Also expands the sheet off 'collapsed'
   // so a collapsed sheet doesn't hide the very results just requested.
   const resultsListRef = useRef(null)
+  // A new category or search is a new list: start it from the top.
+  useEffect(() => {
+    if (resultsListRef.current) resultsListRef.current.scrollTop = 0
+  }, [category, query])
+  const handleCategoryChange = useCallback((next) => {
+    setCategory(next)
+    if (browseSheet.tier === 'collapsed') browseSheet.snapToTier('half')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [browseSheet.tier])
   const handleSearchSubmit = useCallback(() => {
     if (browseSheet.tier === 'collapsed') browseSheet.snapToTier('half')
     resultsListRef.current?.focus()
@@ -711,11 +719,6 @@ export default function Home() {
     : null
 
   // ── Handlers ──────────────────────────────────────────────────────────
-  const outsideCampus = Boolean(position && (
-    position.lat < CAMPUS_SOUTH || position.lat > CAMPUS_NORTH ||
-    position.lng < CAMPUS_WEST || position.lng > CAMPUS_EAST
-  ))
-
   function selectDestination(loc) {
     if (!navMode && ['food', 'dining'].includes(loc.category)) handleDirections(loc)
     else setDestination(loc.id)
@@ -746,14 +749,14 @@ export default function Home() {
     setRouteWarning(null)
     setRouteError(null)
     try {
-      const usedFallback = !tracking || !position || outsideCampus
-      routeFromFallbackRef.current = usedFallback
-      const r = usedFallback
-        ? await getRoute(ENTRY_ID, loc.id)
-        : await getRouteFromCoords(position.lat, position.lng, loc.id, accuracy)
+      routeFromFallbackRef.current = true
+      const hasFix = Boolean(tracking && position)
+      const live = hasFix ? await getVisitorRoute(position.lat, position.lng, loc.id, accuracy) : null
+      const r = live ?? await getRoute(ENTRY_ID, loc.id)
       if (previewRequestIdRef.current !== requestId) return // superseded — discard
+      routeFromFallbackRef.current = !live
       const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, loc.id])
-      setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: usedFallback }])
+      setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: !live, away: hasFix && !live }])
       setRoutePath(r.path)
       setRouteDist(r.distance_m)
       setRouteEta(r.eta_minutes)
@@ -771,7 +774,7 @@ export default function Home() {
   }
 
   function handleStartNavigation() {
-    if (!previewLoc || !routePath || outsideCampus) return
+    if (!previewLoc || !routePath) return
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
     voice.resetForNewRoute()
     setRoute(routePath, previewLoc.lat, previewLoc.lng, previewLoc.id)
@@ -827,13 +830,19 @@ export default function Home() {
   // fallback, re-request it from the real position. This is event-driven
   // off the position update itself — no guessed delay, no polling.
   useEffect(() => {
-    if (!position || outsideCampus || previewLoading || !routeFromFallbackRef.current || !previewLoc) return
-    routeFromFallbackRef.current = false
+    if (!position || previewLoading || !routeFromFallbackRef.current || !previewLoc) return
     let cancelled = false
     ;(async () => {
       try {
-        const r = await getRouteFromCoords(position.lat, position.lng, previewLoc.id, accuracy)
+        const r = await getVisitorRoute(position.lat, position.lng, previewLoc.id, accuracy)
         if (cancelled) return
+        if (!r) {
+          // Still too far to join the walkways: keep the Main Gate route, say
+          // why, and look again on the next fix.
+          setPreviewRoutes(prev => !prev || prev[0].away ? prev : [{ ...prev[0], away: true }])
+          return
+        }
+        routeFromFallbackRef.current = false
         setRoutePath(r.path)
         if (previewActive) {
           const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, previewLoc.id])
@@ -852,7 +861,7 @@ export default function Home() {
       }
     })()
     return () => { cancelled = true }
-  }, [position, accuracy, outsideCampus, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, setRoute])
+  }, [position, accuracy, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, setRoute])
 
   function handleCancelPreview() {
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
@@ -999,7 +1008,7 @@ export default function Home() {
         }}
       >
         <MapView
-          locations={locations}
+          locations={category && !navMode && !previewActive && searchResults === null ? visibleLocations : locations}
           focusedPlace={focusedPlace}
           destinationId={destination || focusedPlace?.id}
           routePath={displayRoutePath}
@@ -1057,7 +1066,7 @@ export default function Home() {
         <>
           {!previewActive && <div className="search-overlay" ref={searchOverlayRef}>
             <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} placeholder="Search campus" />
-            {searchResults === null && <CategoryChips active={category} onChange={setCategory} />}
+            {searchResults === null && <CategoryChips active={category} onChange={handleCategoryChange} />}
 
             {/* Priority 11 (Phase 4.2.7) — the only feedback a user got
                 before this fix, if they denied the location prompt on first
@@ -1163,6 +1172,7 @@ export default function Home() {
                       <p className="preview-trip-summary">
                         {Math.max(1, Math.round(previewRoutes[0].etaMinutes))} min walk · {formatDist(previewRoutes[0].distanceM)}
                         {previewRoutes[0].fromGate && <span>From Main Gate</span>}
+                        {previewRoutes[0].away && <span>You are away from campus</span>}
                       </p>
                     )}
                     {previewLoading && <p className="preview-trip-summary" role="status">Finding a walking route…</p>}
@@ -1170,9 +1180,9 @@ export default function Home() {
                   <button
                     className="preview-collapsed-start-btn"
                     onClick={handleStartNavigation}
-                    disabled={!previewRoutes?.[0] || previewLoading || outsideCampus}
+                    disabled={!previewRoutes?.[0] || previewLoading}
                   >
-                    {outsideCampus ? 'Start on campus' : 'Start Navigation'}
+                    Start Navigation
                   </button>
                 </div>
               )}
@@ -1195,7 +1205,6 @@ export default function Home() {
                     loading={previewLoading}
                     error={previewError}
                     warning={routeWarning}
-                    outsideCampus={outsideCampus}
                     onLocationRetry={gpsPermissionDenied ? startTracking : undefined}
                     onPreview={handlePreviewRoute}
                     onStart={handleStartNavigation}
@@ -1249,8 +1258,9 @@ export default function Home() {
                 className={`sheet-list nav-sheet-scroll${browseSheet.dragging ? ' dragging' : ''}`}
                 ref={resultsListRef}
                 tabIndex={-1}
+                style={{ '--sheet-hidden': `${browseSheet.hiddenHeight}px` }}
               >
-                {searchResults === null && (
+                {searchResults === null && !category && (
                   <>
                     <Link className="ask-campus-entry" to="/help" state={{ fromMap: true }}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">

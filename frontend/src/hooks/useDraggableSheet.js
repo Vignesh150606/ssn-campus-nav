@@ -371,5 +371,9 @@ export function useDraggableSheet(snapPeeks, initialTier = 'collapsed', active =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return { sheetRef, tier, dragging, snapToTier, cycleTier, onPointerDown }
+  // How much of the box sits below the screen at the settled tier. Scrollable
+  // content needs this much extra room at its end to be fully reachable.
+  const hiddenHeight = Math.max(0, Math.round(maxH - snapPeeks[tier]))
+
+  return { sheetRef, tier, dragging, hiddenHeight, snapToTier, cycleTier, onPointerDown }
 }

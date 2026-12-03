@@ -65,6 +65,7 @@ Before every commit that touches code:
 6. After schedule or event-page changes: `npm.cmd run test:instincts-archive` (needs Playwright and the Cloudflare build).
 7. After menu or poster changes: `npm.cmd run test:static-menus` and `npm.cmd run test:static-posters` (same needs).
 8. After admin console, admin Worker or snapshot-refresh changes: `npm.cmd run test:admin-entry` and `npm.cmd run test:event-freshness` (same needs).
+9. After bottom-sheet, category, GPS or trip-start changes: `npm.cmd run test:sheet-scroll`, `npm.cmd run test:first-fix`, `npm.cmd run test:trip-origin` and `node scripts/verify_ui_overlays.mjs` (same needs).
 
 ### Parity policy
 

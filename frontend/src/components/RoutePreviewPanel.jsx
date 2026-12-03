@@ -26,7 +26,6 @@ export default function RoutePreviewPanel({
   loading,
   error,
   warning,
-  outsideCampus,
   onLocationRetry,
   onPreview,
   onStart,
@@ -96,6 +95,7 @@ export default function RoutePreviewPanel({
             </div>
           </div>
           {active.fromGate && <p className="preview-trip-summary">From Main Gate</p>}
+          {active.away && <p className="preview-trip-summary">You are away from campus</p>}
 
           {active.landmarks?.length > 0 && (
             <div className="route-preview-landmarks">
@@ -114,8 +114,8 @@ export default function RoutePreviewPanel({
             <button className="route-preview-btn secondary" onClick={onPreview}>
               Back to map
             </button>
-            <button className="route-preview-btn primary" onClick={onStart} disabled={outsideCampus}>
-              {outsideCampus ? 'Start on campus' : 'Start Navigation'}
+            <button className="route-preview-btn primary" onClick={onStart}>
+              Start Navigation
             </button>
           </div>
         </>

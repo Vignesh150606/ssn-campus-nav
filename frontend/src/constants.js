@@ -15,6 +15,9 @@ export const CATEGORY_META = {
   landmark:   { label: 'Landmark',        color: '#9C6ADE' },
 }
 
+// Main Canteen is stored as "food"; visitors find it under Food & dining.
+export const categoryKey = category => category === 'food' ? 'dining' : category
+
 export const FEST_META = {
   Invente:   { label: 'Invente · Tech Fest',     color: '#E03E52' },
   Instincts: { label: 'Instincts · Cultural Fest', color: '#1FB6A6' },

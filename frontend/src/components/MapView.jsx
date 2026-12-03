@@ -23,7 +23,7 @@ import { useEffect, useRef, useCallback, useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle, Tooltip } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { CATEGORY_META, displayLocationName } from '../constants'
+import { CATEGORY_META, categoryKey, displayLocationName } from '../constants'
 import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
 import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
 import { previewLine, remainingLine } from '../utils/routeDisplay'
@@ -163,7 +163,7 @@ function FocusPlace({ place }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function markerIcon(category, isDestination) {
-  const color = CATEGORY_META[category]?.color || '#6B7280'
+  const color = CATEGORY_META[categoryKey(category)]?.color || '#6B7280'
 
   if (isDestination) {
     return L.divIcon({

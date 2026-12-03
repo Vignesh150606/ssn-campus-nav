@@ -20,6 +20,9 @@
     "test:static-posters": "node scripts/verify_static_posters.mjs",
     "test:admin-entry": "node scripts/verify_admin_entry.mjs",
     "test:event-freshness": "node scripts/verify_event_freshness.mjs",
+    "test:sheet-scroll": "node scripts/verify_sheet_scroll.mjs",
+    "test:first-fix": "node scripts/verify_first_fix.mjs",
+    "test:trip-origin": "node scripts/verify_trip_origin.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {

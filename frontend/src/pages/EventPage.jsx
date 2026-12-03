@@ -9,7 +9,7 @@
  */
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { getEvent, getEvents, getLocation, getRoute, getRouteFromCoords } from '../api'
+import { getEvent, getEvents, getLocation, getRoute, getRouteSync, getVisitorRoute, getVisitorRouteSync } from '../api'
 import { subscribe } from '../data/dataClient'
 import { track } from '../analytics/analyticsClient'
 import { useLocationContext } from '../context/LocationContext'
@@ -87,7 +87,7 @@ export default function EventPage() {
   const [shownBanner,   setShownBanner]   = useState(null)
 
   const {
-    setRoute, start: startTracking, tracking, position,
+    setRoute, start: startTracking, tracking, position, accuracy,
     hasRoute, remainingDist, remainingPath, offRoute,
   } = useLocationContext()
 
@@ -158,21 +158,33 @@ export default function EventPage() {
     if (!event?.location) return
     setRouteLoading(true); setRouteError(null)
     try {
-      const r = (tracking && position)
-        ? await getRouteFromCoords(position.lat, position.lng, event.location.id)
-        : await getRoute(ENTRY_ID, event.location.id)
-      setRoutePreview({ path: r.path, dist: r.distance_m, eta: r.eta_minutes })
+      const live = tracking && position
+        ? await getVisitorRoute(position.lat, position.lng, event.location.id, accuracy)
+        : null
+      const r = live ?? await getRoute(ENTRY_ID, event.location.id)
+      setRoutePreview({ path: r.path, dist: r.distance_m, eta: r.eta_minutes, fromGate: !live })
       setPreviewOpen(true)
     } catch (e) {
       setRouteError(e.message)
     } finally {
       setRouteLoading(false)
     }
-  }, [event, tracking, position])
+  }, [event, tracking, position, accuracy])
 
   // ── Start Navigation (Phase 11: carry room info to Home) ──────────────
   const handleStartNavigation = useCallback(() => {
-    if (!routePreview || !event) return
+    if (!routePreview || !event?.location) return
+    const { id, lat, lng } = event.location
+    let route
+    try {
+      const live = tracking && position
+        ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
+        : null
+      route = live ?? getRouteSync(ENTRY_ID, id)
+    } catch (error) {
+      setRouteError(error.message)
+      return
+    }
     voice.resetForNewRoute()
     // Keep room information with the active route instead of browser history.
     const eventInfo = {
@@ -182,10 +194,10 @@ export default function EventPage() {
       building: event.building     || (event.location ? displayLocationName(event.location) : null),
       name:     event.name,
     }
-    setRoute(routePreview.path, event.location.lat, event.location.lng, event.location.id, eventInfo)
+    setRoute(route.path, lat, lng, id, eventInfo)
     if (!tracking) startTracking()
     navigate('/')
-  }, [routePreview, event, voice, setRoute, tracking, startTracking, navigate])
+  }, [routePreview, event, voice, setRoute, tracking, position, accuracy, startTracking, navigate])
 
   // ── Distance from user to venue ───────────────────────────────────────
   const distToVenue = useMemo(() => {
@@ -422,12 +434,13 @@ export default function EventPage() {
                 </div>
                 <div className="event-route-stat">
                   <div className="event-route-stat-value" style={{ fontSize: '0.85rem' }}>
-                    {tracking && position ? 'Your location' : 'Main Gate'}
+                    {routePreview?.fromGate ? 'Main Gate' : 'Your location'}
                   </div>
                   <div className="event-route-stat-label">Starting from</div>
                 </div>
               </div>
 
+              {routeError && <p className="preview-notice" role="alert">{routeError}</p>}
               <div className="event-nav-section">
                 <button className="event-nav-btn primary" onClick={handleStartNavigation}>
                   🧭 Start Navigation

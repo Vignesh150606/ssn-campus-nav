@@ -11,6 +11,7 @@
  * array (added to every academic block + the library). This file only
  * ever reads that field — it never invents a new coordinate.
  */
+import { categoryKey } from '../constants'
 import { haversine } from './geo'
 
 /** Distance (metres) from a point to the nearest vertex of a polyline.
@@ -84,7 +85,7 @@ export function nearestWithFacility(locations, fromLat, fromLng, facilityKey) {
 export function nearestCanteen(locations, fromLat, fromLng) {
   let best = null
   for (const loc of locations) {
-    if (loc.category !== 'dining') continue
+    if (categoryKey(loc.category) !== 'dining') continue
     const d = haversine(fromLat, fromLng, loc.lat, loc.lng)
     if (!best || d < best.distanceM) best = { location: loc, distanceM: d }
   }

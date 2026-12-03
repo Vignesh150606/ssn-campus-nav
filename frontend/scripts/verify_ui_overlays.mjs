@@ -117,9 +117,13 @@ try {
   await remote.getByText('From Main Gate', { exact: true }).waitFor()
   const summary = await remote.locator('.preview-trip-summary').textContent()
   assert.match(summary, /^\d{1,2} min walk · (?:\d{1,3} m|[12]\.\d km)/)
-  assert.equal(await remote.getByRole('button', { name: 'Start on campus' }).isDisabled(), true)
+  // Owner requirement: being away from campus explains the Main Gate origin
+  // but never blocks Start (see verify_trip_origin.mjs for what Start does).
+  await remote.getByText('You are away from campus', { exact: true }).waitFor()
+  assert.equal(await remote.getByRole('button', { name: 'Start Navigation', exact: true }).isEnabled(), true)
   await offCampus.setGeolocation({ latitude: 12.75137, longitude: 80.204085, accuracy: 4 })
   await remote.getByText('From Main Gate', { exact: true }).waitFor({ state: 'hidden' })
+  await remote.getByText('You are away from campus', { exact: true }).waitFor({ state: 'hidden' })
   await remote.getByRole('button', { name: 'Start Navigation', exact: true }).click()
   await remote.getByRole('button', { name: 'Exit navigation' }).click()
   await remote.getByRole('textbox', { name: 'Search campus' }).waitFor()
