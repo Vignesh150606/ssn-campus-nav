@@ -25,14 +25,15 @@ import NearbyFacilities from '../components/NearbyFacilities'
 import CompassWidget from '../components/CompassWidget'
 import NavCompass from '../components/NavCompass'
 import NavSettingsPanel from '../components/NavSettingsPanel'
-import { getLocations, searchLocations, getRoute, getVisitorRoute, getRoadSegments, getEvents } from '../api'
+import { getLocations, searchLocations, getRoute, getRouteSync, getVisitorRoute, getVisitorRouteSync, getRoadSegments, getEvents } from '../api'
 import { useLocationContext } from '../context/LocationContext'
 import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
 import { useCompassHeading } from '../hooks/useCompassHeading'
 import { useNavCamera, circDiff } from '../hooks/useNavCamera'
 import { useElementHeightVar } from '../hooks/useElementHeightVar'
 import { landmarksAlongPath } from '../utils/facilities'
-import { computeUpcomingTurn, computeAllTurns, haversine } from '../utils/geo'
+import { computeUpcomingTurn, computeAllTurns, haversine, isAtDestination } from '../utils/geo'
+import { campusDay, campusTime } from '../utils/campusDate'
 import { categoryKey, displayLocationName } from '../constants'
 import { useDraggableSheet } from '../hooks/useDraggableSheet'
 import VenueMenuCard from '../components/VenueMenuCard'
@@ -42,7 +43,6 @@ import { track } from '../analytics/analyticsClient'
 const SHEET_HEIGHT = 38
 const CONTROL_GAP = 8
 const ENTRY_ID     = 'main-gate'
-const ARRIVED_DIST_M = 20
 
 // ── Turn display helpers ────────────────────────────────────────────────────
 function turnIcon(dir) {
@@ -180,7 +180,6 @@ export default function Home() {
     guidance, offRoute, hasRoute,
     fullPath, fullDistance, fullEta, recalculating, recalcVersion,
     destination: navDestination,
-    arrivalRadius,
     start: startTracking, stop: stopTracking,
     setRoute, clearRoute: clearGpsRoute,
     // Priority 2 (Phase 4.2.4) — GPS course-over-ground + speed, fed into
@@ -190,7 +189,9 @@ export default function Home() {
   } = useLocationContext()
   const navEventInfo = navDestination?.eventInfo
 
-  const voice = useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingPath, offRoute })
+  const atDestination = Boolean(navMode && tracking && !acquiringGps && position &&
+    isAtDestination(position.lat, position.lng, navDestination, remainingDist, accuracy))
+  const voice = useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingPath, offRoute, arrived: arrived || atDestination })
 
   // ── Phase 4.2.2 — Draggable nav bottom sheet (3 snap points) ───────────
   // Peeks are in px of sheet visible above the viewport bottom edge.
@@ -490,7 +491,8 @@ export default function Home() {
     if (hasRoute) {
       setNavMode(true)
       setFollowUser(autoRecenter)
-      setTimeout(() => voiceRef.current?.announceNavigationStart(), 300)
+      const announcement = setTimeout(() => voiceRef.current?.announceNavigationStart(), 300)
+      return () => clearTimeout(announcement)
     }
     // only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -555,9 +557,9 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    const requestId = ++searchRequestIdRef.current
     if (!query.trim()) { setSearchResults(null); return }
     const h = setTimeout(() => {
-      const requestId = ++searchRequestIdRef.current
       searchLocations(query)
         .then(results => { if (searchRequestIdRef.current === requestId) setSearchResults(results) })
         .catch(e => { if (searchRequestIdRef.current === requestId) setLoadError(e.message) })
@@ -567,29 +569,28 @@ export default function Home() {
 
   // Phase 9 (Q7): dynamic arrival — use GPS-accuracy-based radius
   useEffect(() => {
-    if (navMode && !arrived && remainingDist != null) {
-      const threshold = arrivalRadius ?? ARRIVED_DIST_M
-      if (remainingDist <= threshold) {
-        setArrived(true)
-        voice.cancel()
-      }
-    }
-  }, [navMode, arrived, remainingDist, arrivalRadius, voice])
+    if (atDestination) setArrived(true)
+  }, [atDestination])
 
   // Phase 2: fetch events at the arrived venue
   useEffect(() => {
-    if (!arrived || !previewLoc?.id) { setArrivalEvents([]); return }
-    const today = new Date().toISOString().slice(0, 10)
-    const now   = `${String(new Date().getHours()).padStart(2,'0')}:${String(new Date().getMinutes()).padStart(2,'0')}`
+    if (!arrived || !navDestination?.id) return
+    let active = true
+    const date = new Date()
+    const today = campusDay(date)
+    const now = campusTime(date)
     getEvents().then(evs => {
+      if (!active) return
       const venue = evs.filter(e =>
-        e.location?.id === previewLoc.id &&
+        (e.location?.id ?? e.location_id) === navDestination.id &&
         e.date === today &&
-        e.start_time <= now && now <= e.end_time
+        e.start_time && e.start_time.slice(0, 5) <= now &&
+        e.end_time && now < e.end_time.slice(0, 5)
       )
       setArrivalEvents(venue)
     }).catch(() => {})
-  }, [arrived, previewLoc])
+    return () => { active = false }
+  }, [arrived, navDestination])
 
   // Authoritative route display
   const displayRoutePath = (hasRoute && fullPath) ? fullPath : routePath
@@ -774,10 +775,23 @@ export default function Home() {
   }
 
   function handleStartNavigation() {
-    if (!previewLoc || !routePath) return
+    if (!previewLoc || !routePath || previewLoading) return
+    let route
+    try {
+      const live = tracking && position
+        ? getVisitorRouteSync(position.lat, position.lng, previewLoc.id, accuracy)
+        : null
+      route = live ?? getRouteSync(ENTRY_ID, previewLoc.id)
+      routeFromFallbackRef.current = !live
+    } catch (error) {
+      setPreviewError(error.message)
+      return
+    }
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
     voice.resetForNewRoute()
-    setRoute(routePath, previewLoc.lat, previewLoc.lng, previewLoc.id)
+    setRoute(route.path, previewLoc.lat, previewLoc.lng, previewLoc.id, null, routeFromFallbackRef.current)
+    setRouteWarning(route.warning || null)
+    setRouteDist(route.distance_m)
     voice.announceNavigationStart()
     if (!tracking) startTracking()
     setFollowUser(autoRecenter)
@@ -789,7 +803,7 @@ export default function Home() {
     setUserManuallyPanned(false)
     // Phase X — Feature 2 (Analytics)
     tripStartRef.current = Date.now()
-    track('trip_started', { destination_id: previewLoc.id, distance_m: routeDist })
+    track('trip_started', { destination_id: previewLoc.id, distance_m: route.distance_m })
     // Priority 4 (Phase 4.2.5): heading-up begins automatically as a
     // NATURAL CONSEQUENCE of headingUp already being true (default ON,
     // see its useState above) — not by force-setting it here. Forcing it
@@ -830,11 +844,13 @@ export default function Home() {
   // fallback, re-request it from the real position. This is event-driven
   // off the position update itself — no guessed delay, no polling.
   useEffect(() => {
-    if (!position || previewLoading || !routeFromFallbackRef.current || !previewLoc) return
+    const destination = navMode ? navDestination : previewLoc
+    const fromGate = navMode ? navDestination?.fromGate : routeFromFallbackRef.current
+    if (!tracking || !position || previewLoading || !fromGate || !destination) return
     let cancelled = false
     ;(async () => {
       try {
-        const r = await getVisitorRoute(position.lat, position.lng, previewLoc.id, accuracy)
+        const r = await getVisitorRoute(position.lat, position.lng, destination.id, accuracy)
         if (cancelled) return
         if (!r) {
           // Still too far to join the walkways: keep the Main Gate route, say
@@ -845,7 +861,7 @@ export default function Home() {
         routeFromFallbackRef.current = false
         setRoutePath(r.path)
         if (previewActive) {
-          const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, previewLoc.id])
+          const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, destination.id])
           setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: false }])
         }
         setRouteDist(r.distance_m)
@@ -854,14 +870,14 @@ export default function Home() {
         // Only push into the live GPS-tracked route if navigation is
         // actually underway — during the preview step there's no live
         // route yet to update, just the preview numbers above.
-        if (navMode) setRoute(r.path, previewLoc.lat, previewLoc.lng, previewLoc.id)
+        if (navMode) setRoute(r.path, destination.lat, destination.lng, destination.id, destination.eventInfo)
       } catch {
         // Keep the existing (fallback) route rather than surface an error
         // for a correction the user didn't explicitly ask for.
       }
     })()
     return () => { cancelled = true }
-  }, [position, accuracy, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, setRoute])
+  }, [tracking, position, accuracy, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, navDestination, setRoute])
 
   function handleCancelPreview() {
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight
@@ -874,6 +890,7 @@ export default function Home() {
   }
 
   function handleClear() {
+    previewRequestIdRef.current++
     // Queue optional trip metrics before clearing local state. Ending a
     // trip must not trigger a network request.
     if (navMode) {
@@ -946,12 +963,8 @@ export default function Home() {
 
   // Phase 7: Navigate Again
   function handleNavigateAgain() {
-    setArrived(false)
-    setNavMode(false)
-    if (destName && navDestination?.id) {
-      const loc = locations.find(l => l.id === navDestination.id)
-      if (loc) handleDirections(loc)
-    }
+    handleClear()
+    if (navDestLoc) handleDirections(navDestLoc)
   }
 
   // Phase 4.2 — Priority 2: Share deep link

@@ -2,8 +2,9 @@
 // are close enough to a walkway, otherwise from the Main Gate. Never blocked.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { startBudgetServer, eventId } from './fixtures/networkBudgetServer.mjs'
+import { startBudgetServer, eventId, eventName } from './fixtures/networkBudgetServer.mjs'
 import { controlGps, startTracking, fix, mapView, near } from './fixtures/phoneGps.mjs'
+import { destinationPoint, matchToPath, pathLength, remainingPathFromMatch } from '../src/utils/geo.js'
 
 const require = createRequire(import.meta.url)
 const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
@@ -23,7 +24,7 @@ let browser
 async function openPhone() {
   const context = await browser.newContext({
     ...devices['Pixel 5'], viewport: { width: 390, height: 760 },
-    permissions: ['geolocation'], serviceWorkers: 'block', reducedMotion: 'reduce',
+    permissions: ['geolocation'], serviceWorkers: 'block', reducedMotion: 'reduce', timezoneId: 'UTC',
   })
   await controlGps(context)
   const page = await context.newPage()
@@ -101,6 +102,52 @@ try {
     await context.close()
   }
 
+  {
+    const { context, page } = await openPhone()
+    await fix(page, ON_CAMPUS)
+    await previewCse(page)
+    await fix(page, FAR_AWAY[0][1])
+    await tapStart(page)
+    await expectStart(page, GATE, 'a late remote fix must change a place trip to the Main Gate')
+    await context.close()
+  }
+
+  {
+    const { context, page } = await openPhone()
+    await fix(page, GATE)
+    await previewCse(page)
+    await tapStart(page)
+    const { end, path } = await mapView(page)
+    const beyond = Array.from({ length: 24 }, (_, i) => destinationPoint(...end, i * 15, 65))
+      .find(point => pathLength(remainingPathFromMatch(path, matchToPath(point.lat, point.lng, path))) < 10)
+    assert.ok(beyond, 'The test must project a physically distant fix onto the end of the route')
+    await fix(page, [beyond.lat, beyond.lng])
+    await page.clock.runFor(500)
+    const arrival = page.getByText("You've Arrived!", { exact: true })
+    assert.equal(await arrival.count(), 0, 'being projected onto the end must not count as arrival from 65 m away')
+    await fix(page, end)
+    await arrival.waitFor()
+    await page.getByRole('button', { name: 'Navigate Again', exact: true }).click()
+    await page.locator('.route-preview-dash').waitFor()
+    assert.equal(await page.locator('.nav-bottom-sheet').count(), 0)
+    await context.close()
+  }
+
+  {
+    const { context, page } = await openPhone()
+    await fix(page, GATE)
+    await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, '/event/' + eventId)
+    await page.getByRole('button', { name: /Get Directions/ }).click()
+    await page.getByRole('button', { name: /Start Navigation/ }).click()
+    await page.getByRole('button', { name: 'Exit navigation' }).waitFor()
+    await page.clock.setSystemTime(new Date(new Date().toISOString().slice(0, 10) + 'T04:00:00Z'))
+    await fix(page, (await mapView(page)).end)
+    const arrival = page.locator('.arrival-card')
+    await arrival.getByText("You've Arrived!", { exact: true }).waitFor()
+    await arrival.getByText(eventName, { exact: true }).waitFor({ timeout: 4000 })
+    await context.close()
+  }
+
   for (const [spot, origin, latestFix, expectedStart] of [
     [FAR_AWAY[0][1], 'Main Gate', FAR_AWAY[0][1], GATE],
     [ON_CAMPUS, 'Your location', ON_CAMPUS, ON_CAMPUS],
@@ -120,6 +167,21 @@ try {
     await expectStart(page, expectedStart, `event preview from ${origin}: Start must use the latest fix`)
     await context.close()
   }
+
+  const direct = await browser.newContext({ permissions: ['geolocation'], serviceWorkers: 'block', reducedMotion: 'reduce' })
+  await controlGps(direct)
+  const eventPage = await direct.newPage()
+  await eventPage.clock.install()
+  await eventPage.goto(fixture.origin + '/event/' + eventId)
+  await eventPage.getByRole('button', { name: /Get Directions/ }).click()
+  assert.ok(await eventPage.evaluate(() => window.__watchers.length > 0), 'A direct event link should request GPS when Directions is tapped')
+  await eventPage.getByRole('button', { name: /Start Navigation/ }).click()
+  await eventPage.getByRole('button', { name: 'Exit navigation' }).waitFor()
+  await expectStart(eventPage, GATE, 'a direct event trip can still start while awaiting GPS')
+  await fix(eventPage, ON_CAMPUS)
+  await eventPage.clock.runFor(1000)
+  await expectStart(eventPage, ON_CAMPUS, 'the first on-campus fix should replace a direct event trip’s gate origin')
+  await direct.close()
 
   assert.deepEqual(errors, [])
   console.log('Trip origin: Start is never blocked; nearby trips start at the visitor, far ones at the Main Gate')

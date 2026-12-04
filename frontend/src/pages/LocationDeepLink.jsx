@@ -22,18 +22,22 @@ export default function LocationDeepLink() {
 
   useEffect(() => {
     if (!locationId) { navigate('/', { replace: true }); return }
+    let active = true
+    let redirect
     getLocation(locationId)
       .then((loc) => {
+        if (!active) return
         // Navigate to home with the location in router state so Home.jsx
         // can pick it up via useEffect and open the preview sheet.
         navigate('/', { replace: true, state: viewOnly ? { mapFocusLocation: loc } : { deepLinkLocation: loc } })
       })
       .catch(() => {
+        if (!active) return
         setError(true)
-        setTimeout(() => navigate('/', { replace: true }), 2000)
+        redirect = setTimeout(() => navigate('/', { replace: true }), 2000)
       })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationId, viewOnly])
+    return () => { active = false; clearTimeout(redirect) }
+  }, [locationId, viewOnly, navigate])
 
   return (
     <div style={{

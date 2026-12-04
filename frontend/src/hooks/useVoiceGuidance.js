@@ -55,7 +55,7 @@ function saveSettings(settings) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)) } catch { /* localStorage unavailable */ }
 }
 
-export function useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingPath, offRoute }) {
+export function useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingPath, offRoute, arrived = false }) {
   const [settings, setSettings] = useState(loadSettings)
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
 
@@ -144,11 +144,16 @@ export function useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingP
 
   // Distance-based destination announcements
   useEffect(() => {
-    if (remainingDist == null) return
+    if (!tracking || !hasRoute || arrived || offRoute || remainingDist == null) return
     if (remainingDist <= 200) speakOnce('dist-200', 'You are 200 meters from your destination.')
     if (remainingDist <= 100) speakOnce('dist-100', 'You are 100 meters from your destination.')
-    if (remainingDist <= 20)  speakOnce('arrived',  'You have arrived at your destination.')
-  }, [remainingDist, speakOnce])
+  }, [tracking, hasRoute, remainingDist, offRoute, arrived, speakOnce])
+
+  useEffect(() => {
+    if (!arrived) return
+    cancel()
+    speakOnce('arrived', 'You have arrived at your destination.')
+  }, [arrived, cancel, speakOnce])
 
   // Off-route — once per episode
   useEffect(() => {
@@ -168,7 +173,7 @@ export function useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingP
   // 3. Each announcement fired exactly once per physical turn (keyed on lat,lng)
   // 4. "Continue straight" only on *transition* (not every tick)
   useEffect(() => {
-    if (!tracking || !hasRoute || !remainingPath?.length) return
+    if (!tracking || !hasRoute || arrived || !remainingPath?.length) return
     const turn = computeUpcomingTurn(remainingPath)
 
     if (turn) {
@@ -201,7 +206,7 @@ export function useVoiceGuidance({ tracking, hasRoute, remainingDist, remainingP
         speak('Continue straight.')
       }
     }
-  }, [remainingPath, tracking, hasRoute, speak, speakOnce])
+  }, [remainingPath, tracking, hasRoute, arrived, speak, speakOnce])
 
   return {
     supported, settings,

@@ -22,6 +22,12 @@ export function pathLength(points) {
   return total
 }
 
+export function isAtDestination(lat, lng, destination, remainingDistance, accuracy) {
+  if (!destination || remainingDistance == null) return false
+  const radius = Math.max(15, Math.min(accuracy ?? 15, 50))
+  return remainingDistance <= radius && haversine(lat, lng, destination.lat, destination.lng) <= radius
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // Map-matching — projects a live GPS point onto the route's own geometry
 // instead of snapping to the nearest raw vertex.

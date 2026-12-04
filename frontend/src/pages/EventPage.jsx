@@ -156,6 +156,7 @@ export default function EventPage() {
   // ── Route preview (Phase 8) ────────────────────────────────────────────
   const handleGetDirections = useCallback(async () => {
     if (!event?.location) return
+    if (!tracking) startTracking()
     setRouteLoading(true); setRouteError(null)
     try {
       const live = tracking && position
@@ -169,15 +170,16 @@ export default function EventPage() {
     } finally {
       setRouteLoading(false)
     }
-  }, [event, tracking, position, accuracy])
+  }, [event, tracking, position, accuracy, startTracking])
 
   // ── Start Navigation (Phase 11: carry room info to Home) ──────────────
   const handleStartNavigation = useCallback(() => {
     if (!routePreview || !event?.location) return
     const { id, lat, lng } = event.location
+    let live
     let route
     try {
-      const live = tracking && position
+      live = tracking && position
         ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
         : null
       route = live ?? getRouteSync(ENTRY_ID, id)
@@ -194,7 +196,7 @@ export default function EventPage() {
       building: event.building     || (event.location ? displayLocationName(event.location) : null),
       name:     event.name,
     }
-    setRoute(route.path, lat, lng, id, eventInfo)
+    setRoute(route.path, lat, lng, id, eventInfo, !live)
     if (!tracking) startTracking()
     navigate('/')
   }, [routePreview, event, voice, setRoute, tracking, position, accuracy, startTracking, navigate])

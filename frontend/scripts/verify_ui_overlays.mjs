@@ -54,6 +54,20 @@ try {
     channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome',
     args: ['--proxy-server=' + fixture.origin, '--disable-background-networking'],
   })
+  const linkTest = await openPhone({ installPrompt: false, denyLocation: true })
+  await linkTest.page.clock.install()
+  await linkTest.page.getByRole('link', { name: 'Fest Schedule' }).click()
+  await linkTest.page.getByRole('heading', { name: 'Fest Schedule' }).waitFor()
+  await linkTest.page.evaluate(() => {
+    history.pushState({ ...history.state, idx: history.state.idx + 1 }, '', '/location/invalid-place')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await linkTest.page.getByText(/Location not found/).waitFor()
+  await linkTest.page.goBack()
+  await linkTest.page.getByRole('heading', { name: 'Fest Schedule' }).waitFor()
+  await linkTest.page.clock.fastForward(2500)
+  assert.equal(new URL(linkTest.page.url()).pathname, '/events', 'Leaving a missing place link cancels its redirect')
+  await linkTest.context.close()
   for (const [installPrompt, denyLocation] of [[true, false], [false, true], [true, true]]) {
     const { page, context } = await openPhone({ installPrompt, denyLocation })
     const find = page.getByRole('button', { name: 'Resize campus places sheet' })

@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LocationContext } from './LocationContext'
-import { pathLength, matchToPath, remainingPathFromMatch, destinationPoint, pointAtDistanceAlongPath } from '../utils/geo'
+import { isAtDestination, pathLength, matchToPath, remainingPathFromMatch, destinationPoint, pointAtDistanceAlongPath } from '../utils/geo'
 import { getRouteFromCoordsSync, isAwayFromCampus, MAX_GPS_JOIN_M } from '../api'
 // TEMPORARY — see utils/rerouteDebug.js. Remove once the live-navigation
 // "route through CSE Annexure" investigation concludes.
@@ -149,8 +149,6 @@ export function LocationProvider({ children }) {
   // back to the compass when stationary or course is unavailable.
   const [speed, setSpeed]                 = useState(null)   // m/s, null = unknown
   const [gpsCourse, setGpsCourse]         = useState(null)   // degrees 0-360, null = not moving fast enough to trust it
-  // Phase 9 (Q7): dynamic arrival radius — max(15m, GPS_accuracy)
-  const [arrivalRadius, setArrivalRadius]  = useState(20)
   const [acquiringGps, setAcquiringGps]     = useState(false) // true until first accurate fix
   const [tracking, setTracking]            = useState(false)
   const [error, setError]                  = useState(null)
@@ -538,37 +536,14 @@ export function LocationProvider({ children }) {
       if (reroutedDistM != null) remDist = reroutedDistM
     }
 
-    // Phase 9 (Q7): dynamic arrival — uses max(15m, GPS accuracy)
-    const arrivalM = Math.max(15, Math.min(acc ?? 15, 50))
-
-    // Arrival and the fixed "Xm from destination" callouts are checked as
-    // two independent things, tightest-distance-first. They used to share
-    // one [200, 100, 50, arrivalM] array walked in that order with a
-    // `break` only on a match, which caused two bugs on any route that
-    // starts or reroutes already close to the destination (remDist under
-    // 200m on the very first tick):
-    // (1) the loop announced whichever threshold came FIRST in array
-    //     order that was still true — "200m from destination" even when
-    //     actually 30m away — instead of the tightest one that applies.
-    // (2) because the `break` only fired on a match, a close-start route
-    //     satisfying several thresholds at once announced them one at a
-    //     time across the next few GPS ticks in quick succession
-    //     ("200m... 100m... 50m...") as each not-yet-announced threshold
-    //     took its turn passing the check. Checking tightest-first and
-    //     always breaking at the first (smallest) applicable threshold —
-    //     announced or not — means only the one that's actually true
-    //     right now can ever fire.
-    // (3) Separately, arrivalM clamps to a max of 50m (accuracy >= 50m),
-    //     which collided with the fixed "50m" milestone and let "You have
-    //     arrived!" fire up to 50m early. Arrival is now checked against
-    //     remDist directly, never against the callout array.
-    if (remDist <= arrivalM && !announced.current.has('arrived')) {
+    // A GPS point can project onto the end of the route from well away.
+    // Check the actual fix before announcing arrival.
+    if (isAtDestination(lat, lng, destRef.current, remDist, accuracyM) && !announced.current.has('arrived')) {
       announced.current.add('arrived')
       // Don't let a stale "Xm from destination" callout fire after arrival
       // has already been announced (e.g. on a later, jitter-widened tick).
       DISTANCE_CALLOUT_THRESHOLDS_M.forEach((t) => announced.current.add(t))
       showGuidance('🎯 You have arrived!', 4000)
-      setArrivalRadius(arrivalM)  // expose for Home.jsx
     } else {
       for (const threshold of DISTANCE_CALLOUT_THRESHOLDS_M) {
         if (remDist <= threshold) {
@@ -712,12 +687,12 @@ export function LocationProvider({ children }) {
     setRecalculating(false)
   }, [stopRealWatch, stopAutoWalkInternal, showGuidance])
 
-  const setRoute = useCallback((path, destLat, destLng, destId, eventInfo = null) => {
+  const setRoute = useCallback((path, destLat, destLng, destId, eventInfo = null, fromGate = false) => {
     // Protect the route synchronously, before React effects/GPS permission.
     window.dispatchEvent(new CustomEvent('campus:navigation-state', { detail: { active: true } }))
     stopAutoWalkInternal()
     routeRef.current  = path
-    destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null, eventInfo }
+    destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null, eventInfo, fromGate }
     lastSnappedNodeRef.current = null
     lastSnappedAccuracyRef.current = null
     lastMatchIndexRef.current = null
@@ -735,7 +710,7 @@ export function LocationProvider({ children }) {
     offRouteRef.current = false
     setOffRoute(false)
     setHasRoute(true)
-    showGuidance('Navigation started. Follow the orange path.', 3000)
+    showGuidance('Navigation started. Follow the blue route.', 3000)
   }, [stopAutoWalkInternal, showGuidance])
 
   const clearRoute = useCallback(() => {
@@ -876,7 +851,7 @@ export function LocationProvider({ children }) {
   // once per accepted GPS fix, not once per render for unrelated reasons.
   const value = useMemo(() => ({
     // existing public API — unchanged
-    position, accuracy, acquiringGps, tracking, error, arrivalRadius,
+    position, accuracy, acquiringGps, tracking, error,
     // Priority 11 (Phase 4.2.7) — lets the UI show a specific "location
     // access needed" prompt with a retry action, instead of staying silent.
     permissionDenied,
@@ -906,7 +881,7 @@ export function LocationProvider({ children }) {
     goOffRoute,
     resetToActualGPS,
   }), [
-    position, accuracy, acquiringGps, tracking, error, arrivalRadius,
+    position, accuracy, acquiringGps, tracking, error,
     permissionDenied, remainingPath, remainingDist, liveEta, guidance, offRoute,
     start, stop, setRoute, clearRoute, speed, gpsCourse,
     fullPath, fullDistance, fullEta, recalculating, recalcVersion, activeDestination,
