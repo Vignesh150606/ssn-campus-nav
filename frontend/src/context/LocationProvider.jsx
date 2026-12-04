@@ -409,10 +409,13 @@ export function LocationProvider({ children }) {
     }
     lastPositionAtRef.current = now
 
-    const isAcquiring = !goodFixReceivedRef.current &&
-                        accuracyM !== null &&
-                        accuracyM > GPS_ACCURACY_THRESHOLD_M
-    if (!isAcquiring) goodFixReceivedRef.current = true
+    const isRough = accuracyM !== null && accuracyM > GPS_ACCURACY_THRESHOLD_M
+    if (!isRough) goodFixReceivedRef.current = true
+    // Waiting for a good fix is temporary: some phones never do better than
+    // 50 m, and they must still navigate once the waiting window closes.
+    const waitOver = now >= (acquireDeadlineRef.current ?? 0)
+    const isAcquiring = isRough && !goodFixReceivedRef.current &&
+                        !(waitOver && accuracyM <= GPS_SOFT_REPLACE_M)
 
     // Keep the accuracy readout / "Obtaining your location…" status text
     // live for the whole acquiring window, regardless of whether we're
