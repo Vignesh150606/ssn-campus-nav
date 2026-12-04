@@ -61,7 +61,7 @@ export const STATUS_COLOR = { verified: '#2E9E5B', pending: '#E07414', rejected:
 export const STATUS_LABEL = { verified: 'Approved', pending: 'Pending Review', rejected: 'Rejected', needs_changes: 'Needs Changes' }
 
 export const LOCATION_IDS = ['main-gate', 'parking', 'admin-block', 'central-library', 'eee-block',
-  'cse-block', 'ece-block', 'it-block', 'mech-block', 'civil-block', 'biomed-block',
+  'cse-block', 'ece-block', 'it-block', 'mech-block', 'civil-block', 'biomed-block', 'chemical-block',
   'tcs-auditorium', 'mini-hall-1', 'food-rishabhs', 'food-snowcube', 'food-metro',
   'food-pr', 'food-aswins', 'sports-complex', 'boys-hostel-gate', 'boys-hostel-office',
   'girls-hostel', 'medical-center', 'clock-tower', 'cdc-block', 'ssn-fountain', 'snu-academic',
@@ -80,7 +80,8 @@ export const LOCATION_DISPLAY_NAMES = {
   'it-block':           'IT Block',
   'mech-block':         'Mech Block',
   'civil-block':        'Civil Block',
-  'biomed-block':       'BioMed Block',
+  'biomed-block':       'BME Block',
+  'chemical-block':     'Chemical Block',
   'tcs-auditorium':     'Main Auditorium',
   'mini-hall-1':        'Mini Auditorium',   // was: Mini Hall 1
   'food-rishabhs':      "Rishabh's",

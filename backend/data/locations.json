@@ -142,14 +142,29 @@
   },
   {
     "id": "biomed-block",
-    "name": "Biomedical / Chemical Block",
+    "name": "BME Block",
     "category": "academic",
-    "department": "Biomedical and Chemical Engineering",
+    "department": "Biomedical Engineering",
     "lat": 12.74928,
     "lng": 80.197625,
     "floors": 3,
     "accessible": true,
-    "description": "Departments of Biomedical Engineering and Chemical Engineering.",
+    "description": "Department of Biomedical Engineering in the building shared with Chemical Engineering.",
+    "facilities": [
+      "restroom",
+      "water_station"
+    ]
+  },
+  {
+    "id": "chemical-block",
+    "name": "Chemical Block",
+    "category": "academic",
+    "department": "Chemical Engineering",
+    "lat": 12.74928,
+    "lng": 80.197625,
+    "floors": 3,
+    "accessible": true,
+    "description": "Department of Chemical Engineering in the building shared with Biomedical Engineering.",
     "facilities": [
       "restroom",
       "water_station"

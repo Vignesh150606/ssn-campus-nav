@@ -5241,6 +5241,21 @@
       ]
     },
     {
+      "from": "chemical-block",
+      "to": "n_180",
+      "distance_m": 24.03,
+      "path": [
+        {
+          "lat": 12.74928,
+          "lng": 80.197625
+        },
+        {
+          "lat": 12.749496,
+          "lng": 80.197619
+        }
+      ]
+    },
+    {
       "from": "tcs-auditorium",
       "to": "n_4",
       "distance_m": 39.09,

@@ -3,7 +3,8 @@ import { searchCampusLocations } from '../routing/searchLocations.js'
 
 const aliases = {
   'admin-block': ['admin', 'admin office', 'principal office', 'reception', 'main block'],
-  'biomed-block': ['bme', 'biomedical', 'chemical engineering'],
+  'biomed-block': ['bme', 'biomedical', 'biomedical engineering', 'biomedical block'],
+  'chemical-block': ['chemical', 'chemical engineering'],
   'cdc-block': ['cdc', 'cdc block', 'placement cell'],
   'central-library': ['library'],
   'cse-block': ['cse', 'computer science', 'computer science engineering'],

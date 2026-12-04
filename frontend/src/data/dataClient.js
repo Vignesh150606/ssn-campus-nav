@@ -11,11 +11,13 @@ import { API_BASE } from '../apiBase'
 import { cacheBundleResource, getCachedBundleResource, setNavigationStatus,
   reportBackendReachability, reportPublicReachability, reportSynchronizationFailure } from '../offline/offlineBundle'
 import { loadGraph } from '../routing/graphData'
+import { graphHash as hashJSON } from '../routing/validateGraph'
 import { idbUpdate, STORE_BUNDLE_CACHE } from '../offline/db'
 import { campusDay } from '../utils/campusDate.js'
 
 const SNAP_BASE = (import.meta.env.VITE_SNAPSHOT_BASE_URL || '').replace(/\/+$/, '')
 const COMBINED = import.meta.env.VITE_CLOUDFLARE === true
+const LOCATIONS_VERSION = import.meta.env.CAMPUS_LOCATIONS_VERSION
 const BUCKET_S = Number(import.meta.env.VITE_SNAPSHOT_BUCKET_SECONDS) || 0
 const MIN = 60_000
 // Cloudflare static asset requests are free and unlimited. Snapshot refresh
@@ -124,7 +126,9 @@ async function fetchSnapshot(name, timeoutMs) {
   if (!res.ok) throw httpError(`snapshot ${name}: HTTP ${res.status}`, res.status)
   if (def.baked) {
     if (!validShape(name, json)) throw new Error(`snapshot ${name}: bad data shape`)
-    return { data: json, version: 0, meta: {}, source: 'snapshot' }
+    const bakedVersion = LOCATIONS_VERSION ? await hashJSON(json) : undefined
+    if (LOCATIONS_VERSION && bakedVersion !== LOCATIONS_VERSION) throw new Error('Campus locations do not match this app deployment.')
+    return { data: json, version: 0, meta: { bakedVersion }, source: 'snapshot' }
   }
   const result = snapshotEnvelope(name, json, res)
   if (result.revalidated) reportPublicReachability()
@@ -224,6 +228,7 @@ async function hydrate(name, update = false) {
   if (!data || !validShape(name, data)) return undefined
   // Raw data written by the pre-W2 api.js has no meta record: treat as old (fetchedAt 0) but usable.
   const saved = { data, version: meta?.version ?? 0, fetchedAt: meta?.fetchedAt ?? 0, meta: meta?.meta ?? {}, source: 'cache' }
+  if (name === 'locations' && LOCATIONS_VERSION) saved.meta = { ...saved.meta, bakedVersion: await hashJSON(data) }
   const current = mem[name]
   if (!current || (update && saved.version >= current.version && saved.fetchedAt > current.fetchedAt)) {
     mem[name] = saved
@@ -479,7 +484,7 @@ function revalidate(name, timeoutMs = 6000) {
         // are valid caches.
         // Hydrate here too: a subscriber can refresh before the first getter.
         const cached = mem[name] || await hydrate(name)
-        if (cached) throw error
+        if (cached || (COMBINED && DATASETS[name].baked)) throw error
         res = await fetchLive(name, timeoutMs)
       }
       return commit(name, res)
@@ -498,6 +503,15 @@ async function load(name) {
   const combined = COMBINED && !def.baked
   if (combined && !mem[name]) await hydrateBundle()
   const st = mem[name] || (!combined && await hydrate(name))
+  if (def.baked && LOCATIONS_VERSION) {
+    // A new deployment can add venue IDs that the previous list cannot
+    // validate against its graph. Load the matching list before graph startup.
+    if (st && (st.meta.bakedVersion === LOCATIONS_VERSION || globalThis.navigator?.onLine === false)) return st
+    return revalidate(name, 8000).catch(error => {
+      if (st) return st
+      throw error
+    })
+  }
   if (combined && st) {
     if (!bundleOpened) refreshBundle().catch(() => {})
     return st

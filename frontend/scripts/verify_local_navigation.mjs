@@ -1,12 +1,14 @@
 // No credentials, .env loading, live network or additional dependencies.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createServer } from 'vite'
 
 const root = new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const read = name => JSON.parse(readFileSync(new URL(`../public/data/${name}.json`, import.meta.url), 'utf8'))
 const graph = read('graph'), locations = read('locations'), closures = read('closures')
 const rows = new Map()
+const locationVersion = createHash('sha256').update(JSON.stringify(locations)).digest('hex')
 const realInterval = globalThis.setInterval, intervals = new Set()
 globalThis.setInterval = (...args) => { const timer = realInterval(...args); intervals.add(timer); return timer }
 let abortWrites = false, backendGraph = graph, liveClosures = closures, closureVersion = 0, calls = []
@@ -41,6 +43,7 @@ globalThis.fetch = async url => {
 }
 const vite = await createServer({ root, configFile: false, envDir: false, optimizeDeps: { noDiscovery: true, entries: [] },
   define: { 'import.meta.env.VITE_API_BASE': JSON.stringify('https://api.invalid'),
+    'import.meta.env.CAMPUS_LOCATIONS_VERSION': JSON.stringify(locationVersion),
     'import.meta.env.VITE_SNAPSHOT_BASE_URL': JSON.stringify('https://storage.invalid/snapshots') },
   server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' })
 try {
@@ -69,7 +72,12 @@ try {
   const repository = await vite.ssrLoadModule('/src/routing/graphData.js')
   const connectivity = await vite.ssrLoadModule('/src/offline/offlineBundle.js')
   assert.equal(connectivity.getOfflineStatus().online, null, 'browser hint alone is not observed connectivity')
+  // An installed browser may have fetched the old list shortly before updating.
+  rows.set('locations', { data: locations.filter(place => place.id !== 'chemical-block'), cachedAt: Date.now() })
+  rows.set('snapshot-meta:locations', { data: { fetchedAt: Date.now(), meta: {} }, cachedAt: Date.now() })
   await local.prepareClientRouting()
+  assert.equal((await api.getLocation('chemical-block')).id, 'chemical-block', 'New releases replace even a fresh cached department list')
+  assert.equal(calls.filter(url => url === '/data/locations.json').length, 1, 'Fetch the new list once from static assets')
   assert(rows.get('graph').hash && rows.get('graph').version && rows.get('graph').cachedAt)
   const baseline = await api.getRoute('main-gate', 'cse-block')
   calls = []
@@ -119,7 +127,20 @@ try {
   await repository.syncGraph()
   assert.deepEqual((await api.getRoute('main-gate', 'cse-block')).path, updatedRoute.path)
   const search = await vite.ssrLoadModule('/src/routing/searchLocations.js')
-  assert(search.searchCampusLocations(locations, 'BME').some(l => /biomedical/i.test(l.name)))
+  for (const [query, id] of [
+    ['BME', 'biomed-block'], ['BME Block', 'biomed-block'], ['Biomedical Block', 'biomed-block'], ['Biomedical Engineering', 'biomed-block'],
+    ['Chemical Block', 'chemical-block'], ['Chemical Engineering', 'chemical-block'],
+  ]) {
+    assert.equal(search.searchCampusLocations(locations, query)[0]?.id, id, 'Top campus search result for ' + query)
+    assert.equal((await api.getLocation(id)).id, id, 'Direct place link for ' + query)
+  }
+  const bme = await api.getRoute('main-gate', 'biomed-block')
+  const chemical = await api.getRoute('main-gate', 'chemical-block')
+  assert.equal(bme.to.id, 'biomed-block')
+  assert.equal(chemical.to.id, 'chemical-block')
+  assert.equal(chemical.distance_m, bme.distance_m)
+  const coordinates = ({ path }) => path.map(({ lat, lng }) => [lat, lng])
+  assert.deepEqual(coordinates(chemical), coordinates(bme), 'Departments share the same walking approach offline')
   assert(search.searchCampusLocations(locations, 'libary').some(l => /library/i.test(l.name)))
   local.setRoadSegmentsSnapshot([{ id: 'test', name: 'Test Road', closed: true, bbox: { lat_min: 12.74, lat_max: 12.76, lng_min: 80.18, lng_max: 80.21 } }])
   assert.match(api.getRouteSync('main-gate', 'cse-block').warning, /Test Road/)

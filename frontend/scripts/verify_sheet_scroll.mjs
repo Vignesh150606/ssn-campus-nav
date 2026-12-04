@@ -129,6 +129,16 @@ try {
     await page.waitForTimeout(500)
     const navigation = await overflowAtEnd(page, '.nav-bottom-sheet .nav-sheet-scroll')
     check(navigation <= 1, `${size} navigation details: last control stays ${navigation}px below the screen`)
+    await page.getByRole('button', { name: 'Exit navigation' }).click()
+    await context.setOffline(true)
+    for (const [query, name] of [['Biomedical Engineering', 'BME Block'], ['Chemical Engineering', 'Chemical Block']]) {
+      await page.getByRole('textbox', { name: 'Search campus' }).fill(query)
+      const result = page.locator('.location-card').filter({ has: page.getByText(name, { exact: true }) })
+      await result.getByRole('button', { name: 'Directions', exact: true }).click()
+      await page.getByRole('heading', { name, exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Start Navigation', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Close route preview' }).click()
+    }
     await context.close()
   }
   assert.deepEqual(errors, [])

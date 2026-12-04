@@ -1,4 +1,4 @@
-const aliases = { bme: 'biomedical', biomedical: 'bme', cdc: 'career development', admin: 'administration', mess: 'canteen' }
+const aliases = { bme: 'biomedical', biomedical: 'bme', 'biomedical block': 'bme block', cdc: 'career development', admin: 'administration', mess: 'canteen' }
 
 // The same longest matching blocks used by Python's SequenceMatcher for
 // these short venue labels (no autojunk threshold applies below 200 chars).

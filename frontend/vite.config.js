@@ -94,6 +94,9 @@ export default defineConfig(({ command, mode }) => {
     'import.meta.env.CAMPUS_GRAPH_VERSION': JSON.stringify(createHash('sha256')
       .update(JSON.stringify(JSON.parse(readFileSync(new URL('./public/data/graph.json', import.meta.url), 'utf8'))))
       .digest('hex')),
+    'import.meta.env.CAMPUS_LOCATIONS_VERSION': JSON.stringify(createHash('sha256')
+      .update(JSON.stringify(JSON.parse(readFileSync(new URL('./public/data/locations.json', import.meta.url), 'utf8'))))
+      .digest('hex')),
   },
   plugins: [
     ...(cloudflareBuild ? [cloudflare()] : []),
