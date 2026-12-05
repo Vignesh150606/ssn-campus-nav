@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import Icon from './Icon'
 
 /**
  * SearchBar — Priority X.2 (Phase 4.2.7): mobile keyboard UX.
@@ -66,7 +67,7 @@ export default function SearchBar({ value, onChange, placeholder, onSubmit }) {
           aria-label="Clear search"
           className="search-clear"
         >
-          ✕
+          <Icon name="close" size={16} />
         </button>
       )}
     </div>

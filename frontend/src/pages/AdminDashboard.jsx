@@ -14,6 +14,7 @@ const AdminAnalytics   = lazy(() => import('./admin/AdminAnalytics'))
 const ManageFestAdmins = lazy(() => import('./admin/ManageFestAdmins'))
 // Production audit Part 8 — same reasoning, Super Admin dashboard only.
 const AccountSettings  = lazy(() => import('./admin/AccountSettings'))
+const AppSettings      = lazy(() => import('./admin/AppSettings'))
 // Production audit — Dev Tools panel, Super Admin only. See DevTools.jsx's
 // own header comment for the exact steps to remove this feature later.
 const DevTools = lazy(() => import('./admin/DevTools'))
@@ -299,7 +300,7 @@ export default function AdminDashboard() {
         <button type="button" className="staff-sign-out" onClick={logout}>Sign out</button>
       </div>
       <nav className="staff-tabs" aria-label="Admin sections">
-        {[['events',`Events (${events.length})`],['roads','Road Closures'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['add','Add Event']].map(([t,label])=>(
+        {[['events',`Events (${events.length})`],['roads','Road Closures'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['app','App Settings'],['add','Add Event']].map(([t,label])=>(
           <button key={t} type="button" onClick={()=>setTab(t)} aria-pressed={tab === t}>
             {label}
           </button>
@@ -319,6 +320,8 @@ export default function AdminDashboard() {
           {publication.text}
         </div>
       )}
+
+      {tab==='app' && <Suspense fallback={null}><AppSettings token={token} /></Suspense>}
 
       {/* Events list */}
       {tab==='events' && (

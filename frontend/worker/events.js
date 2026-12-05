@@ -71,7 +71,11 @@ export function serializeEvent(row, privateView = false) {
   return event
 }
 
-export const publicEventPredicate = `e.status='${publicEventStatus}'`
+// The admin switch that takes the whole events schedule out of public data. It is a
+// reserved row in `closures`, so the existing triggers publish it and no new table is needed.
+export const scheduleOffId = 'setting:schedule_off'
+export const publicEventPredicate = `e.status='${publicEventStatus}'
+  AND NOT EXISTS (SELECT 1 FROM closures WHERE id='${scheduleOffId}' AND closed=1)`
 export const scheduleQuery = `SELECT e.id, e.status, e.data FROM events e WHERE ${publicEventPredicate}
   ORDER BY json_extract(e.data,'$.date'), json_extract(e.data,'$.start_time'), e.id`
 

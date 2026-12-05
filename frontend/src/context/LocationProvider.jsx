@@ -324,7 +324,7 @@ export function LocationProvider({ children }) {
       setRecalcVersion((v) => v + 1)
       offRouteRef.current = false
       setOffRoute(false)
-      showGuidance('✅ Route recalculated', 2500)
+      showGuidance('Route recalculated', 2500)
     }
 
     // On-device routing (default): the route is computed and applied right
@@ -519,7 +519,7 @@ export function LocationProvider({ children }) {
       // banner text doesn't get re-set (and voice guidance re-triggered
       // downstream) on every tick for the whole time the user stays
       // off-route — just once, when they first leave the route.
-      if (!wasOffRoute) showGuidance('⚠️ Off route detected — recalculating route…')
+      if (!wasOffRoute) showGuidance('Off route detected — recalculating route…')
     } else {
       setOffRoute(false)
     }
@@ -546,13 +546,13 @@ export function LocationProvider({ children }) {
       // Don't let a stale "Xm from destination" callout fire after arrival
       // has already been announced (e.g. on a later, jitter-widened tick).
       DISTANCE_CALLOUT_THRESHOLDS_M.forEach((t) => announced.current.add(t))
-      showGuidance('🎯 You have arrived!', 4000)
+      showGuidance('You have arrived!', 4000)
     } else {
       for (const threshold of DISTANCE_CALLOUT_THRESHOLDS_M) {
         if (remDist <= threshold) {
           if (!announced.current.has(threshold)) {
             announced.current.add(threshold)
-            showGuidance(`📍 ${threshold}m from destination`, 4000)
+            showGuidance(`${threshold}m from destination`, 4000)
           }
           break
         }

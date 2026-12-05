@@ -46,7 +46,7 @@ const archiveLabel = now => `Instincts '26 (March 2026${campusDay(now).startsWit
 const foodName = value => normalize(value).replace(/\s+food court$/, '')
 
 export function answerCampusQuestion(input, {
-  places = [], schedule, archive = [], menuPhotos = foodMenus, position, bounds,
+  places = [], schedule, archive = [], eventsOff = false, menuPhotos = foodMenus, position, bounds,
   closures, route, previousVenueId, context = {}, now = new Date(),
 } = {}) {
   const query = normalize(input)
@@ -103,6 +103,7 @@ export function answerCampusQuestion(input, {
   })
   const calendarLink = { label: 'Open fest schedule', to: '/events' }
   const eventReply = (kind, text, list, more = 0) => {
+    if (eventsOff) return reply('help', 'This campus app has no events schedule. Ask me for directions, food, restrooms or road closures.', { chips: ['Find the library', 'Nearest restroom'] })
     const cards = eventCards(list)
     const venueId = kind === 'event' ? cards[0]?.venueId : undefined
     const venue = get(venueId)
@@ -144,7 +145,7 @@ export function answerCampusQuestion(input, {
     return placesReply('place', 'Choose a campus place, or type the name of a destination.', picks)
   }
   if (/^(?:help|what can you do|who made you)$/.test(query)) {
-    return reply('help', 'Ask me for directions, food, restrooms, road closures or the fest schedule.')
+    return reply('help', 'Ask me for directions, food, restrooms' + (eventsOff ? ' or road closures.' : ', road closures or the fest schedule.'))
   }
   if (/\bwhere am i\b/.test(query)) {
     if (!gps) return reply('position', offCampus ? 'Your location appears to be off campus.' : 'I don’t have your location. Turn on location on the map to see where you are.')

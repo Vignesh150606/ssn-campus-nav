@@ -91,6 +91,10 @@ export default defineConfig(({ command, mode }) => {
       'import.meta.env.VITE_DEV_MODE': '"false"',
       'import.meta.env.VITE_ANALYTICS_ENABLED': JSON.stringify(process.env.VITE_ANALYTICS_ENABLED === 'true' ? 'true' : 'false'),
     } : {}),
+    // The schedule switch as published with this build, used until a snapshot is read.
+    'import.meta.env.SCHEDULE_OFF': JSON.stringify(JSON.parse(readFileSync(new URL('./public/data/'
+      + JSON.parse(readFileSync(new URL('./public/data/version.json', import.meta.url), 'utf8')).file, import.meta.url), 'utf8'))
+      .schedule.meta.off === true),
     'import.meta.env.CAMPUS_GRAPH_VERSION': JSON.stringify(createHash('sha256')
       .update(JSON.stringify(JSON.parse(readFileSync(new URL('./public/data/graph.json', import.meta.url), 'utf8'))))
       .digest('hex')),

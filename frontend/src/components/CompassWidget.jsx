@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react'
 import { useCompassHeading } from '../hooks/useCompassHeading'
 import { bearing } from '../utils/geo'
+import Icon from './Icon'
 
 export default function CompassWidget({ active, position, destination }) {
   // Version A's hook signature preserved: active param controls sensor attach/detach
@@ -54,7 +55,7 @@ export default function CompassWidget({ active, position, destination }) {
         onClick={requestPermission}
         title="Enable the navigation compass"
       >
-        🧭 {permissionState === 'denied' ? 'Compass blocked — tap to retry' : 'Enable Compass'}
+        <Icon name="locate" size={16} /> {permissionState === 'denied' ? 'Compass blocked — tap to retry' : 'Enable Compass'}
       </button>
     )
   }

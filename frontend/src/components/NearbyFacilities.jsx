@@ -9,11 +9,12 @@
  */
 import { nearestWithFacility, nearestCanteen } from '../utils/facilities'
 import { displayLocationName } from '../constants'
+import Icon from './Icon'
 
 const CARDS = [
-  { key: 'restroom',     icon: '🚻', label: 'Nearest Restroom' },
-  { key: 'water_station',icon: '💧', label: 'Nearest Water Station' },
-  { key: 'canteen',      icon: '🍴', label: 'Nearest Canteen' },
+  { key: 'restroom',     icon: 'restroom', color: '#3A6EA5', label: 'Restroom' },
+  { key: 'water_station',icon: 'water',    color: '#1788C4', label: 'Water' },
+  { key: 'canteen',      icon: 'dining',   color: '#E07414', label: 'Canteen' },
 ]
 
 function formatDistance(m) {
@@ -35,18 +36,18 @@ export default function NearbyFacilities({ locations, fromLat, fromLng, onNaviga
 
   return (
     <div className="nearby-facilities">
-      <div className="sheet-title" style={{ padding: '0 0 8px' }}>Nearby Facilities</div>
+      <div className="sheet-title" style={{ padding: '0 0 8px' }}>Nearest to you</div>
       <div className="facility-cards">
         {results.map(r => (
           <div className="facility-card" key={r.key}>
-            <div className="facility-icon">{r.icon}</div>
+            <div className="facility-icon category-tile" style={{ '--cat': r.color }}><Icon name={r.icon} /></div>
             <div className="facility-info">
               <div className="facility-label">{r.label}</div>
-              <div className="facility-sub">{displayLocationName(r.hit.location)} · {formatDistance(r.hit.distanceM)}</div>
+              <div className="facility-sub">{displayLocationName(r.hit.location)}</div>
+                <div className="facility-distance">{formatDistance(r.hit.distanceM)}</div>
             </div>
-            <button className="facility-nav-btn" onClick={() => onNavigate(r.hit.location)}>
-              Navigate
-            </button>
+            <button className="facility-nav-btn" onClick={() => onNavigate(r.hit.location)}
+              aria-label={'Navigate to nearest ' + r.label.toLowerCase() + ', ' + displayLocationName(r.hit.location)} />
           </div>
         ))}
       </div>

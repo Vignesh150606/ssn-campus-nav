@@ -589,6 +589,13 @@ export async function getGraph() {
 }
 
 /** Same array as GET /api/events (verified events, `location` = {id,name,lat,lng}). */
+// The admin switch that removes the events schedule arrives with the published
+// snapshot. Until one is read, the value baked into this build applies.
+export function isScheduleOff() {
+  const meta = mem.schedule?.meta
+  return !meta || meta.live ? import.meta.env.SCHEDULE_OFF === true : meta.off === true
+}
+
 export async function getSchedule({ fest, date } = {}) {
   let list = clone((await load('schedule')).data)
   if (fest) list = list.filter((e) => (e.fest || '').toLowerCase() === fest.toLowerCase())

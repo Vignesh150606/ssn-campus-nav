@@ -9,6 +9,7 @@ import { registerSW } from 'virtual:pwa-register'
 import { watchCampusWorker } from './pwa/updateGuards.js'
 import LocationDeepLink from './pages/LocationDeepLink.jsx'
 import BootGate from './components/BootGate.jsx'
+import ScheduleOnly from './components/ScheduleOnly.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { LocationProvider } from './context/LocationProvider.jsx'
 import { flushQueuedOffline } from './analytics/analyticsClient.js'
@@ -34,9 +35,9 @@ createRoot(document.getElementById('root')).render(
             <Routes>
               <Route path="/" element={<App />}>
                 <Route index element={<Home />} />
-                <Route path="event/:eventId" element={<EventPage />} />
+                <Route path="event/:eventId" element={<ScheduleOnly><EventPage /></ScheduleOnly>} />
                 <Route path="location/:locationId" element={<LocationDeepLink />} />
-                <Route path="events" element={<EventsList />} />
+                <Route path="events" element={<ScheduleOnly><EventsList /></ScheduleOnly>} />
                 <Route path="help" element={<CampusHelp />} />
               </Route>
             </Routes>

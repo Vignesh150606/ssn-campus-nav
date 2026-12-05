@@ -62,7 +62,7 @@ export function validateSnapshot(snapshot) {
     updated_at: timestamp, meta, data,
   })
   if (!record(snapshot, {
-    schedule: envelope(value => record(value, { qr_ids: arrayOf(id) }), arrayOf(event)),
+    schedule: envelope(value => record(value, { qr_ids: arrayOf(id), off: item => item === true }, ['qr_ids']), arrayOf(event)),
     closures: envelope(value => record(value, {}), arrayOf(closure)),
     menus: envelope(value => record(value, { date_from: date, future_complete: value => value === true }),
       value => mapOf(value, id, (byDate, venue) => mapOf(byDate, date,
@@ -73,7 +73,7 @@ export function validateSnapshot(snapshot) {
   })) throw new Error('Snapshot failed the public field allowlist or schema check.')
   const { schedule, posters, closures } = snapshot
   const ids = new Set(schedule.data.map(row => row.id))
-  if (ids.size !== schedule.data.length || new Set(closures.data.map(row => row.id)).size !== closures.data.length ||
+  if (ids.size !== schedule.data.length || (schedule.meta.off && schedule.data.length) || new Set(closures.data.map(row => row.id)).size !== closures.data.length ||
       JSON.stringify(schedule.meta.qr_ids) !== JSON.stringify([...ids]) || posters.data.some(row => !ids.has(row.event_id)) ||
       names.some(name => snapshot[name].version !== schedule.version || snapshot[name].updated_at !== schedule.updated_at) ||
       Date.parse(schedule.updated_at) !== schedule.version) {
@@ -130,7 +130,7 @@ async function atomicWrite(path, bytes) {
 
 export async function exportSnapshot(snapshot, { since, dryRun = false, force = false, allowEmpty = false, root = repo, directory = dataDir } = {}) {
   validateSnapshot(snapshot)
-  if (!allowEmpty && !snapshot.schedule.data.length && !Object.keys(snapshot.menus.data).length) {
+  if (!allowEmpty && !snapshot.schedule.meta.off && !snapshot.schedule.data.length && !Object.keys(snapshot.menus.data).length) {
     throw new Error('Snapshot has no events or menus. Use --allow-empty only for an intentional empty publication.')
   }
   const generatedAt = snapshot.schedule.updated_at

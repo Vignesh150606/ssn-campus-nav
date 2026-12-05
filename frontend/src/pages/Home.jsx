@@ -20,6 +20,7 @@ import MapView from '../components/MapView'
 import SearchBar from '../components/SearchBar'
 import CategoryChips from '../components/CategoryChips'
 import LocationCard from '../components/LocationCard'
+import Icon from '../components/Icon'
 import RoutePreviewPanel from '../components/RoutePreviewPanel'
 import NearbyFacilities from '../components/NearbyFacilities'
 import CompassWidget from '../components/CompassWidget'
@@ -46,14 +47,8 @@ const ENTRY_ID     = 'main-gate'
 
 // ── Turn display helpers ────────────────────────────────────────────────────
 function turnIcon(dir) {
-  switch (dir) {
-    case 'slight left':  return '↖'
-    case 'slight right': return '↗'
-    case 'left':         return '↰'
-    case 'right':        return '↱'
-    case 'u-turn':       return '↩'
-    default:             return '↑'
-  }
+  const known = ['slight left', 'slight right', 'left', 'right', 'u-turn']
+  return <Icon name={known.includes(dir) ? dir : 'straight'} size="1em" strokeWidth={2.4} />
 }
 
 function turnLabel(dir) {
@@ -250,7 +245,7 @@ export default function Home() {
     turnCardRoRef.current = ro
   }, [])
   const navSheetPeeks = useMemo(() => {
-    const TURN_CARD_GAP = 16
+    const TURN_CARD_GAP = 72 // the Exit button (48px) plus 12px above and below
     const maxFullBeforeCollision = turnCardBottom > 0
       ? Math.max(240, viewportH - turnCardBottom - TURN_CARD_GAP)
       : Math.round(viewportH * 0.86)
@@ -449,25 +444,25 @@ export default function Home() {
   // all), then whether heading-up specifically has what it needs.
   const navStatus = useMemo(() => {
     if (!navMode) return null
-    if (gpsPermissionDenied) return { icon: '⚠', text: 'Location access is off' }
-    if (!position) return { icon: '📍', text: 'Waiting for GPS…' }
-    if (accuracy != null && accuracy > 150) return { icon: '⚠', text: 'Weak GPS Signal' }
+    if (gpsPermissionDenied) return { icon: 'warning', warn: true, text: 'Location access is off' }
+    if (!position) return { icon: 'locate', text: 'Waiting for GPS…' }
+    if (accuracy != null && accuracy > 150) return { icon: 'warning', warn: true, text: 'Weak GPS Signal' }
     if (headingUp) {
       // iOS-style explicit permission prompt was denied — say so rather
       // than leaving heading-up silently inert. GPS course (if available)
       // still works without compass permission, so only surface this when
       // there's no fallback either.
       if (compassNeedsPermission && compassPermissionState === 'denied' && gpsCourse == null) {
-        return { icon: '⚠', text: 'Compass permission denied' }
+        return { icon: 'warning', warn: true, text: 'Compass permission denied' }
       }
       if (rawHeading == null && gpsCourse == null) {
-        return { icon: '🧭', text: 'Calibrating Heading…' }
+        return { icon: 'repeat', text: 'Calibrating Heading…' }
       }
       if ((!compassSupported || compassPermissionState === 'denied') && gpsCourse != null) {
-        return { icon: '⚠', text: 'Compass unavailable — using GPS heading' }
+        return { icon: 'warning', warn: true, text: 'Compass unavailable — using GPS heading' }
       }
     }
-    return { icon: '✅', text: 'Navigation Ready' }
+    return { icon: 'check', text: 'Navigation Ready' }
   }, [navMode, gpsPermissionDenied, position, accuracy, headingUp, rawHeading, gpsCourse, compassSupported, compassNeedsPermission, compassPermissionState])
 
   // Reset voice dedup on recalculation — pass remainingPath so a turn that's
@@ -1089,7 +1084,7 @@ export default function Home() {
                 retry" the requirement asks for. */}
             {gpsPermissionDenied && (
               <div className="location-permission-banner">
-                <span className="location-permission-banner-icon">📍</span>
+                <span className="location-permission-banner-icon"><Icon name="locate" /></span>
                 <div className="location-permission-banner-text">
                   <strong>Location access is off</strong>
                   <span>Enable location to see where you are on the map.</span>
@@ -1119,7 +1114,7 @@ export default function Home() {
                     })()}
                   </span>
                 )}
-                {recalculating && <span className="status-pill recalculating">🔄 Recalculating…</span>}
+                {recalculating && <span className="status-pill recalculating"><Icon name="repeat" size={14} /> Recalculating…</span>}
                 {displayDist != null && (
                   <span className={`status-pill route ${offRoute ? 'error' : ''}`}>
                     {formatDist(displayDist)}
@@ -1129,16 +1124,16 @@ export default function Home() {
                 {displayEta != null && <span className="status-pill">~{displayEta} min</span>}
                 <button className="voice-settings-trigger status-pill"
                   onClick={() => setNavSettingsOpen(true)} aria-label="Navigation settings">
-                  {voice.settings.enabled ? '🔊' : '🔇'}
+                  <Icon name={voice.settings.enabled ? 'sound' : 'mute'} size={16} />
                 </button>
-                {routePath && <button className="status-clear" aria-label="Clear route" onClick={handleClear}>✕</button>}
+                {routePath && <button className="status-clear" aria-label="Clear route" onClick={handleClear}><Icon name="close" size={15} /></button>}
                 {(routeError || (gpsError && !gpsPermissionDenied)) && (
                   <span className="status-pill error">{routeError || gpsError}</span>
                 )}
               </div>
             )}
 
-            {routeWarning && <div className="closure-banner">⚠️ {routeWarning}</div>}
+            {routeWarning && <div className="closure-banner"><Icon name="warning" size={17} /> <span>{routeWarning}</span></div>}
           </div>}
 
           <CompassWidget
@@ -1259,12 +1254,12 @@ export default function Home() {
                       onClick={() => setQuery('')}
                       aria-label="Clear search"
                     >
-                      ✕
+                      <Icon name="close" size={15} />
                     </button>
                   )}
                 </div>
                 <button className={`location-btn ${tracking ? 'active' : ''}`} onClick={handleToggleTracking}>
-                  {tracking ? '📍 Tracking' : '📍 My location'}
+                  <Icon name="locate" size={16} />{tracking ? 'Tracking' : 'My location'}
                 </button>
               </div>
               <div
@@ -1280,7 +1275,7 @@ export default function Home() {
                         <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3A7.5 7.5 0 1 1 20 11.5Z" />
                         <path d="M10 11.5h5" strokeLinecap="round" />
                       </svg>
-                      Ask Campus
+                      <span>Ask Campus</span>
                     </Link>
                     <NearbyFacilities locations={locations} fromLat={refLat} fromLng={refLng} onNavigate={handleDirections} />
                   </>
@@ -1313,7 +1308,7 @@ export default function Home() {
           {/* Phase 3 — Turn instruction card */}
           <div className="nav-instruction-card" ref={turnCardRef}>
             <div className="nav-turn-icon-wrap">
-              <span className="nav-turn-icon">{nextTurn ? turnIcon(nextTurn.direction) : '↑'}</span>
+              <span className="nav-turn-icon">{turnIcon(nextTurn?.direction)}</span>
             </div>
             <div className="nav-turn-details">
               <div className="nav-turn-label">
@@ -1327,18 +1322,18 @@ export default function Home() {
                 <div className="nav-turn-landmark">Near {turnLandmark.name}</div>
               )}
               {destName && (
-                <div className="nav-dest-badge">→ {destName}</div>
+                <div className="nav-dest-badge">To {destName}</div>
               )}
             </div>
             {/* Recalculating indicator */}
             {recalculating && (
-              <div className="nav-recalc-dot" title="Recalculating…">🔄</div>
+              <div className="nav-recalc-dot" title="Recalculating…"><Icon name="repeat" size={16} /></div>
             )}
           </div>
 
           {/* Phase 6 — Exit Navigation button */}
           <button className="nav-exit-btn" onClick={handleClear} aria-label="Exit navigation">
-            ✕ Exit
+            <Icon name="close" size={16} /> Exit
           </button>
 
           {/* Priority 1 (Phase 4.3) — the Heading-Up toggle is now the
@@ -1360,7 +1355,7 @@ export default function Home() {
           {/* Phase 6 — Prominent off-route / recalculating banner */}
           {(offRoute || recalculating) && (
             <div className={`off-route-banner${recalculating ? ' recalculating' : ''}`}>
-              {recalculating ? '🔄 Recalculating Route…' : '⚠ Off Route Detected'}
+              <Icon name={recalculating ? 'repeat' : 'warning'} size={16} /> {recalculating ? 'Recalculating Route…' : 'Off Route Detected'}
             </div>
           )}
 
@@ -1369,9 +1364,9 @@ export default function Home() {
               navigation initialization ever silently does nothing. Same pill
               (position/CSS unchanged), broader content. */}
           {navStatus && (
-            <div className={`nav-gps-pill${navStatus.icon === '⚠' ? ' warn' : ''}`}>
+            <div className={`nav-gps-pill${navStatus.warn ? ' warn' : ''}`}>
               <span className="pulse-dot" />
-              <span>{navStatus.icon} <span>{navStatus.text}</span></span>
+              <span><Icon name={navStatus.icon} size={14} /> <span>{navStatus.text}</span></span>
               {gpsPermissionDenied && <button type="button" className="location-permission-retry-btn nav-gps-retry" onClick={startTracking}>Retry</button>}
             </div>
           )}
@@ -1437,7 +1432,7 @@ export default function Home() {
                   {offRoute && (
                     <div className="nav-expanded-row">
                       <span className="nav-expanded-label">Status</span>
-                      <span className="nav-expanded-value" style={{ color:'var(--danger)' }}>⚠️ Off route</span>
+                      <span className="nav-expanded-value" style={{ color:'var(--danger)' }}>Off route</span>
                     </div>
                   )}
                   {navEventInfo?.name && (
@@ -1456,7 +1451,7 @@ export default function Home() {
                   <div style={{ marginTop:14, display:'flex', gap:8 }}>
                     <button className="voice-settings-trigger status-pill" style={{ flex:1, justifyContent:'center' }}
                       onClick={() => setNavSettingsOpen(true)}>
-                      ⚙ Navigation Settings
+                      <Icon name="settings" size={15} /> Navigation Settings
                     </button>
                   </div>
                 </div>
@@ -1521,7 +1516,7 @@ export default function Home() {
 
                     <div className="nav-sheet-section" style={{ display:'flex', gap:8 }}>
                       <button className="arrival-btn secondary" style={{ flex:1 }} onClick={() => handleShareLocation(navDestLoc)}>
-                        {shareCopied ? '✓ Link Copied!' : '↗ Share'}
+                        <Icon name={shareCopied ? 'check' : 'share'} size={16} /> {shareCopied ? 'Link Copied!' : 'Share'}
                       </button>
                       <button className="arrival-btn primary" style={{ flex:1 }} onClick={handleClear}>
                         End Navigation
@@ -1578,7 +1573,7 @@ export default function Home() {
                 )}
                 {navEventInfo.floor && (
                   <div className="arrival-room-hint">
-                    📍 Proceed to the {navEventInfo.floor}
+                    Proceed to the {navEventInfo.floor}
                     {navEventInfo.wing ? ` and take the ${navEventInfo.wing} corridor` : ''}.
                   </div>
                 )}
@@ -1589,7 +1584,7 @@ export default function Home() {
             {arrivalEvents.length > 0 && (
               <div className="arrival-venue-events">
                 <div className="arrival-venue-events-title">
-                  🎉 {arrivalEvents.length === 1 ? 'Event happening here now' : 'Events happening here now'}
+                  {arrivalEvents.length === 1 ? 'Event happening here now' : 'Events happening here now'}
                 </div>
                 {arrivalEvents.map(ev => (
                   <div key={ev.id} className="arrival-venue-event-row">
@@ -1609,13 +1604,13 @@ export default function Home() {
             <div className="arrival-actions">
               <button className="arrival-btn primary" onClick={handleClear}>Done</button>
               <button className="arrival-btn secondary" onClick={handleNavigateAgain}>
-                Navigate Again
+                <Icon name="repeat" size={18} /> Navigate Again
               </button>
               <button className="arrival-btn secondary" onClick={handleClear}>
-                🔍 Go Somewhere Else
+                <Icon name="search" size={18} /> Go Somewhere Else
               </button>
               <button className="arrival-btn secondary" onClick={() => handleShareLocation(navDestLoc)}>
-                {shareCopied ? '✓ Link Copied!' : '↗ Share Location'}
+                <Icon name={shareCopied ? 'check' : 'share'} size={18} /> {shareCopied ? 'Link Copied!' : 'Share Location'}
               </button>
             </div>
           </div>

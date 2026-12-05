@@ -3,11 +3,11 @@ import graph from '../public/data/graph.json' with { type: 'json' }
 import { nearestNode, routeBetweenLocations, routeFromPoint, inspectRoute, snapForDestination } from '../src/offline/offlineRouter.js'
 import { searchCampusLocations } from '../src/routing/searchLocations.js'
 import { account, audit, authenticate, festAdmins, login, onlySuper } from './auth.js'
-import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, venues } from './events.js'
+import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, scheduleOffId, venues } from './events.js'
 import { HttpError, fail, first, json, rows, run, stmt } from './http.js'
 import { adminMenu, eventImages, publicImageNotFound, serveMedia, serveMenu } from './media.js'
 import { analyticsSummary, recordAnalytics } from './activity.js'
-import { closureExists, getClosures, isoDay, publicData, snapshotResponse } from './snapshots.js'
+import { closureExists, getClosures, isoDay, publicData, scheduleEnabled, snapshotResponse } from './snapshots.js'
 
 const locations = [...venues.values()]
 const graphNodes = new Map(graph.nodes.map(node => [node.id, node]))
@@ -149,7 +149,14 @@ async function adminAPI(request, url, db, parts, ctx) {
     return json({ message: 'Public data published.' })
   }
   if (kind === 'snapshots' && id === 'status' && method === 'GET') {
-    return json(await first(db, 'SELECT version FROM snapshot_state WHERE id=1'))
+    return json({ ...await first(db, 'SELECT version FROM snapshot_state WHERE id=1'), schedule_enabled: await scheduleEnabled(db) })
+  }
+  if (kind === 'schedule' && ['on', 'off'].includes(id) && !action && method === 'PATCH') {
+    await db.batch([
+      stmt(db, `INSERT INTO closures VALUES (?,?) ON CONFLICT(id) DO UPDATE SET closed=excluded.closed`, scheduleOffId, Number(id === 'off')),
+      audit(db, admin, `schedule_${id}`, 'site', 'schedule'),
+    ])
+    return json({ schedule_enabled: id === 'on', message: `Schedule switched ${id}. Publish public data to send it to visitors.` })
   }
   if (kind === 'road-segments' && ['open', 'close'].includes(action) && method === 'PATCH') {
     if (!closureExists(id)) fail(404, 'Road segment not found.')

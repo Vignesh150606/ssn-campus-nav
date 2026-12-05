@@ -1,3 +1,4 @@
+import Icon from './Icon'
 /**
  * NavSettingsPanel — overlay modal for all navigation-session preferences.
  *
@@ -70,7 +71,7 @@ export default function NavSettingsPanel({
       <div className="voice-settings-panel" onClick={e => e.stopPropagation()}>
         <div className="voice-settings-header">
           <span>Navigation Settings</span>
-          <button className="voice-settings-close" onClick={onClose} aria-label="Close">✕</button>
+          <button className="voice-settings-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
         <div className="voice-settings-row voice-toggle-row">
@@ -130,7 +131,7 @@ export default function NavSettingsPanel({
 
         {!supported && (
           <p className="voice-settings-warning">
-            ⚠ Your browser doesn't support speech synthesis. Voice guidance is unavailable.
+            <Icon name="warning" size={16} /> Your browser doesn't support speech synthesis. Voice guidance is unavailable.
           </p>
         )}
 
@@ -169,7 +170,7 @@ export default function NavSettingsPanel({
           onClick={testVoice}
           disabled={!supported}
         >
-          ▶  Test Voice
+          <Icon name="sound" size={16} /> Test Voice
         </button>
       </div>
     </div>

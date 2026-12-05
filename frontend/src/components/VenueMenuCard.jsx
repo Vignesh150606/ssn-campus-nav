@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { foodMenus } from '../data/foodMenus.js'
 import { formatEventDate } from '../utils/eventDateTime.js'
+import Icon from './Icon'
 
 export default function VenueMenuCard({ venueId, compact = false, showEmpty = false }) {
   const photo = foodMenus[venueId]
@@ -37,7 +38,7 @@ export default function VenueMenuCard({ venueId, compact = false, showEmpty = fa
         <dialog ref={dialog} className="static-menu-dialog" aria-label={label}
           onCancel={event => { event.preventDefault(); navigate(-1) }}
           onClick={event => { if (event.target === event.currentTarget) navigate(-1) }}>
-          <button type="button" className="venue-menu-lightbox-close" aria-label="Close menu" onClick={() => navigate(-1)}>✕</button>
+          <button type="button" className="venue-menu-lightbox-close" aria-label="Close menu" onClick={() => navigate(-1)}><Icon name="close" /></button>
           <img src={photo.file} alt={photo.alt} onError={() => { setFailedFile(photo.file); navigate(-1) }} />
         </dialog>
       )}

@@ -23,7 +23,7 @@ export async function verifyReleaseSnapshot(directory = dataDir) {
   if ([...data.schedule.data, ...menus].some(row => marker.test(row.id))) {
     throw new Error('Snapshot contains a reserved fixture or bootstrap record ID.')
   }
-  if (!data.schedule.data.length && !menus.length && pointer.allowEmpty !== true) {
+  if (!data.schedule.data.length && !menus.length && pointer.allowEmpty !== true && !data.schedule.meta.off) {
     throw new Error('Empty release requires an explicit export with --allow-empty.')
   }
   return pointer

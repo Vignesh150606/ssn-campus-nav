@@ -17,6 +17,7 @@ import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
 import { haversine } from '../utils/geo'
 import { isSafeUrl } from '../utils/url'
 import { FEST_META, displayLocationName } from '../constants'
+import Icon from '../components/Icon'
 import { instinctArchiveById, INSTINCTS_ARCHIVE_TITLE } from '../data/instinctsArchive'
 import { eventPosters } from '../data/eventPosters'
 import { formatEventDate, formatEventTime } from '../utils/eventDateTime'
@@ -53,7 +54,7 @@ function PhotoLightbox({ photos, startIdx, onClose }) {
 
   return (
     <div className="photo-lightbox" onClick={onClose}>
-      <button className="photo-lightbox-close" onClick={onClose} aria-label="Close">✕</button>
+      <button className="photo-lightbox-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       <img
         src={photos[idx].file}
         alt={photos[idx].alt}
@@ -228,7 +229,7 @@ export default function EventPage() {
       >
         Retry
       </button>
-      <div><Link to="/events" className="event-back-link">← Back to Events</Link></div>
+      <div><Link to="/events" className="event-back-link">Back to events</Link></div>
     </div>
   )
   if (!event) return (
@@ -331,7 +332,7 @@ export default function EventPage() {
               </div>
             )}
             {archiveUrl && (
-              <a href={archiveUrl} target="_blank" rel="noreferrer" className="event-reg-link">Official Instincts ’26 schedule ↗</a>
+              <a href={archiveUrl} target="_blank" rel="noreferrer" className="event-reg-link">Official Instincts ’26 schedule</a>
             )}
             {registrationLink && (
               <div className="event-info-row">
@@ -342,7 +343,7 @@ export default function EventPage() {
                   rel="noreferrer"
                   className="event-reg-link"
                 >
-                  Register Now →
+                  Register now
                 </a>
               </div>
             )}
@@ -355,7 +356,7 @@ export default function EventPage() {
 
           {/* Location row */}
           <div className="event-location-row">
-            <span className="event-location-icon">📍</span>
+            <span className="event-location-icon"><Icon name="pin" /></span>
             <div>
               <div className="event-location-name">{event.venue || displayLocationName(event.location || event.location_id)}</div>
               {archiveUrl && event.building?.startsWith('SNU AB') && event.location && (
@@ -396,7 +397,7 @@ export default function EventPage() {
               )}
               {event.floor && (
                 <div className="event-room-hint">
-                  📍 Proceed to the {event.floor}
+                  Proceed to the {event.floor}
                   {event.wing ? ` and take the ${event.wing} corridor` : ''}.
                 </div>
               )}
@@ -413,7 +414,7 @@ export default function EventPage() {
                 onClick={handleGetDirections}
                 disabled={routeLoading}
               >
-                {routeLoading ? '⏳ Calculating Route…' : '↳ Get Directions'}
+                <Icon name="route" size={19} /> {routeLoading ? 'Calculating Route…' : 'Get Directions'}
               </button>
               {routeError && (
                 <div style={{ color: 'var(--danger)', fontSize: '0.82rem', marginTop: 8 }}>
@@ -445,7 +446,7 @@ export default function EventPage() {
               {routeError && <p className="preview-notice" role="alert">{routeError}</p>}
               <div className="event-nav-section">
                 <button className="event-nav-btn primary" onClick={handleStartNavigation}>
-                  🧭 Start Navigation
+                  <Icon name="route" size={18} /> Start Navigation
                 </button>
                 <button className="event-nav-btn secondary" onClick={() => setPreviewOpen(false)}>
                   Cancel
@@ -479,7 +480,7 @@ export default function EventPage() {
                 fontSize: '0.78rem', cursor: 'pointer',
               }}
             >
-              ↗ Share Event Link
+              <Icon name="share" size={15} /> Share Event Link
             </button>
           </div>
         </div>
@@ -506,7 +507,7 @@ export default function EventPage() {
 
         {/* Back link */}
         <div style={{ textAlign: 'center', padding: '8px 0 32px' }}>
-          <Link to="/events" className="event-back-link">← All Events</Link>
+          <Link to="/events" className="event-back-link">All events</Link>
         </div>
 
       </div>

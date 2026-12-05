@@ -37,6 +37,12 @@ $snapshot.schedule.data | Where-Object {
 } | Select-Object id, name
 ```
 
+## Turn the schedule off or on
+
+For a deployment that does not need events, a Super Admin opens **App Settings** in the admin console and clicks **Turn schedule off** (or **on**). Event records stay in D1. Visitors see the change only after **Publish public data** followed by the export and deploy below, so the switch adds no visitor Worker requests.
+
+While off, the export holds no events, event pages and old event links open the home map, the Schedule button is hidden, Ask Campus offers no event answers, and public event QR codes and media return 404. The deployed Worker must already include this switch before an export can carry it.
+
 ## Publish a release
 
 1. Save changes in the admin console and approve each event that should be public. Event contact details are excluded from the export.

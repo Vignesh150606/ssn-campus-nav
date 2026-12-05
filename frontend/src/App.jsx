@@ -1,13 +1,16 @@
 import { Outlet, NavLink, useLocation } from 'react-router-dom'
 import { useTheme } from './hooks/useTheme'
+import { useScheduleOff } from './hooks/useScheduleOff'
 import DevLocationPanel from './components/DevLocationPanel'
 import InstallPrompt from './components/InstallPrompt'
 import OfflineIndicator from './components/OfflineIndicator'
 import './campus-ui.css'
+import './polish.css'
 
 function AppHeader({ theme, toggleTheme, showInstall, canInstall }) {
   const dark = theme === 'dark'
   const themeLabel = dark ? 'Switch to light theme' : 'Switch to dark theme'
+  const scheduleOff = useScheduleOff()
 
   return (
     <header className="app-header">
@@ -17,13 +20,13 @@ function AppHeader({ theme, toggleTheme, showInstall, canInstall }) {
       </NavLink>
       <nav aria-label="Main navigation">
         <OfflineIndicator />
-        <NavLink to="/events" className="schedule-link" aria-label="Fest Schedule">
+        {!scheduleOff && <NavLink to="/events" className="schedule-link" aria-label="Fest Schedule">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <rect x="3" y="5" width="18" height="16" rx="2" />
             <path d="M3 10h18M8 3v4m8-4v4m-8 7h2m4 0h2m-8 4h2" />
           </svg>
           <span>Schedule</span>
-        </NavLink>
+        </NavLink>}
         {canInstall && (
           <button type="button" className="header-install" aria-label="Install app" title="Install app" onClick={showInstall}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

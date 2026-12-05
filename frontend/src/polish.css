@@ -1,0 +1,210 @@
+/*
+ * Visual polish for the visitor screens. Loaded after campus-ui.css.
+ * One idea carries it: every place type has a colour and a line icon, and the
+ * same pair appears on filters, lists, facilities and venues. Navigation is a
+ * campus signboard: deep blue, a thin gold keyline, large figures.
+ */
+.visitor-shell {
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --sign: #082c5c;
+  --soft: #eef2f8;
+  --ink: #0f1b2d;
+  --ink-2: #33425a;
+  --muted: #566479;
+  --line: rgba(15, 27, 45, .09);
+  --raised: 0 1px 2px rgba(10, 30, 60, .08), 0 6px 18px rgba(10, 30, 60, .12);
+}
+[data-theme="dark"] .visitor-shell {
+  --sign: #0e2a52;
+  --soft: #262b35;
+  --ink: #f2f5fa;
+  --ink-2: #d3dae6;
+  --muted: #9eabbf;
+  --line: rgba(226, 235, 250, .1);
+  --raised: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px rgba(0, 0, 0, .34);
+}
+.visitor-shell .icon { flex: none; }
+
+/* Header */
+.visitor-shell .app-header .brand span { font-family: var(--font-display); font-weight: 700; letter-spacing: -.02em; }
+.visitor-shell .app-header .schedule-link { border: 0; border-radius: 14px; background: var(--soft); padding-inline: 14px; color: var(--ink); }
+.visitor-shell .app-header .schedule-link.active { background: var(--ssn-navy); color: #fff; }
+
+/* Search */
+.visitor-shell .search-overlay .search-box { height: 54px; min-height: 54px; padding-inline: 18px; gap: 12px; border-radius: 18px; background: var(--elevated); box-shadow: var(--raised); }
+.visitor-shell .search-overlay .search-box:focus-within { border-color: var(--ssn-navy); box-shadow: 0 0 0 4px rgba(13, 75, 160, .16), var(--raised); }
+.visitor-shell .search-overlay .search-box input { font-size: 1rem; }
+
+/* Category filters: separate keys instead of one boxed strip */
+.visitor-shell .search-overlay .chip-row {
+  gap: 8px; margin: 0 -12px; padding: 4px 12px 12px; background: none; border: 0; border-radius: 0; box-shadow: none;
+  /* No edge fade: over the map it turned the last filter into a grey smudge. */
+  -webkit-mask-image: none; mask-image: none;
+}
+.visitor-shell .search-overlay .chip-row .chip {
+  height: 44px; min-height: 44px; gap: 8px; padding: 0 15px 0 8px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--elevated); color: var(--ink); font-size: .84rem; font-weight: 600; box-shadow: var(--raised); backdrop-filter: none;
+}
+.visitor-shell .chip-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--cat); background: color-mix(in srgb, var(--cat) 15%, transparent); }
+.visitor-shell .search-overlay .chip-row .chip.active { background: var(--sign); border-color: var(--sign); color: #fff; }
+.visitor-shell .chip.active .chip-icon { background: #fff; color: color-mix(in srgb, var(--cat) 80%, #000); }
+[data-theme="dark"] .visitor-shell .search-overlay .chip-row .chip.active { background: #dbe8ff; border-color: #dbe8ff; color: #0b2347; }
+[data-theme="dark"] .visitor-shell .chip-icon { color: color-mix(in srgb, var(--cat) 55%, #fff); background: color-mix(in srgb, var(--cat) 32%, transparent); }
+[data-theme="dark"] .visitor-shell .chip.active .chip-icon { background: #0b2347; color: #fff; }
+
+/* In dark mode a tight edge replaces the wide shadow, which muddied the light map */
+[data-theme="dark"] .visitor-shell .search-overlay .chip-row .chip:not(.active) { border-color: rgba(255, 255, 255, .1); box-shadow: 0 1px 4px rgba(0, 0, 0, .38); }
+
+/* Notices */
+.visitor-shell .location-permission-banner { gap: 12px; padding: 10px 10px 10px 12px; border: 0; border-radius: 16px; background: var(--elevated); color: var(--ink); box-shadow: var(--raised); }
+.visitor-shell .location-permission-banner-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #fdf0d2; color: #8a5300; }
+.visitor-shell .location-permission-banner-text strong { font-family: var(--font-display); font-size: .92rem; }
+.visitor-shell .location-permission-banner-text span { color: var(--muted); font-size: .78rem; }
+.visitor-shell .location-permission-retry-btn { border-radius: 12px; background: var(--action-bg); color: var(--action-ink); border: 0; }
+.visitor-shell .closure-banner { display: flex; align-items: flex-start; gap: 9px; border-radius: 14px; border: 0; background: #fff2d1; color: #6f4300; box-shadow: var(--raised); }
+.visitor-shell .status-pill { display: inline-flex; align-items: center; gap: 6px; }
+
+[data-theme="dark"] .visitor-shell :is(.closure-banner, .preview-notice) { background: #3b2c08; color: #ffdf93; }
+[data-theme="dark"] .visitor-shell .location-permission-banner-icon { background: #3b2c08; color: #ffdf93; }
+
+/* Place sheet */
+.visitor-shell .results-sheet { border: 0; border-radius: 26px 26px 0 0; background: var(--elevated); backdrop-filter: none; box-shadow: 0 -10px 34px rgba(10, 30, 60, .16); }
+.visitor-shell .results-sheet.empty { box-shadow: none; }
+.visitor-shell .sheet-handle { width: 40px; height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 38%, transparent); }
+.visitor-shell .sheet-title { font-size: 1.32rem; font-weight: 700; letter-spacing: -.03em; }
+.visitor-shell .location-btn { height: 44px; gap: 7px; padding: 0 15px; border: 0; border-radius: 14px; background: var(--soft); color: var(--ink); font-size: .82rem; }
+.visitor-shell .location-btn.active { background: var(--action-bg); color: var(--action-ink); }
+.visitor-shell .sheet-search-clear-btn { display: inline-grid; place-items: center; border-radius: 50%; background: var(--soft); }
+
+.visitor-shell .sheet-list .ask-campus-entry {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; margin: 0 0 8px; padding: 0 16px;
+  border: 0; border-radius: 16px; background: linear-gradient(0deg, var(--soft), var(--soft)); color: var(--ink);
+  font-family: var(--font-display); font-size: .98rem; font-weight: 600;
+}
+.visitor-shell .sheet-list .ask-campus-entry svg { width: 22px; height: 22px; color: var(--brand); }
+.visitor-shell .sheet-list .ask-campus-entry::after { content: ''; width: 8px; height: 8px; margin-left: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+
+.visitor-shell .category-tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; color: color-mix(in srgb, var(--cat) 82%, #000); background: color-mix(in srgb, var(--cat) 14%, transparent); }
+[data-theme="dark"] .visitor-shell .category-tile { color: color-mix(in srgb, var(--cat) 52%, #fff); background: color-mix(in srgb, var(--cat) 30%, transparent); }
+
+.visitor-shell .nearby-facilities .sheet-title { font-size: 1rem; }
+.visitor-shell .nearby-facilities .facility-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.visitor-shell .nearby-facilities .facility-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin: 0; padding: 11px; border: 1px solid var(--line); border-radius: 18px; background: transparent; }
+.visitor-shell .nearby-facilities .facility-card .facility-icon { width: 34px; height: 34px; border-radius: 11px; }
+.visitor-shell .nearby-facilities .facility-info { min-width: 0; width: 100%; }
+.visitor-shell .nearby-facilities .facility-label { font-family: var(--font-display); font-size: .88rem; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.visitor-shell .nearby-facilities .facility-sub { overflow: hidden; margin-top: 1px; font-size: .72rem; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.visitor-shell .nearby-facilities .facility-distance { font-size: .76rem; font-weight: 650; color: var(--brand); }
+.visitor-shell .nearby-facilities .facility-nav-btn { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; }
+.visitor-shell .nearby-facilities .facility-nav-btn:active { background: rgba(13, 75, 160, .12); }
+.visitor-shell .nearby-facilities .facility-nav-btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+
+.visitor-shell .sheet-list .location-card { gap: 13px; margin: 0; padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.visitor-shell .location-name { font-family: var(--font-display); font-size: 1rem; font-weight: 600; letter-spacing: -.015em; }
+.visitor-shell .location-sub { font-size: .77rem; color: var(--muted); }
+.visitor-shell .location-card .go-button { display: inline-flex; align-items: center; gap: 6px; height: 44px; min-height: 44px; padding: 0 13px; border-radius: 14px; background: var(--soft); color: var(--brand); }
+
+/* Route preview */
+.visitor-shell .preview-collapsed-info .route-preview-dest { font-family: var(--font-display); font-size: 1.28rem; font-weight: 700; letter-spacing: -.03em; }
+.visitor-shell .preview-trip-summary { color: var(--ink-2); font-weight: 500; }
+.visitor-shell .preview-collapsed-start-btn { min-height: 52px; border-radius: 16px; font-family: var(--font-display); font-weight: 700; box-shadow: 0 6px 16px rgba(13, 75, 160, .3); }
+.visitor-shell .preview-notice { margin-inline: 14px; padding: 10px 13px; border-radius: 13px; background: #fff2d1; color: #6f4300; }
+.visitor-shell .preview-sheet-close { border-radius: 50%; background: var(--soft); }
+
+/* Navigation signboard */
+.visitor-shell .nav-instruction-card { align-items: center; gap: 15px; padding: 14px 16px 17px; border: 0; border-radius: 20px; background: var(--sign); color: #fff; box-shadow: 0 14px 30px rgba(4, 20, 46, .34); overflow: hidden; }
+.visitor-shell .nav-instruction-card::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 7px; height: 3px; border-radius: 3px; background: var(--ssn-gold); }
+.visitor-shell .nav-instruction-card .nav-turn-icon-wrap { display: grid; place-items: center; flex: none; width: 66px; height: 66px; border-radius: 16px; background: #fff; color: var(--sign); }
+.visitor-shell .nav-instruction-card .nav-turn-icon { display: grid; font-size: 42px; color: inherit; }
+.visitor-shell .nav-instruction-card .nav-turn-label { font-family: var(--font-display); font-size: 1.38rem; font-weight: 700; letter-spacing: -.025em; color: #fff; }
+.visitor-shell .nav-instruction-card .nav-turn-distance { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: #cfe0ff; }
+.visitor-shell .nav-instruction-card :is(.nav-turn-landmark, .nav-dest-badge) { color: #b7c9e8; background: none; padding: 0; }
+.visitor-shell .nav-exit-btn { gap: 7px; min-height: 48px; padding: 0 18px 0 15px; border-radius: 16px; background: #c4231f; font-size: .9rem; box-shadow: 0 8px 20px rgba(130, 15, 12, .32); }
+.visitor-shell .nav-bottom-sheet { border: 0; border-radius: 26px 26px 0 0; background: var(--elevated); box-shadow: 0 -10px 34px rgba(10, 30, 60, .16); }
+.visitor-shell .nav-bottom-row-collapsed :is(.nav-dist-big, .nav-eta-big) { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; letter-spacing: -.03em; color: var(--ink); }
+.visitor-shell .nav-bottom-row-collapsed .nav-turn-compact-label { font-size: .96rem; }
+.visitor-shell .nav-bottom-row-collapsed .nav-eta-big { color: #137a46; }
+[data-theme="dark"] .visitor-shell .nav-bottom-row-collapsed .nav-eta-big { color: #6fe0a4; }
+.visitor-shell .nav-sheet-turn-compact .nav-sheet-turn-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--soft); color: var(--brand); font-size: 24px; }
+.visitor-shell .nav-turn-list-icon { display: inline-grid; place-items: center; font-size: 20px; }
+.visitor-shell :is(.voice-settings-trigger, .arrival-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* The location and compass notice sits below the taller signboard */
+.visitor-shell .nav-gps-pill { top: min(calc(var(--header-h) + 128px), calc(100vh - var(--sheet-h, 0px) - 60px)); }
+
+/* Arrival: a bottom sheet with one clear primary action */
+.visitor-shell .arrival-overlay { align-items: flex-end; padding: 0; background: rgba(5, 18, 40, .58); }
+.visitor-shell .arrival-overlay .arrival-card { position: relative; inset: auto; transform: none; width: 100%; max-width: 480px; max-height: 92dvh; overflow-y: auto; padding: 26px 20px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 28px 28px 0 0; background: var(--elevated); box-shadow: 0 -16px 50px rgba(0, 0, 0, .3); animation: none; }
+.visitor-shell .arrival-badge { width: 70px; height: 70px; margin-inline: auto; border-radius: 22px; background: #157f49; }
+.visitor-shell .arrival-title { margin-top: 14px; font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; letter-spacing: -.035em; }
+.visitor-shell .arrival-dest { color: var(--muted); font-size: 1rem; font-weight: 500; }
+.visitor-shell .arrival-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+.visitor-shell .arrival-actions .arrival-btn { min-height: 76px; flex-direction: column; padding: 10px 4px; border: 0; border-radius: 16px; background: var(--soft); color: var(--ink); font-size: .76rem; font-weight: 600; line-height: 1.25; }
+.visitor-shell .arrival-actions .arrival-btn.primary { grid-column: 1 / -1; min-height: 54px; background: var(--action-bg); color: var(--action-ink); font-size: 1rem; font-weight: 700; }
+
+/* Schedule: times on a rail, one day at a time */
+.visitor-shell .schedule-day h3 { position: sticky; top: 0; z-index: 2; margin: 0; padding: 14px 0 9px; background: var(--canvas); font-family: var(--font-display); font-size: 1.08rem; font-weight: 700; letter-spacing: -.02em; }
+.visitor-shell .schedule-day .schedule-list { display: grid; gap: 8px; border: 0; }
+.visitor-shell .schedule-day .schedule-card { grid-template-columns: 70px minmax(0, 1fr) auto; align-items: stretch; gap: 12px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.visitor-shell .schedule-card .schedule-time { padding-top: 12px; font-family: var(--font-display); }
+.visitor-shell .schedule-card .schedule-time strong { font-size: .9rem; font-weight: 700; }
+.visitor-shell .schedule-card .schedule-summary { padding: 12px 13px; border-radius: 4px 16px 16px 4px; border-left: 4px solid var(--ssn-navy); background: var(--soft); }
+.visitor-shell .schedule-card .schedule-summary .event-title { font-size: .98rem; font-weight: 600; }
+.visitor-shell .schedule-card .schedule-chevron { align-self: center; color: var(--muted); }
+[data-theme="dark"] .visitor-shell .schedule-card .schedule-summary { border-left-color: #8fbdff; }
+
+/* Event page */
+.visitor-shell .event-banner:not(.has-poster) { min-height: 0; height: auto; margin: 12px 12px 0; padding: 20px 18px 22px; border-radius: 22px; background: var(--sign); color: #fff; }
+.visitor-shell .event-banner:not(.has-poster) :is(.event-banner-content) { position: static; padding: 0; }
+.visitor-shell .event-banner:not(.has-poster) .event-title-large { margin-block: 12px 10px; color: #fff; font-family: var(--font-display); font-size: 1.75rem; line-height: 1.12; letter-spacing: -.035em; }
+.visitor-shell .event-banner:not(.has-poster) .event-banner-meta-row { display: grid; gap: 3px; color: #cfe0ff; font-size: .9rem; }
+.visitor-shell .event-banner:not(.has-poster) :is(.event-fest-tag, .event-category-tag) { border-radius: 8px; text-transform: none; letter-spacing: 0; }
+.visitor-shell .event-content .event-card { margin: 0; padding: 17px 2px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+.visitor-shell .event-content .event-card-title { margin-bottom: 8px; color: var(--ink); font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; text-transform: none; letter-spacing: -.02em; }
+.visitor-shell .event-quick-label { text-transform: none; letter-spacing: 0; color: var(--muted); }
+.visitor-shell .event-location-row { display: flex; align-items: center; gap: 13px; }
+.visitor-shell .event-location-icon { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: var(--soft); color: var(--brand); }
+.visitor-shell .event-content .event-nav-btn { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; border-radius: 16px; font-family: var(--font-display); font-weight: 700; }
+
+/* Ask Campus */
+.visitor-shell .campus-help .campus-help-welcome { margin-bottom: 18px; font-size: 1.75rem; font-weight: 700; line-height: 1.12; letter-spacing: -.04em; }
+.visitor-shell .campus-help .campus-help-topics { gap: 9px; }
+.visitor-shell .campus-help .campus-help-topics button { --cat: #3A6EA5; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 18px; min-height: 108px; padding: 14px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--cat) 12%, transparent); color: var(--ink); font-family: var(--font-display); font-size: .96rem; font-weight: 600; text-align: left; }
+.visitor-shell .campus-help .campus-help-topics button:nth-child(2) { --cat: #E07414; }
+.visitor-shell .campus-help .campus-help-topics button:nth-child(3) { --cat: #1788C4; }
+.visitor-shell .campus-help .campus-help-topics button:nth-child(4) { --cat: #9C6ADE; }
+.visitor-shell .campus-help .campus-help-topics button:nth-child(5) { --cat: #D7263D; }
+.visitor-shell .campus-help .campus-help-topics button:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 60px; }
+.visitor-shell .campus-help .campus-help-topics svg { width: 26px; height: 26px; color: color-mix(in srgb, var(--cat) 80%, #000); }
+[data-theme="dark"] .visitor-shell .campus-help .campus-help-topics button { background: color-mix(in srgb, var(--cat) 26%, transparent); }
+[data-theme="dark"] .visitor-shell .campus-help .campus-help-topics svg { color: color-mix(in srgb, var(--cat) 50%, #fff); }
+.visitor-shell .campus-help .campus-help-chips button { border: 0; border-radius: 999px; background: var(--soft); color: var(--ink); }
+.visitor-shell .campus-help .campus-help-question { border: 0; border-radius: 18px 18px 5px 18px; background: var(--sign); color: #fff; }
+.visitor-shell .campus-help .campus-help-answer { padding-inline: 0; border: 0; background: none; box-shadow: none; }
+.visitor-shell .campus-help .campus-help-cards { gap: 10px; margin-top: 12px; }
+.visitor-shell .campus-help .campus-help-card { padding: 13px 14px; border: 1px solid var(--line); border-radius: 18px; }
+.visitor-shell .campus-help :is(.campus-help-card-actions a, .campus-help-schedule) { border-radius: 12px; }
+.visitor-shell .campus-help .campus-help-form input { border-radius: 16px; }
+.visitor-shell .campus-help .campus-help-form button { border-radius: 16px; }
+
+.visitor-shell .nav-bottom-row-collapsed .nav-dist-label { text-transform: none; letter-spacing: 0; }
+.visitor-shell .nav-bottom-row-collapsed .nav-eta-big { white-space: nowrap; }
+
+@media (max-width: 350px) {
+  .visitor-shell .app-header .brand span { display: none; }
+  .visitor-shell .nearby-facilities .facility-cards { gap: 6px; }
+  .visitor-shell .nearby-facilities .facility-card { padding: 9px; }
+  .visitor-shell .nav-bottom-row-collapsed { padding-inline: 12px; }
+  .visitor-shell .nav-bottom-row-collapsed :is(.nav-dist-big, .nav-eta-big) { font-size: 1.08rem; }
+  .visitor-shell .nav-bottom-row-collapsed .nav-turn-compact-label { font-size: .84rem; }
+  .visitor-shell .nav-sheet-turn-compact .nav-sheet-turn-icon { display: none; }
+}
+
+.visitor-shell:has(.nav-bottom-sheet.tier-full) .nav-exit-btn { bottom: calc(var(--sheet-h, 128px) + 12px); }
+/* Little map is left behind a fully open sheet; keep half-covered controls out of it. */
+.visitor-shell:has(.nav-bottom-sheet.tier-full) :is(.nav-gps-pill, .leaflet-control-zoom) { visibility: hidden; }
+.visitor-shell .nav-expanded-value { white-space: normal; overflow-wrap: anywhere; }
+
+/* Line icons inside older controls */
+.visitor-shell :is(.compass-enable, .nav-gps-pill > span, .voice-test-btn, .event-nav-btn, .status-pill) { display: inline-flex; align-items: center; gap: 6px; }
+.visitor-shell :is(.search-box button, .photo-lightbox-close, .venue-menu-lightbox-close, .voice-settings-close, .status-clear) { display: inline-grid; place-items: center; }

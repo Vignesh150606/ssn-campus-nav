@@ -1,5 +1,5 @@
 import baselineClosures from '../public/data/closures.json' with { type: 'json' }
-import { scheduleQuery, serializeEvent } from './events.js'
+import { scheduleOffId, scheduleQuery, serializeEvent } from './events.js'
 import { json, rows, stmt } from './http.js'
 
 export const isoDay = date => new Date(date).toISOString().slice(0, 10)
@@ -14,6 +14,12 @@ export const closureExists = id => baselineClosures.some(row => row.id === id)
 
 export async function getClosures(db) {
   return currentClosures(await rows(db, 'SELECT id,closed FROM closures'))
+}
+
+export const isScheduleOff = closureRows => closureRows.some(row => row.id === scheduleOffId && Boolean(row.closed))
+
+export async function scheduleEnabled(db) {
+  return !isScheduleOff(await rows(db, 'SELECT id,closed FROM closures'))
 }
 
 export async function publicData(db) {
@@ -36,7 +42,7 @@ export async function publicData(db) {
   const posters = schedule.filter(row => row.poster_url || row.photo_urls?.length)
     .map(row => ({ event_id: row.id, poster_url: row.poster_url || '', photo_urls: row.photo_urls || [] }))
   return {
-    schedule: wrap(schedule, { qr_ids: schedule.map(row => row.id) }),
+    schedule: wrap(schedule, { qr_ids: schedule.map(row => row.id), ...(isScheduleOff(closed.results) && { off: true }) }),
     closures: wrap(currentClosures(closed.results)),
     menus: wrap(menus, { date_from: since, future_complete: true }),
     posters: wrap(posters),

@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLocationContext } from '../context/LocationContext'
 import { useOnlineStatus } from '../offline/useOnlineStatus'
-import { getSavedCampusContent } from '../data/dataClient'
+import { getSavedCampusContent, isScheduleOff } from '../data/dataClient'
 import { routeFromCoordsSync, routeToLocationSync } from '../routing/clientRouting'
 import basemap from '../map/campusBasemap.json'
 import { answerCampusQuestion, campusEventStatus } from './answers'
 import { instinctsArchive } from '../data/instinctsArchive'
+import { useScheduleOff } from '../hooks/useScheduleOff'
 import VenueMenuCard from '../components/VenueMenuCard'
 import './campusHelp.css'
 
@@ -161,6 +162,8 @@ export default function CampusHelp() {
     }
   }, [])
 
+  const scheduleOff = useScheduleOff()
+
   async function ask(raw) {
     const text = raw.trim().slice(0, 180)
     if (!text || busy.current) return
@@ -172,7 +175,8 @@ export default function CampusHelp() {
       const data = await getSavedCampusContent()
       setSavedAt(data.savedAt)
       answer = answerCampusQuestion(text, {
-        ...data, archive: instinctsArchive, context: turns.at(-1)?.answer.context, bounds: basemap.bounds,
+        ...data, ...(isScheduleOff() ? { schedule: [], archive: [], eventsOff: true } : { archive: instinctsArchive }),
+        context: turns.at(-1)?.answer.context, bounds: basemap.bounds,
         position: Number.isFinite(accuracy) && accuracy <= 150 ? position : null,
         route: (from, destination) => from.id ? routeToLocationSync(from.id, destination)
           : routeFromCoordsSync(from.lat, from.lng, destination, accuracy),
@@ -189,7 +193,7 @@ export default function CampusHelp() {
   }
 
   const latest = turns.at(-1)?.answer
-  const followUps = latest?.chips?.filter(chip => REPORT_FORM_URL || chip !== 'Report a problem')
+  const followUps = latest?.chips?.filter(chip => (REPORT_FORM_URL || chip !== 'Report a problem') && !(scheduleOff && /event/i.test(chip)))
   return (
     <section className="campus-help" ref={shell} aria-labelledby="campus-help-title">
       <header className="campus-help-heading">
@@ -209,7 +213,7 @@ export default function CampusHelp() {
           <>
             <p className="campus-help-welcome">What are you looking for on campus?</p>
             <div className="campus-help-topics" aria-label="Campus topics">
-              {topics.map(([icon, label, prompt]) => (
+              {topics.filter(([icon]) => !(scheduleOff && icon === 'calendar')).map(([icon, label, prompt]) => (
                 <button key={label} type="button" onClick={() => ask(prompt)}><Icon name={icon} /><span>{label}</span></button>
               ))}
             </div>

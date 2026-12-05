@@ -70,3 +70,9 @@
 .staff-primary:disabled { opacity: .65; }
 .staff-event-list { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 14px; }
 .staff-event-row { padding: 15px 0; border-bottom: 1px solid var(--line); }
+
+.staff-settings { max-width: 520px; padding: 20px 16px; overflow-y: auto; }
+.staff-settings h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.staff-settings p { margin: 0 0 14px; line-height: 1.5; color: var(--ink-2); }
+.staff-settings [role] { margin-top: 12px; }
+.staff-settings [role='alert'] { color: var(--danger); }

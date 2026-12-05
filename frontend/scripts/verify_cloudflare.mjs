@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import worker from '../worker/index.js'
 import { digest, newKey } from '../worker/auth.js'
+import { validateSnapshot } from './export_snapshot.mjs'
 
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(readFileSync(new URL('../worker/schema.sql', import.meta.url), 'utf8'))
@@ -119,6 +120,32 @@ await call(`/api/admin/events/${event}/request-changes`, { method: 'PATCH', toke
 assert.deepEqual(await public404(mediaPath), missingImage)
 assert.deepEqual(await public404(eventQRPath), missingImage)
 await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: owner })
+// The schedule switch takes events out of every public view at once, and brings them back.
+assert.equal((await call('/api/admin/snapshots/status', { token: owner })).schedule_enabled, true)
+for (const [token, status] of [[undefined, 401], [festival, 403]]) {
+  await call('/api/admin/schedule/off', { method: 'PATCH', token, status })
+}
+const beforeSwitch = await call('/api/public-data')
+await call('/api/admin/schedule/off', { method: 'PATCH', token: owner })
+assert.equal((await call('/api/admin/snapshots/status', { token: owner })).schedule_enabled, false)
+const switchedOff = validateSnapshot(await call('/api/public-data'))
+assert.ok(switchedOff.schedule.version > beforeSwitch.schedule.version)
+assert.equal(switchedOff.schedule.meta.off, true)
+assert.deepEqual([switchedOff.schedule.data, switchedOff.schedule.meta.qr_ids, switchedOff.posters.data], [[], [], []])
+assert.deepEqual(switchedOff.closures.data, beforeSwitch.closures.data)
+assert.deepEqual(await call('/api/events'), [])
+await call(`/api/events/${event}`, { status: 404 })
+assert.deepEqual(await public404(eventQRPath), missingImage)
+assert.deepEqual(await public404(mediaPath), missingImage)
+assert.equal((await call('/api/admin/events', { token: owner }))[0].id, event)
+assert.throws(() => validateSnapshot({ ...switchedOff, schedule: { ...switchedOff.schedule, meta: { ...switchedOff.schedule.meta, off: false } } }))
+await call('/api/admin/schedule/maybe', { method: 'PATCH', token: owner, status: 404 })
+await call('/api/admin/schedule/on', { method: 'PATCH', token: owner })
+const switchedOn = validateSnapshot(await call('/api/public-data'))
+assert.equal(switchedOn.schedule.meta.off, undefined)
+assert.equal(switchedOn.schedule.data[0].id, event)
+// The reserved switch row stays in D1 but never appears as a road.
+assert.deepEqual(switchedOn.closures.data, beforeSwitch.closures.data)
 const road = initial.closures.data[0].id
 await call(`/api/admin/road-segments/${road}/close`, { method: 'PATCH', token: owner })
 assert.equal((await call('/snapshots/campus.json')).closures.data[0].closed, true)
