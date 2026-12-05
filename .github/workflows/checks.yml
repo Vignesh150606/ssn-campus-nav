@@ -1,0 +1,45 @@
+name: checks
+
+# Quick gates only. Browser tests and full routing parity stay local (see AGENTS.md):
+# private repositories have a limited number of free Actions minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python backend/scripts/route_quality_test.py 200
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run build:cloudflare
+        working-directory: frontend
+      - run: npm run test:headers
+        working-directory: frontend
+      - run: npm run test:cloudflare
+        working-directory: frontend
+      - run: node scripts/verify_pwa.mjs
+        working-directory: frontend
+      - run: node scripts/verify_release_snapshot.mjs
+        working-directory: frontend
