@@ -67,6 +67,7 @@ Before every commit that touches code:
 8. After admin console, admin Worker or snapshot-refresh changes: `npm.cmd run test:admin-entry` and `npm.cmd run test:event-freshness` (same needs).
 9. After bottom-sheet, category, GPS or trip-start changes: `npm.cmd run test:sheet-scroll`, `npm.cmd run test:first-fix`, `npm.cmd run test:trip-origin` and `node scripts/verify_ui_overlays.mjs` (same needs).
 10. After changes to the schedule switch, event visibility or the public snapshot: `npm.cmd run test:schedule-switch` (same needs).
+11. After changes to `index.html`, the admin entry or `public/_headers`: `npm.cmd run test:headers` (needs the Cloudflare build). `.github/workflows/checks.yml` runs the quick gates on pushes to `main` and on pull requests.
 
 ### Parity policy
 

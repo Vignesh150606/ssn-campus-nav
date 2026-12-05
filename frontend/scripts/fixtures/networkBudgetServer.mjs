@@ -103,8 +103,10 @@ export async function startBudgetServer({ phase, record, onError }) {
     .map(([match, target]) => ({ match: new URLPattern({ pathname: match }), target }))
   const staticHeaders = (await readFile(new URL('assets/_headers', output), 'utf8'))
     .split(/\r?\n/).reduce((rules, line) => {
-      if (line.startsWith('/')) rules.push({ match: new URLPattern({ pathname: line.trim() }), cache: null })
+      if (line.startsWith('/')) rules.push({ match: new URLPattern({ pathname: line.trim() }), cache: null, extra: {} })
       if (/^\s+Cache-Control:/i.test(line)) rules.at(-1).cache = line.trim().slice('Cache-Control:'.length).trim()
+      const header = /^\s+(?!Cache-Control)([A-Za-z-]+):\s*(.+)$/i.exec(line)
+      if (header) rules.at(-1).extra[header[1]] = header[2].trim()
       return rules
     }, [])
 
@@ -176,7 +178,8 @@ export async function startBudgetServer({ phase, record, onError }) {
     }
     if (!content) return new Response(null, { status: 404 })
     const cache = staticHeaders.find(rule => rule.cache && rule.match.test(url))?.cache ?? 'public, max-age=0, must-revalidate'
-    return new Response(content, { headers: { 'Content-Type': types[path.extname(base)] ?? 'application/octet-stream', 'Cache-Control': cache } })
+    const extra = Object.assign({}, ...staticHeaders.filter(rule => rule.match.test(url)).map(rule => rule.extra))
+    return new Response(content, { headers: { ...extra, 'Content-Type': types[path.extname(base)] ?? 'application/octet-stream', 'Cache-Control': cache } })
   }
 
   const env = { DB: bindSqlite(sqlite), ASSETS: { fetch: staticAsset } }

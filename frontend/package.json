@@ -24,6 +24,7 @@
     "test:sheet-scroll": "node scripts/verify_sheet_scroll.mjs",
     "test:first-fix": "node scripts/verify_first_fix.mjs",
     "test:trip-origin": "node scripts/verify_trip_origin.mjs",
+    "test:headers": "node scripts/verify_security_headers.mjs",
     "test:parity": "node ../scripts/routing_parity/parity.mjs"
   },
   "dependencies": {
