@@ -51,9 +51,9 @@ backend/data/route_quality_report.json
 
 # Generated files from retired QR and report tools.
 /backend/static/qr/*.png
-/tmp/pdfs/colour_*.png
-/tmp/pdfs/contact_*.png
-/tmp/pdfs/page_*.png
+# Report review scratch work stays out of Git.
+/output/
+/tmp/
 
 # Local CLI scratch and linked-project metadata.
 **/.temp/
