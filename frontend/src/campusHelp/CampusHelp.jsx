@@ -220,6 +220,7 @@ export default function CampusHelp() {
             <div className="campus-help-chips" aria-label="Example questions">
               {exampleQuestions.map(example => <button key={example} type="button" onClick={() => ask(example)}>{example}</button>)}
             </div>
+            <p className="campus-help-privacy"><a href="/privacy.html">Privacy</a></p>
           </>
         )}
         {turns.map(({ question: asked, answer }, index) => (

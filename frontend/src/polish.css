@@ -208,3 +208,5 @@
 /* Line icons inside older controls */
 .visitor-shell :is(.compass-enable, .nav-gps-pill > span, .voice-test-btn, .event-nav-btn, .status-pill) { display: inline-flex; align-items: center; gap: 6px; }
 .visitor-shell :is(.search-box button, .photo-lightbox-close, .venue-menu-lightbox-close, .voice-settings-close, .status-clear) { display: inline-grid; place-items: center; }
+.visitor-shell .campus-help .campus-help-privacy { margin: 18px 0 0; font-size: .85rem; }
+.visitor-shell .campus-help .campus-help-privacy a { display: inline-block; min-height: 44px; line-height: 44px; color: var(--muted); }
