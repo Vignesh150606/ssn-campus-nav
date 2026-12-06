@@ -31,7 +31,12 @@ export async function publicData(db) {
     stmt(db, 'SELECT id,closed FROM closures'),
     stmt(db, 'SELECT data FROM menus WHERE date>=? ORDER BY date', since),
   ])
-  const version = Math.max(state.results[0].version, Date.parse(isoDay(Date.now())))
+  // The midnight floor must never equal a stored version: a write in the first
+  // second after 00:00 UTC stores exactly that value, and two different bodies
+  // would share one version and ETag.
+  const midnight = Date.parse(isoDay(Date.now()))
+  const stored = state.results[0].version
+  const version = stored === midnight ? midnight + 1 : Math.max(stored, midnight)
   const wrap = (data, meta = {}) => ({ schema: 1, version, updated_at: new Date(version).toISOString(), meta, data })
   const schedule = eventRows.results.map(row => serializeEvent(row))
   const menus = Object.create(null)
