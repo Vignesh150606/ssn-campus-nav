@@ -106,6 +106,8 @@ For a healthy foreground visitor, closure propagation is **deploy time + up to o
 
 To roll back code, revert the relevant commit and redeploy, or choose a previous deployment in the Cloudflare dashboard's **Deployments** tab. Existing D1 edits remain in place. The prior deployment's assets can serve fresh profiles. Returning profiles keep the highest accepted snapshot sequence, so an older pointer alone cannot roll back their data. [Cloudflare rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 
+Do not use the Deployments tab to undo a bad publish: phones that already took it ignore the older version and stay on the bad data until a higher sequence arrives. Visitor data is rolled back only by re-exporting as below.
+
 To roll back visitor data, select the previously good public JSON file from the retained assets or Git. From the latest publication's HEAD, export that file again with `--force`. This issues a higher sequence while reusing the known-good content. Commit the resulting pointer and payload and deploy them together. Apply any desired D1 corrections separately before the next live export.
 
 ```powershell
