@@ -162,6 +162,28 @@ function FocusPlace({ place }) {
 //  Location / destination markers
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Places that share one surveyed coordinate would hide each other. Spread them a few
+// metres apart for drawing only: routing and selection keep the real coordinates.
+const sharedMarkerCache = new WeakMap()
+function markerPositions(locations) {
+  let positions = sharedMarkerCache.get(locations)
+  if (positions) return positions
+  const groups = new Map()
+  for (const loc of locations) {
+    const key = loc.lat.toFixed(6) + ',' + loc.lng.toFixed(6)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(loc.id)
+  }
+  positions = new Map()
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue
+    const base = locations.find(loc => loc.id === ids[0])
+    ids.forEach((id, index) => positions.set(id, [base.lat, base.lng + (index - (ids.length - 1) / 2) * 0.00004]))
+  }
+  sharedMarkerCache.set(locations, positions)
+  return positions
+}
+
 function markerIcon(category, isDestination) {
   const color = CATEGORY_META[categoryKey(category)]?.color || '#6B7280'
 
@@ -924,7 +946,7 @@ export default function MapView({
         .map(loc => (
           <Marker
             key={loc.id}
-            position={[loc.lat, loc.lng]}
+            position={markerPositions(locations).get(loc.id) || [loc.lat, loc.lng]}
             icon={markerIcon(loc.category, loc.id === destinationId)}
             title={loc.id === focusedPlace?.id ? displayLocationName(loc) : undefined}
             eventHandlers={{ click: () => onSelect?.(loc) }}
