@@ -24,7 +24,7 @@ import { API_BASE } from '../apiBase'
 
 const SESSION_KEY = 'ssn_analytics_session_v1'
 const FLUSH_INTERVAL_MS = 60_000
-const MAX_BATCH = 40
+const MAX_BATCH = 30
 // Visitor telemetry is optional. A disabled build must not call the Worker, even
 // when an older build left an offline backlog or the browser sends a beacon.
 const ENABLED = import.meta.env.VITE_ANALYTICS_ENABLED === 'true'

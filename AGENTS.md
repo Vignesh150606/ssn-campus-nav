@@ -115,7 +115,7 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - Admin previews use an authenticated private/no-store endpoint.
 - Event contact details and unapproved events never appear in public data.
 - In-app feedback was removed. The D1 feedback table is kept for now; ROADMAP says to drop it once the owner confirms.
-- Analytics is off by default. Keep it off until the client batch size (40) matches the server limit (30).
+- Analytics is off by default. Keep it off until you have decided to disclose it; the client batch size (30) now matches the server limit (30).
 - Visitor pages show only static posters and menus added to the release ([docs/PUBLISHING.md](docs/PUBLISHING.md)); stored image addresses are ignored. The admin map tools use the same self-hosted tiles (no OSM host in the build, verified).
 - A missing static file returns `index.html` with status 200 (SPA fallback), including `/tiles/*` and `/data/snapshot.*`. Never trust status alone for static assets; check the content type. The service worker's tile and snapshot-payload caches store only `image/png` and `application/json`.
 - Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
