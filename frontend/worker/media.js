@@ -1,4 +1,4 @@
-import { onlySuper } from './auth.js'
+import { audit, onlySuper } from './auth.js'
 import { dateValue, getEvent, publicEventPredicate, requireOwner, venues } from './events.js'
 import { body, fail, first, json, rows, stmt, text } from './http.js'
 import { publicMenuSince } from './snapshots.js'
@@ -64,6 +64,7 @@ export async function adminMenu(request, url, db, admin, venue) {
     await db.batch([
       stmt(db, 'DELETE FROM menus WHERE venue_id=? AND date=? AND media_id=?', venue, date, previous.media_id),
       stmt(db, 'DELETE FROM media WHERE id=? AND NOT EXISTS (SELECT 1 FROM menus WHERE media_id=?)', previous.media_id, previous.media_id),
+      audit(db, admin, 'menu_delete', 'menu', `${venue}:${date}`),
     ])
     return json({ message: 'Menu removed.' })
   }
@@ -83,6 +84,7 @@ export async function adminMenu(request, url, db, admin, venue) {
     stmt(db, 'INSERT INTO menus (venue_id,date,media_id,data) VALUES (?,?,?,?) ON CONFLICT(venue_id,date) DO UPDATE SET media_id=excluded.media_id,data=excluded.data',
       venue, date, id, JSON.stringify(data)),
     stmt(db, 'DELETE FROM media WHERE event_id IS NULL AND id NOT IN (SELECT media_id FROM menus)'),
+    audit(db, admin, 'menu_upload', 'menu', `${venue}:${date}`),
   ])
   return json(data, 201)
 }
@@ -127,5 +129,6 @@ export async function eventImages(request, url, db, admin, eventId, imageId) {
     ...commands,
   ])
   if (!update.meta.changes) fail(409, 'The event changed. Reload it and retry.')
+  await db.batch([audit(db, admin, request.method === 'POST' ? 'image_upload' : 'image_delete', 'event', eventId)])
   return response
 }
