@@ -38,6 +38,12 @@ export async function limit(db, key, max, seconds) {
   if (hit.hits > max) fail(429, 'Too many requests. Please try again later.')
 }
 
+async function locked(db, key, max) {
+  const row = await first(db, 'SELECT hits FROM request_limits WHERE key = ? AND reset_at > ?',
+    key, Math.floor(Date.now() / 1000))
+  if (row && row.hits >= max) fail(429, 'Too many requests. Please try again later.')
+}
+
 export function audit(db, admin, action, type, id) {
   return stmt(db, 'INSERT INTO audit (actor_username, action, target_type, target_id) VALUES (?,?,?,?)',
     admin.username, action, type, id)
@@ -48,11 +54,17 @@ export async function login(request, db) {
   const name = username(input.username)
   const key = text(input.password, 'Access key', 43, true)
   const ip = request.headers.get('CF-Connecting-IP') || 'local'
-  await limit(db, `login-ip:${await digest(ip)}`, 30, 600)
-  await limit(db, `login-user:${await digest(name.toLowerCase())}`, 10, 600)
+  // Only failed attempts count, and the user counter is per username and
+  // address, so strangers cannot lock a real admin out.
+  const ipKey = `login-ip:${await digest(ip)}`
+  const userKey = `login-user:${await digest(`${name.toLowerCase()}|${ip}`)}`
+  await locked(db, ipKey, 30)
+  await locked(db, userKey, 10)
   const admin = await first(db, 'SELECT * FROM admins WHERE username = ?', name)
   const hash = await digest(key)
   if (!sameDigest(hash, admin?.key_hash || '0'.repeat(43)) || !admin || admin.disabled) {
+    await limit(db, ipKey, 30, 600)
+    await limit(db, userKey, 10, 600)
     fail(401, 'Invalid username or access key.')
   }
   const now = Math.floor(Date.now() / 1000)

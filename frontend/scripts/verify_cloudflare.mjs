@@ -66,6 +66,11 @@ assert.equal(conditional.status, 304)
 await call('/api/admin/events', { status: 401 })
 await call('/api/admin/events', { token: owner.replace(/.$/, 'a') + 'x', status: 401 })
 await call('/api/admin/login', { method: 'POST', input: { username: 'owner', password: newKey() }, status: 401 })
+// Only failed logins count: ten wrong keys lock that username from that address,
+// a correct key still works for another username, and successful logins never count.
+for (let i = 0; i < 10; i++) await call('/api/admin/login', { method: 'POST', input: { username: 'ghost', password: newKey() }, status: 401 })
+await call('/api/admin/login', { method: 'POST', input: { username: 'ghost', password: newKey() }, status: 429 })
+for (let i = 0; i < 12; i++) await login('owner', password)
 const festAdmin = await call('/api/admin/fest-admins', { method: 'POST', token: owner, input: { username: 'festival' }, status: 201 })
 const festival = await login('festival', festAdmin.generated_password)
 const { id: event } = await call('/api/admin/events', { method: 'POST', token: festival, status: 201, input: {
