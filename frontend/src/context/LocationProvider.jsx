@@ -673,6 +673,21 @@ export function LocationProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [processPosition])
 
+  // After a denial, picking "allow" in the browser's site settings should bring
+  // the location back without tapping Retry.
+  useEffect(() => {
+    if (!permissionDenied || !navigator.permissions?.query) return undefined
+    let live = true
+    let status
+    const onChange = () => { if (live && status.state === 'granted') startRealWatch() }
+    navigator.permissions.query({ name: 'geolocation' }).then(result => {
+      if (!live) return
+      status = result
+      status.addEventListener('change', onChange)
+    }).catch(() => {})
+    return () => { live = false; status?.removeEventListener('change', onChange) }
+  }, [permissionDenied, startRealWatch])
+
   // ---------------------------------------------------------------------
   // Public start/stop — picks real vs simulated source automatically
   // ---------------------------------------------------------------------
