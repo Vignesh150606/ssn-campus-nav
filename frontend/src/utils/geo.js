@@ -24,7 +24,7 @@ export function pathLength(points) {
 
 export function isAtDestination(lat, lng, destination, remainingDistance, accuracy) {
   if (!destination || remainingDistance == null) return false
-  const radius = Math.max(15, Math.min(accuracy ?? 15, 50))
+  const radius = Math.max(15, Math.min(accuracy ?? 15, 25))
   return remainingDistance <= radius && haversine(lat, lng, destination.lat, destination.lng) <= radius
 }
 

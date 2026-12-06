@@ -371,9 +371,12 @@ export function LocationProvider({ children }) {
     // These come from cell-tower or cached network positioning and tell us
     // nothing useful. We never update state from them.
     if (accuracyM !== null && accuracyM > GPS_HARD_REJECT_M) {
-      // Still update the accuracy display so the user sees "Low GPS signal"
-      setAccuracy(accuracyM)
-      setAcquiringGps(true)
+      // Still update the accuracy display so the user sees "Low GPS signal",
+      // but only before the first good fix: afterwards the dot stays put.
+      if (!goodFixReceivedRef.current) {
+        setAccuracy(accuracyM)
+        setAcquiringGps(true)
+      }
       return  // ← discard the coordinates entirely
     }
 
@@ -390,9 +393,10 @@ export function LocationProvider({ children }) {
       accuracyM > currentBest * 2             // and noticeably worse
     ) {
       // Update displayed accuracy so the pill shows the regression,
-      // but DO NOT move the dot.
+      // but DO NOT move the dot. Do not flip back to "acquiring" once a
+      // good fix exists.
       setAccuracy(accuracyM)
-      setAcquiringGps(true)
+      if (!goodFixReceivedRef.current) setAcquiringGps(true)
       return  // ← keep existing position
     }
 
@@ -495,8 +499,13 @@ export function LocationProvider({ children }) {
     const enterThreshold = offRouteEnterThresholdM(accuracyM)
     const clearThreshold = enterThreshold * OFF_ROUTE_CLEAR_RATIO
 
+    // A fix coarser than the off-route ceiling cannot tell a detour from
+    // noise, so it moves neither streak (halls and crowds give 80-150 m).
+    const coarseFix = typeof accuracyM === 'number' && accuracyM > OFF_ROUTE_MAX_M
     let isOffRoute = wasOffRoute
-    if (!wasOffRoute) {
+    if (coarseFix) {
+      // keep the confirmed state and both streaks as they were
+    } else if (!wasOffRoute) {
       offStreakRef.current = distFromPath > enterThreshold ? offStreakRef.current + 1 : 0
       onStreakRef.current = 0
       if (offStreakRef.current >= OFF_ROUTE_CONFIRM_SAMPLES) {
@@ -639,6 +648,28 @@ export function LocationProvider({ children }) {
       watchId.current = null
     }
   }, [])
+
+  // After a screen lock the watch can stay silent and the first fix on
+  // return may be far from the last match. Forget the old route position and
+  // streaks, and restart the watch if nothing arrived for 15 s.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || watchId.current === null) return
+      lastMatchIndexRef.current = null
+      offStreakRef.current = 0
+      onStreakRef.current = 0
+      const last = lastPositionAtRef.current
+      if (last !== null && Date.now() - last < 15000) return
+      navigator.geolocation.clearWatch(watchId.current)
+      watchId.current = navigator.geolocation.watchPosition(
+        (pos) => processPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, pos.coords.speed, pos.coords.heading),
+        (err) => setError(`GPS: ${err.message}`),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+      )
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [processPosition])
 
   // ---------------------------------------------------------------------
   // Public start/stop — picks real vs simulated source automatically
