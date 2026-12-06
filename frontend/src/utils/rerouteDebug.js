@@ -36,7 +36,14 @@
 const REROUTE_LOG_KEY = 'ssn-reroute-debug-log'
 const MAX_ENTRIES = 200 // keep localStorage bounded across a long walk
 
+// Off in production: it logged positions to the console and localStorage.
+// Turn it on for a field test with localStorage.setItem('ssn-debug', '1').
+function debugOn() {
+  try { return import.meta.env?.DEV || localStorage.getItem('ssn-debug') === '1' } catch { return false }
+}
+
 export function logRerouteEvent(entry) {
+  if (!debugOn()) return
   const withTimestamp = { loggedAt: new Date().toISOString(), ...entry }
   console.log('[reroute-debug]', withTimestamp)
   try {
