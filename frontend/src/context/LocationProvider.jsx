@@ -528,9 +528,11 @@ export function LocationProvider({ children }) {
       // banner text doesn't get re-set (and voice guidance re-triggered
       // downstream) on every tick for the whole time the user stays
       // off-route — just once, when they first leave the route.
-      if (!wasOffRoute) showGuidance('Off route detected — recalculating route…')
+      if (!wasOffRoute) showGuidance('Off route detected — recalculating route…', 10000)
     } else {
       setOffRoute(false)
+      // Back on route: drop the off-route message instead of leaving it up.
+      if (wasOffRoute) showGuidance(null)
     }
 
     const remaining = remainingPathFromMatch(routeRef.current, match)
