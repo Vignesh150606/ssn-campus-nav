@@ -15,6 +15,7 @@ import { track } from '../analytics/analyticsClient'
 import { useLocationContext } from '../context/LocationContext'
 import { useVoiceGuidance } from '../hooks/useVoiceGuidance'
 import { haversine } from '../utils/geo'
+import { campusDay } from '../utils/campusDate'
 import { isSafeUrl } from '../utils/url'
 import { FEST_META, displayLocationName } from '../constants'
 import Icon from '../components/Icon'
@@ -144,7 +145,7 @@ export default function EventPage() {
   // Phase 2 — load same-day events within 300m of this venue
   useEffect(() => {
     if (!event?.location || event.archiveUrl) return
-    const today = new Date().toISOString().slice(0, 10)
+    const today = campusDay()
     getEvents().then(evs => {
       const nearby = evs
         .filter(e => e.id !== event.id && e.date === today && e.location)

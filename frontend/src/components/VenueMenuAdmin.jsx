@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { displayLocationName } from '../constants'
+import { campusDay } from '../utils/campusDate'
 import { noteAdminMutation } from '../data/dataClient'
 
 import { API_BASE } from '../apiBase'
@@ -62,7 +63,7 @@ const FOOD_CATEGORIES = ['food', 'dining']
 
 export default function VenueMenuAdmin({ venues, token }) {
   const foodVenues = (venues || []).filter(v => FOOD_CATEGORIES.includes(v.category))
-  const today = new Date().toISOString().slice(0, 10)
+  const today = campusDay()
 
   const [selectedVenueId, setSelectedVenueId] = useState(foodVenues[0]?.id || '')
   const [selectedDate,    setSelectedDate]    = useState(today)
