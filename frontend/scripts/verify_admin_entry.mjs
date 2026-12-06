@@ -36,10 +36,11 @@ try {
   for (const name of ['FestAdminDashboard', 'AccountSettings', 'AdminAnalytics', 'ManageFestAdmins', 'DevTools']) {
     assert(!new RegExp(`url:"assets/${name}-`).test(sw), `${name} must not be precached`)
   }
-  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'))
-  assert.equal(config.rewrites[0].source, '/admin')
-  assert.equal(config.rewrites[0].destination, '/admin/index.html')
-  assert.equal(config.rewrites[1].source, '/admin/:path*')
+  // Hosting is Cloudflare static assets: /admin is served from admin/index.html or the SPA fallback,
+  // and must never run the Worker first.
+  const hosting = await readFile(new URL('../cloudflare.config.ts', import.meta.url), 'utf8')
+  assert(hosting.includes("notFoundHandling: 'single-page-application'") || hosting.includes('notFoundHandling: "single-page-application"'), 'Unknown paths must fall back to the SPA')
+  assert(!/runWorkerFirst[^\]]*\/admin(?!\/)/.test(hosting.replace(/\/api\/admin/g, '')), '/admin must be served as a static asset')
 
   // A fest admin with one event of their own, created through the real API.
   const owner = await adminAPI('/api/admin/login', null, { username: 'owner', password: fixture.password })
