@@ -19,7 +19,7 @@ import { flushQueuedOffline } from './analytics/analyticsClient.js'
 window.addEventListener('online', () => { flushQueuedOffline() })
 
 // Only the visitor entry installs the navigation PWA.
-registerSW({
+if ('serviceWorker' in navigator) registerSW({
   immediate: true,
   onRegisteredSW: (_url, registration) => { if (registration) watchCampusWorker(registration) },
   // Activation and reload are owned by the navigation-aware update guard.
