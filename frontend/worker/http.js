@@ -10,7 +10,7 @@ export function fail(status, detail) {
 }
 
 export function json(data, status = 200, headers = {}) {
-  return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
+  return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } })
 }
 
 export async function body(request, maxBytes = 32768) {

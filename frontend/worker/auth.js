@@ -78,6 +78,7 @@ export async function login(request, db) {
     stmt(db, 'DELETE FROM request_limits WHERE reset_at <= ?', now),
     stmt(db, 'INSERT INTO sessions VALUES (?,?,?,?)', await digest(token), admin.id, admin.generation, claims.exp),
     stmt(db, 'UPDATE admins SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?', admin.id),
+    audit(db, admin, 'login', 'admin', admin.id),
   ])
   return json({ access_token: token, token_type: 'bearer', username: admin.username, role: admin.role })
 }
@@ -91,6 +92,13 @@ export async function authenticate(request, db) {
   await digest(token), Math.floor(Date.now() / 1000))
   if (!admin) fail(401, 'Your session has expired or been revoked.')
   return admin
+}
+
+// Ends the caller's own session on the server (the token was already checked by authenticate).
+export async function logout(request, db) {
+  const token = request.headers.get('Authorization').match(/^Bearer ([A-Za-z0-9_.-]{1,1024})$/i)[1]
+  await db.batch([stmt(db, 'DELETE FROM sessions WHERE token_hash = ?', await digest(token))])
+  return json({ message: 'Signed out.' })
 }
 
 export function onlySuper(admin) {

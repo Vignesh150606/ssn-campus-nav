@@ -2,9 +2,9 @@ import qrcode from 'qrcode-generator'
 import graph from '../public/data/graph.json' with { type: 'json' }
 import { nearestNode, routeBetweenLocations, routeFromPoint, inspectRoute, snapForDestination } from '../src/offline/offlineRouter.js'
 import { searchCampusLocations } from '../src/routing/searchLocations.js'
-import { account, audit, authenticate, festAdmins, login, onlySuper } from './auth.js'
+import { account, audit, authenticate, festAdmins, login, logout, onlySuper } from './auth.js'
 import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, scheduleOffId, venues } from './events.js'
-import { HttpError, fail, first, json, rows, run, stmt } from './http.js'
+import { HttpError, fail, first, json, rows, stmt } from './http.js'
 import { adminMenu, eventImages, publicImageNotFound, serveMedia, serveMenu } from './media.js'
 import { analyticsSummary, recordAnalytics } from './activity.js'
 import { closureExists, getClosures, isoDay, publicData, scheduleEnabled, snapshotResponse } from './snapshots.js'
@@ -132,6 +132,7 @@ async function adminAPI(request, url, db, parts, ctx) {
   const method = request.method
   if (kind === 'login' && !id && method === 'POST') return login(request, db)
   const admin = await authenticate(request, db)
+  if (kind === 'logout' && !id && method === 'POST') return logout(request, db)
   if (kind === 'events') {
     if (action === 'images') return eventImages(request, url, db, admin, id, extra)
     if (id && action === 'qr' && !extra && method === 'GET') {
@@ -144,7 +145,10 @@ async function adminAPI(request, url, db, parts, ctx) {
   if (kind === 'fest-admins') return festAdmins(request, db, admin, id, action)
   onlySuper(admin)
   if (kind === 'snapshots' && id === 'publish' && method === 'POST') {
-    await run(db, 'UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1', Date.now())
+    await db.batch([
+      stmt(db, 'UPDATE snapshot_state SET version=max(version+1,?) WHERE id=1', Date.now()),
+      audit(db, admin, 'publish', 'snapshot', 'public'),
+    ])
     if (globalThis.caches?.default) ctx.waitUntil(caches.default.delete(new URL('/snapshots/campus.json', url)).catch(() => {}))
     return json({ message: 'Public data published.' })
   }

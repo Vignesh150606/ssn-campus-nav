@@ -71,6 +71,15 @@ await call('/api/admin/login', { method: 'POST', input: { username: 'owner', pas
 for (let i = 0; i < 10; i++) await call('/api/admin/login', { method: 'POST', input: { username: 'ghost', password: newKey() }, status: 401 })
 await call('/api/admin/login', { method: 'POST', input: { username: 'ghost', password: newKey() }, status: 429 })
 for (let i = 0; i < 12; i++) await login('owner', password)
+// Sign-out ends the session on the server, logins and publishes are audit-logged, JSON carries nosniff.
+const spare = await login('owner', password)
+await call('/api/admin/events', { token: spare })
+await call('/api/admin/logout', { method: 'POST', token: spare })
+await call('/api/admin/events', { token: spare, status: 401 })
+await call('/api/admin/snapshots/publish', { method: 'POST', token: owner })
+assert.ok(sqlite.prepare("SELECT 1 FROM audit WHERE action='login' AND actor_username='owner'").get())
+assert.ok(sqlite.prepare("SELECT 1 FROM audit WHERE action='publish' AND target_type='snapshot'").get())
+assert.equal((await worker.fetch(new Request(origin + '/api/admin/events', { headers: { Authorization: `Bearer ${owner}` } }), env, ctx)).headers.get('X-Content-Type-Options'), 'nosniff')
 const festAdmin = await call('/api/admin/fest-admins', { method: 'POST', token: owner, input: { username: 'festival' }, status: 201 })
 const festival = await login('festival', festAdmin.generated_password)
 const { id: event } = await call('/api/admin/events', { method: 'POST', token: festival, status: 201, input: {

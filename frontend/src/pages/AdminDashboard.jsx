@@ -130,6 +130,8 @@ export default function AdminDashboard() {
   }
 
   function logout() {
+    // End the session on the server too; the sign-out itself never waits for it.
+    if (token) adminFetch('/api/admin/logout', 'POST', null, token).catch(() => {})
     sessionStorage.removeItem(TOKEN_STORAGE_KEY)
     setToken(''); setAuthed(false); setRole(null)
   }
