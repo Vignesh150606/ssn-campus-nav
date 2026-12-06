@@ -309,6 +309,8 @@ try {
     await page.locator('.nav-instruction-card').waitFor()
   })
   await run('reroute', async () => {
+    // The reroute log is off in production; this field-test flag turns it on.
+    await page.evaluate(() => localStorage.setItem('ssn-debug', '1'))
     await during(page, 3_600, async tick => {
       for (let fix = 0; fix < 6; fix++) {
         await context.setGeolocation({ latitude: 12.7544 + fix * 0.000002, longitude: 80.195, accuracy: 5 })
@@ -789,13 +791,15 @@ try {
         const retry = page.getByRole('button', { name: 'Retry', exact: true })
         await retry.waitFor()
         const beforeRetry = await snapshotState(page)
-        const expectedFailures = beforeRetry.stopped ? 1 : beforeRetry.failures + 1
+        // An older (rolled-back) pointer is ignored: it records no failure.
+        const older = bad.sequence < saved.sequence
+        const expectedFailures = older ? (beforeRetry.failures ?? 0) : beforeRetry.stopped ? 1 : beforeRetry.failures + 1
         await during(page, 30_001, tick => tick(30_001))
         await responseTo(page, 'GET', snapshotPath, () => retry.click())
         // A response can arrive before the client validates it and stores backoff.
         await page.waitForFunction(({ key, manualAllowedAt, failures }) => {
           const state = JSON.parse(localStorage.getItem(key))
-          return state?.manualAllowedAt > manualAllowedAt && state.failures === failures
+          return state?.manualAllowedAt > manualAllowedAt && (state.failures ?? 0) === failures
         }, { key: snapshotStateKey, manualAllowedAt: beforeRetry.manualAllowedAt ?? 0, failures: expectedFailures })
         await retry.waitFor()
         await openSchedule(page)

@@ -166,9 +166,11 @@ async function fetchStaticSnapshot(timeoutMs) {
   if (res.headers.get('X-SSN-Snapshot-Source') === 'sw-cache') throw httpError('Campus version served from the offline cache.', 0)
   if (!validPointer(pointer)) throw new Error('Unsupported or invalid campus version')
   const previous = staticSnapshot?.pointer
+  // An older version (for example after a dashboard rollback) is not an
+  // error: keep the saved copy and do not count a failure.
   if (previous && (pointer.sequence < previous.sequence ||
       (pointer.sequence === previous.sequence && pointer.hash !== previous.hash))) {
-    throw new Error('Campus version is older than the saved copy')
+    return false
   }
   if (pointer.sequence === previous?.sequence) return false
   let data = staticSnapshot?.data
