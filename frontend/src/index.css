@@ -2312,7 +2312,7 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   /* Bug 3 fix: clamped against the live sheet height, same technique as
      .nav-compass, so it's pushed up rather than overlapped when the
      draggable sheet reaches Fully Expanded. */
-  top: min(calc(var(--header-h) + 102px), calc(100vh - var(--sheet-h, 0px) - 60px));
+  top: min(calc(var(--header-h) + 102px), calc(100dvh - var(--sheet-h, 0px) - 60px));
   left: calc(12px + var(--safe-l));
   background: rgba(0,0,0,0.55);
   color: #fff;
@@ -3574,7 +3574,7 @@ select:-webkit-autofill {
    directly at this top offset instead of below a button that no longer
    exists. */
 :root {
-  --nav-float-top: min(calc(var(--header-h) + 116px), calc(100vh - var(--sheet-h, 0px) - 70px));
+  --nav-float-top: min(calc(var(--header-h) + 116px), calc(100dvh - var(--sheet-h, 0px) - 70px));
 }
 
 /* ── Native Heading-Up control — Priority 1 (Phase 4.3) ───────────────────
@@ -3711,7 +3711,7 @@ select:-webkit-autofill {
 /* ── Safe-area override for the compass column ────────────────────────────── */
 @supports (padding: env(safe-area-inset-top)) {
   :root {
-    --nav-float-top: min(calc(var(--header-h) + env(safe-area-inset-top, 0px) + 116px), calc(100vh - var(--sheet-h, 0px) - 70px));
+    --nav-float-top: min(calc(var(--header-h) + env(safe-area-inset-top, 0px) + 116px), calc(100dvh - var(--sheet-h, 0px) - 70px));
   }
 }
 

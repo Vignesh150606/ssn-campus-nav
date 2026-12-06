@@ -130,7 +130,7 @@
 .visitor-shell :is(.voice-settings-trigger, .arrival-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* The location and compass notice sits below the taller signboard */
-.visitor-shell .nav-gps-pill { top: min(calc(var(--header-h) + 128px), calc(100vh - var(--sheet-h, 0px) - 60px)); }
+.visitor-shell .nav-gps-pill { top: min(calc(var(--header-h) + 128px), calc(100dvh - var(--sheet-h, 0px) - 60px)); }
 
 /* Arrival: a bottom sheet with one clear primary action */
 .visitor-shell .arrival-overlay { align-items: flex-end; padding: 0; background: rgba(5, 18, 40, .58); }
@@ -210,3 +210,7 @@
 .visitor-shell :is(.search-box button, .photo-lightbox-close, .venue-menu-lightbox-close, .voice-settings-close, .status-clear) { display: inline-grid; place-items: center; }
 .visitor-shell .campus-help .campus-help-privacy { margin: 18px 0 0; font-size: .85rem; }
 .visitor-shell .campus-help .campus-help-privacy a { display: inline-block; min-height: 44px; line-height: 44px; color: var(--muted); }
+
+/* Keep the 32px look but give the close button a 44px touch area. */
+.visitor-shell .detail-close { position: relative; }
+.visitor-shell .detail-close::after { content: ""; position: absolute; inset: -6px; }
