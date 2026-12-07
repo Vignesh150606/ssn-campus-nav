@@ -21,7 +21,7 @@ import Icon from './Icon'
  *      (closing the keyboard) the same way, without changing the query —
  *      matching how Google Maps' search bar behaves.
  */
-export default function SearchBar({ value, onChange, placeholder, onSubmit }) {
+export default function SearchBar({ value, onChange, placeholder, onSubmit, onFocusChange }) {
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -55,6 +55,8 @@ export default function SearchBar({ value, onChange, placeholder, onSubmit }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
+        onFocus={() => onFocusChange?.(true)}
+        onBlur={() => onFocusChange?.(false)}
         enterKeyHint="search"
         inputMode="search"
         placeholder={placeholder || 'Search buildings, departments, events…'}

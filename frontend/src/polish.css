@@ -214,3 +214,14 @@
 /* Keep the 32px look but give the close button a 44px touch area. */
 .visitor-shell .detail-close { position: relative; }
 .visitor-shell .detail-close::after { content: ""; position: absolute; inset: -6px; }
+
+/* No blue flash on tap in mobile browsers; keyboard focus rings stay. */
+html { -webkit-tap-highlight-color: transparent; }
+
+/* Keep the results above an on-screen keyboard that overlays the page. */
+.visitor-shell .results-sheet.browse-mode { bottom: var(--kb-h, 0px); }
+
+/* Matching places listed right under the search bar while typing. */
+.visitor-shell .search-suggestions { list-style: none; margin: 0; padding: 4px; background: var(--elevated); border-radius: 18px; box-shadow: 0 8px 24px rgba(10, 30, 60, .16); max-height: 40dvh; overflow-y: auto; }
+.visitor-shell .search-suggestions button { display: block; width: 100%; min-height: 44px; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 12px; }
+.visitor-shell .search-suggestions button:active { background: var(--soft); }

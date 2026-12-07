@@ -192,6 +192,36 @@ export default function Home() {
   // Peeks are in px of sheet visible above the viewport bottom edge.
   // Recomputed on resize/orientation-change so the sheet stays proportional.
   const [viewportH, setViewportH] = useState(() => window.innerHeight)
+  // When the on-screen keyboard overlays the page instead of resizing it, it hides the
+  // bottom of the screen. Track its height so the results sheet can sit above it.
+  const [keyboardH, setKeyboardH] = useState(0)
+  // Matching places are listed right under the search bar while typing, so they are never
+  // hidden behind the keyboard. The short delay lets a tap on a suggestion register first.
+  const [searchFocused, setSearchFocused] = useState(false)
+  const focusTimer = useRef(null)
+  const handleSearchFocus = useCallback(focused => {
+    clearTimeout(focusTimer.current)
+    if (focused) setSearchFocused(true)
+    else focusTimer.current = setTimeout(() => setSearchFocused(false), 250)
+  }, [])
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return undefined
+    const update = () => {
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop
+      const next = covered > 100 ? Math.round(covered) : 0
+      setKeyboardH(next)
+      document.documentElement.style.setProperty('--kb-h', next + 'px')
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      document.documentElement.style.removeProperty('--kb-h')
+    }
+  }, [])
   useEffect(() => {
     const onResize = () => setViewportH(window.innerHeight)
     window.addEventListener('resize', onResize)
@@ -331,11 +361,13 @@ export default function Home() {
   const sheetEmpty = !previewActive && !loadError && listItems.length === 0 && searchResults === null
 
   // Keep every sheet tier clear of the current search controls and notices.
+  // A keyboard that overlays the page takes room from the sheet, but never below 120px.
+  const browsePeekLimit = keyboardH ? Math.max(120, maxSheetPeek - keyboardH) : maxSheetPeek
   const browseSheetPeeks = useMemo(() => ({
-    collapsed: Math.min(132, maxSheetPeek),
-    half: Math.min(Math.round(viewportH * (SHEET_HEIGHT / 100)), maxSheetPeek),
-    full: Math.min(Math.round(viewportH * 0.86), maxSheetPeek),
-  }), [viewportH, maxSheetPeek])
+    collapsed: Math.min(132, browsePeekLimit),
+    half: Math.min(Math.round(viewportH * (SHEET_HEIGHT / 100)), browsePeekLimit),
+    full: Math.min(Math.round(viewportH * 0.86), browsePeekLimit),
+  }), [viewportH, browsePeekLimit])
   // When the browse sheet is empty, reset --sheet-h so map controls also move.
   const browseSheet = useDraggableSheet(browseSheetPeeks, 'half', !navMode && !previewActive, undefined, sheetEmpty, true)
   // Bug fix — root cause of "returning to Home after navigating (or backing
@@ -1073,7 +1105,18 @@ export default function Home() {
       {!navMode && (
         <>
           {!previewActive && <div className="search-overlay" ref={searchOverlayRef}>
-            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} placeholder="Search campus" />
+            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} onFocusChange={handleSearchFocus} placeholder="Search campus" />
+            {searchFocused && searchResults !== null && searchResults.length > 0 && (
+              <ul className="search-suggestions" aria-label="Matching places">
+                {searchResults.slice(0, 5).map(loc => (
+                  <li key={loc.id}>
+                    <button type="button" onClick={() => { setSearchFocused(false); selectDestination(loc) }}>
+                      {displayLocationName(loc)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             {searchResults === null && <CategoryChips active={category} onChange={handleCategoryChange} />}
 
             {/* Priority 11 (Phase 4.2.7) — the only feedback a user got
