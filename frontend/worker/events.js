@@ -34,6 +34,10 @@ function safeURL(value) {
   return url.href
 }
 
+function checkEventTimes({ start_time, end_time }) {
+  if (start_time >= end_time) fail(422, 'End time must be after start time on the same day.')
+}
+
 function eventInput(input, create = false) {
   const out = {}
   for (const [key, max] of Object.entries(fields)) {
@@ -101,6 +105,7 @@ export async function adminEvents(request, url, db, admin, id, action) {
   }
   if (!id && request.method === 'POST') {
     const input = eventInput(await readJSON(request), true)
+    checkEventTimes(input)
     const label = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 65) || 'event'
     const newId = `${label}-${crypto.randomUUID().slice(0, 8)}`
     await db.batch([
@@ -140,6 +145,7 @@ export async function adminEvents(request, url, db, admin, id, action) {
       reviewed_at: new Date().toISOString(), reviewed_by_username: admin.username,
     }
   }
+  if (!action || action === 'verify') checkEventTimes({ ...JSON.parse(row.data), ...patch })
   const [update] = await db.batch([
     stmt(db, 'UPDATE events SET status=?, data=json_patch(data,?), revision=revision+1 WHERE id=? AND revision=?',
       nextStatus, JSON.stringify(patch), id, row.revision),

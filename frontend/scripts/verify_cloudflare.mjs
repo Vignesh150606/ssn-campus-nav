@@ -86,6 +86,16 @@ const { id: event } = await call('/api/admin/events', { method: 'POST', token: f
   name: 'Campus event', fest: 'Demo', department: 'CSE', date: '2026-12-01', location_id: 'cse-block',
   start_time: '09:00', end_time: '10:00', description: 'An event', contact_info: 'private@example.test',
 } })
+// Event days have no next-day end field. Check merged partial edits too.
+for (const end_time of ['11:00', '17:00']) {
+  await call('/api/admin/events', { method: 'POST', token: festival, status: 422, input: {
+    name: 'Invalid hours', fest: 'Demo', department: 'CSE', date: '2026-12-01', location_id: 'cse-block',
+    start_time: '17:00', end_time, description: 'Same day',
+  } })
+}
+for (const input of [{ start_time: '10:01' }, { end_time: '09:00' }]) {
+  await call(`/api/admin/events/${event}`, { method: 'PATCH', token: festival, status: 422, input })
+}
 const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=', 'base64'))
 const image = new FormData()
 image.append('file', new Blob([png], { type: 'image/png' }), 'poster.png')
@@ -120,6 +130,11 @@ for (const token of [festival, owner]) {
   assert.match(await (await call(privateQRPath, { token })).text(), /<svg/)
 }
 await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: festival, status: 403 })
+// Rows saved before the time-order guard still require validation on approval.
+const setEnd = sqlite.prepare("UPDATE events SET data=json_set(data,'$.end_time',?) WHERE id=?")
+setEnd.run('08:00', event)
+await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: owner, status: 422 })
+setEnd.run('10:00', event)
 await call(`/api/admin/events/${event}/verify`, { method: 'PATCH', token: owner })
 const published = await call('/snapshots/campus.json')
 assert.ok(published.schedule.version > initial.schedule.version)

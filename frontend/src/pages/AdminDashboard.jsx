@@ -247,6 +247,7 @@ export default function AdminDashboard() {
     const required = { 'Event name': form.name, 'Date': form.date, 'Start time': form.start_time, 'End time': form.end_time, 'Description': form.description }
     const missing = Object.entries(required).filter(([, v]) => !v?.trim()).map(([k]) => k)
     if (missing.length) { flash(`Please fill in: ${missing.join(', ')}`, true); return }
+    if (form.start_time >= form.end_time) { flash('End time must be after start time on the same day.', true); return }
     setSubmitting(true)
     try {
       const payload = {
