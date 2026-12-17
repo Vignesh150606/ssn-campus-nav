@@ -1,5 +1,11 @@
 # Publish campus data
 
+Use one publisher at a time. Start from the latest deployed main and wait for
+each deployment to finish before exporting the next revision. Never reuse a
+sequence for different contents. If visitors see **Version conflict**, the app
+keeps the saved copy and backs off. Publish the intended data with a sequence
+higher than both conflicting versions, then verify the deployed pointer.
+
 Staff edit events and road closures in the separate campus admin console. The Worker stores the edits in D1. **Publish public data** advances the public revision and clears the Worker snapshot cache at that Cloudflare location. Other locations can serve that cached view for up to 60 seconds. The button prepares the public export. A static deploy updates what visitors see.
 
 ## Add a food court menu photo

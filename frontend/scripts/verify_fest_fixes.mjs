@@ -203,6 +203,33 @@ try {
     await page.locator('.nav-exit-btn').waitFor()
     assert.deepEqual((await mapView(page)).start, [12.75135, 80.2010])
   })
+  await check('F10', async ({ page, open }) => {
+    await open()
+    const storage = 'ssn_campus_static_snapshot_refresh_v1'
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.savedAt, storage)
+    const state = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), storage)
+    const before = await state()
+    publish(null, 'Duplicate sequence', sequence)
+    const version = page.waitForResponse(r => r.url().endsWith('/data/version.json'))
+    await page.clock.fastForward(150000)
+    await version
+    await page.clock.runFor(1000)
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.failures > 0, storage)
+    assert.equal((await state()).failures, 1, 'A conflicting release was treated as a successful check')
+    assert.equal((await state()).savedAt, before.savedAt)
+    await page.locator('.offline-indicator[aria-label*="Version conflict"]').waitFor()
+    publish(null, 'Corrected release')
+    const updated = page.waitForResponse(r => r.url().includes('/data/snapshot.'))
+    await page.clock.fastForward(370000)
+    await updated
+    await page.clock.runFor(1000)
+    // A response precedes the asynchronous hash check and durable cache write.
+    await page.waitForFunction(([key, old]) => JSON.parse(localStorage.getItem(key))?.savedAt > old,
+      [storage, before.savedAt])
+    assert.equal((await state()).failures, 0)
+    assert.ok((await state()).savedAt > before.savedAt)
+    await page.locator('.offline-indicator[aria-label*="Version conflict"]').waitFor({ state: 'hidden' })
+  })
 } finally {
   await browser.close()
   await fixture.close()

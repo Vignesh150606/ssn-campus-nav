@@ -160,6 +160,13 @@ function validStaticData(pointer, data) {
   })
 }
 
+function checkSequence(pointer, saved) {
+  if (saved?.sequence === pointer.sequence && saved.hash !== pointer.hash) {
+    setNavigationStatus({ publicationConflict: true })
+    throw new Error('Campus version conflict. Publish the correction with a higher sequence.')
+  }
+}
+
 async function fetchStaticSnapshot(timeoutMs) {
   const { res, json: pointer } = await timedJSON('/data/version.json', { cache: 'no-cache' }, timeoutMs)
   if (!res.ok) throw httpError('Campus version: HTTP ' + res.status, res.status)
@@ -168,10 +175,8 @@ async function fetchStaticSnapshot(timeoutMs) {
   const previous = staticSnapshot?.pointer
   // An older version (for example after a dashboard rollback) is not an
   // error: keep the saved copy and do not count a failure.
-  if (previous && (pointer.sequence < previous.sequence ||
-      (pointer.sequence === previous.sequence && pointer.hash !== previous.hash))) {
-    return false
-  }
+  if (previous && pointer.sequence < previous.sequence) return false
+  checkSequence(pointer, previous)
   if (pointer.sequence === previous?.sequence) return false
   let data = staticSnapshot?.data
   if (pointer.hash !== previous?.hash) {
@@ -202,6 +207,7 @@ async function fetchStaticSnapshot(timeoutMs) {
   const latest = await getCachedBundleResource(staticSnapshotKey)
   const durableIsCurrent = validPointer(latest?.pointer) && latest.pointer.sequence >= pointer.sequence &&
     validStaticData(latest.pointer, latest.data)
+  if (durableIsCurrent) checkSequence(pointer, latest.pointer)
   await applyStaticSnapshot(durableIsCurrent ? latest : saved)
   return true
 }
@@ -260,7 +266,7 @@ async function applyStaticSnapshot(saved) {
     if (changed) writes.push(cacheBundleResource(DATASETS[name].idbKey, data))
     writes.push(cacheBundleResource('snapshot-meta:' + name, { version, fetchedAt, meta }))
   }
-  setNavigationStatus({ closuresSyncedAt: saved.fetchedAt })
+  setNavigationStatus({ closuresSyncedAt: saved.fetchedAt, publicationConflict: false })
   if (changed) for (const name of bundleNames) notify(name, mem[name].data)
   await Promise.all(writes)
 }
