@@ -195,15 +195,7 @@ export default function Home() {
   // When the on-screen keyboard overlays the page instead of resizing it, it hides the
   // bottom of the screen. Track its height so the results sheet can sit above it.
   const [keyboardH, setKeyboardH] = useState(0)
-  // Matching places are listed right under the search bar while typing, so they are never
-  // hidden behind the keyboard. The short delay lets a tap on a suggestion register first.
   const [searchFocused, setSearchFocused] = useState(false)
-  const focusTimer = useRef(null)
-  const handleSearchFocus = useCallback(focused => {
-    clearTimeout(focusTimer.current)
-    if (focused) setSearchFocused(true)
-    else focusTimer.current = setTimeout(() => setSearchFocused(false), 250)
-  }, [])
   useEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return undefined
@@ -1132,13 +1124,24 @@ export default function Home() {
       {/* ── Browse UI — hidden in navigation mode ── */}
       {!navMode && (
         <>
-          {!previewActive && <div className="search-overlay" ref={searchOverlayRef}>
-            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} onFocusChange={handleSearchFocus} placeholder="Search campus" />
+          {!previewActive && <div className="search-overlay" ref={searchOverlayRef}
+            onBlur={e => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setSearchFocused(false)
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Escape' && searchFocused) {
+                e.stopPropagation()
+                e.currentTarget.querySelector('input')?.blur()
+                setSearchFocused(false)
+              }
+            }}>
+            <SearchBar value={query} onChange={setQuery} onSubmit={handleSearchSubmit} onFocusChange={setSearchFocused} placeholder="Search campus" />
             {searchFocused && searchResults !== null && searchResults.length > 0 && (
               <ul className="search-suggestions" aria-label="Matching places">
                 {searchResults.slice(0, 5).map(loc => (
                   <li key={loc.id}>
-                    <button type="button" onClick={() => { setSearchFocused(false); selectDestination(loc) }}>
+                    <button type="button" onPointerDown={e => e.preventDefault()}
+                      onClick={() => { setSearchFocused(false); selectDestination(loc) }}>
                       {displayLocationName(loc)}
                     </button>
                   </li>

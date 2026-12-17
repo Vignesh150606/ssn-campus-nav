@@ -27,7 +27,7 @@ export default function SearchBar({ value, onChange, placeholder, onSubmit, onFo
   useEffect(() => {
     const onDocPointerDown = (e) => {
       const input = inputRef.current
-      if (input && document.activeElement === input && !input.contains(e.target)) {
+      if (input && document.activeElement === input && !input.closest('.search-overlay')?.contains(e.target)) {
         input.blur() // just dismiss the keyboard — query/results are untouched
       }
     }
@@ -56,7 +56,6 @@ export default function SearchBar({ value, onChange, placeholder, onSubmit, onFo
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
         onFocus={() => onFocusChange?.(true)}
-        onBlur={() => onFocusChange?.(false)}
         enterKeyHint="search"
         inputMode="search"
         placeholder={placeholder || 'Search buildings, departments, events…'}
