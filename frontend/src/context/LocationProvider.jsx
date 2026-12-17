@@ -24,10 +24,12 @@
  * LocationContext.js, not here, so this file only exports a component —
  * that keeps Vite's Fast Refresh happy.)
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { LocationContext } from './LocationContext'
 import { isAtDestination, pathLength, matchToPath, remainingPathFromMatch, destinationPoint, pointAtDistanceAlongPath } from '../utils/geo'
-import { getRouteFromCoordsSync, isAwayFromCampus, MAX_GPS_JOIN_M } from '../api'
+import { subscribe } from '../data/dataClient'
+import { getRoadSegmentsSnapshot } from '../routing/clientRouting'
+import { getRouteSync, getVisitorRouteSync, getRouteFromCoordsSync, isAwayFromCampus, MAX_GPS_JOIN_M } from '../api'
 // TEMPORARY — see utils/rerouteDebug.js. Remove once the live-navigation
 // "route through CSE Annexure" investigation concludes.
 import { logRerouteEvent } from '../utils/rerouteDebug'
@@ -181,6 +183,7 @@ export function LocationProvider({ children }) {
   const [fullEta, setFullEta]             = useState(null)
   const [recalculating, setRecalculating] = useState(false)
   const [recalcVersion, setRecalcVersion] = useState(0)
+  const [closureStop, setClosureStop] = useState(null)
   const [activeDestination, setActiveDestination] = useState(null) // state mirror of destRef, safe to read during render
 
   // --- Dev-mode-only state ---
@@ -743,6 +746,7 @@ export function LocationProvider({ children }) {
     // Protect the route synchronously, before React effects/GPS permission.
     window.dispatchEvent(new CustomEvent('campus:navigation-state', { detail: { active: true } }))
     stopAutoWalkInternal()
+    setClosureStop(null)
     routeRef.current  = path
     destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null, eventInfo, fromGate }
     lastSnappedNodeRef.current = null
@@ -791,6 +795,36 @@ export function LocationProvider({ children }) {
   }, [stopAutoWalkInternal, showGuidance])
 
   // ---------------------------------------------------------------------
+  // Listen above the page router so a schedule visit cannot strand an active trip.
+  const recheckTrip = useEffectEvent(() => {
+    const dest = destRef.current
+    if (!dest?.id || announced.current.has('arrived')) return
+    let route
+    try {
+      const live = tracking && position && !acquiringGps
+        ? getVisitorRouteSync(position.lat, position.lng, dest.id, accuracy) : null
+      route = live ?? getRouteSync('main-gate', dest.id)
+      if (!route.blocked) {
+        setRoute(route.path, dest.lat, dest.lng, dest.id, dest.eventInfo, !live)
+        setRecalcVersion(n => n + 1)
+        return
+      }
+    } catch { /* Stop if the updated trip cannot be checked. */ }
+    clearRoute()
+    setClosureStop(route?.warning || 'Road status changed. Please check directions again.')
+  })
+  useEffect(() => {
+    const signature = roads => JSON.stringify(roads.filter(s => s.closed).map(s => [s.id, s.bbox]))
+    let last = signature(getRoadSegmentsSnapshot())
+    return subscribe('closures', roads => {
+      const next = signature(roads)
+      if (next !== last) {
+        last = next
+        recheckTrip()
+      }
+    })
+  }, [])
+
   // Dev-mode simulation controls
   // ---------------------------------------------------------------------
 
@@ -917,7 +951,7 @@ export function LocationProvider({ children }) {
     // Feature 1 — automatic recalculation
     fullPath, fullDistance, fullEta,
     recalculating, recalcVersion,
-    destination: activeDestination,
+    destination: activeDestination, closureStop,
 
     // dev-mode additions
     devModeAvailable,
@@ -936,7 +970,7 @@ export function LocationProvider({ children }) {
     position, accuracy, acquiringGps, tracking, error,
     permissionDenied, remainingPath, remainingDist, liveEta, guidance, offRoute,
     start, stop, setRoute, clearRoute, speed, gpsCourse,
-    fullPath, fullDistance, fullEta, recalculating, recalcVersion, activeDestination,
+    fullPath, fullDistance, fullEta, recalculating, recalcVersion, activeDestination, closureStop,
     devModeAvailable, useSimulatedGPS, simPosition, hasRoute, autoWalking,
     toggleSimulatedGPS, moveSim, setSimLatLng, startAutoWalk, stopAutoWalk,
     goOffRoute, resetToActualGPS,

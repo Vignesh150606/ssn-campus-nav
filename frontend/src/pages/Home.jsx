@@ -174,7 +174,7 @@ export default function Home() {
     remainingPath, remainingDist, liveEta,
     guidance, offRoute, hasRoute,
     fullPath, fullDistance, fullEta, recalculating, recalcVersion,
-    destination: navDestination,
+    destination: navDestination, closureStop,
     start: startTracking, stop: stopTracking,
     setRoute, clearRoute: clearGpsRoute,
     // Priority 2 (Phase 4.2.4) — GPS course-over-ground + speed, fed into
@@ -598,6 +598,21 @@ export default function Home() {
   useEffect(() => {
     if (atDestination) setArrived(true)
   }, [atDestination])
+
+  useEffect(() => {
+    if (!closureStop) return
+    voiceRef.current?.cancel()
+    setNavMode(false)
+    setFollowUser(false)
+    setRoutePath(null)
+    setRouteDist(null)
+    setRouteEta(null)
+    setRouteWarning(closureStop)
+    setDestination(null)
+    setPreviewLoc(null)
+    setPreviewRoutes(null)
+    routeFromFallbackRef.current = false
+  }, [closureStop])
 
   // Phase 2: fetch events at the arrived venue
   useEffect(() => {
@@ -1189,7 +1204,7 @@ export default function Home() {
               </div>
             )}
 
-            {routeWarning && <div className="closure-banner"><Icon name="warning" size={17} /> <span>{routeWarning}</span></div>}
+            {routeWarning && <div role="alert" className="closure-banner"><Icon name="warning" size={17} /> <span>{routeWarning}</span></div>}
           </div>}
 
           <CompassWidget
@@ -1376,6 +1391,9 @@ export default function Home() {
               {/* Phase 13: landmark hint */}
               {turnLandmark && (
                 <div className="nav-turn-landmark">Near {turnLandmark.name}</div>
+              )}
+              {roadSegments.some(s => s.closed) && (
+                <div className="nav-turn-landmark" role="status">Road closure · following an open route</div>
               )}
               {destName && (
                 <div className="nav-dest-badge">To {destName}</div>

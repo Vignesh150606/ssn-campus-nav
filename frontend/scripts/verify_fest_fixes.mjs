@@ -67,6 +67,26 @@ try {
     assert.ok(await page.locator('.preview-collapsed-start-btn').isDisabled(), 'Closed route still offers Start')
     await page.getByRole('status').filter({ hasText: 'No open route' }).waitFor()
   })
+  await check('F02', async ({ page, open, walk }) => {
+    await open()
+    await fix(page, [12.75137, 80.204085], 5)
+    await walk()
+    const before = (await mapView(page)).path
+    const change = async road => {
+      publish(road)
+      const loaded = page.waitForResponse(r => r.url().includes('/data/snapshot.'))
+      await page.clock.fastForward(150000)
+      await loaded
+      await page.clock.runFor(1000)
+    }
+    await change('seg_ladies_hostel')
+    assert.notDeepEqual((await mapView(page)).path, before, 'The active route ignored the detour')
+    await page.getByRole('status').filter({ hasText: /Road closure/ }).first().waitFor()
+    await change('seg_main_spine')
+    await page.getByRole('alert').filter({ hasText: /No open route/ }).waitFor()
+    assert.equal(await page.locator('.nav-exit-btn').count(), 0, 'Unsafe guidance still running')
+    assert.equal((await mapView(page)).path.length, 0)
+  })
 } finally {
   await browser.close()
   await fixture.close()
