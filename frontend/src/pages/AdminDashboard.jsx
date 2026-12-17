@@ -423,7 +423,7 @@ export default function AdminDashboard() {
       {tab==='roads' && (
         <div style={{flex:1,overflowY:'auto',padding:'14px 16px',display:'flex',flexDirection:'column',gap:10}}>
           <div style={{fontFamily:'var(--font-sans)',fontSize:'0.82rem',color:'var(--muted)',marginBottom:4}}>
-            Toggle road segments on/off. Closed roads get a very high penalty — the router automatically finds an alternate route.
+            Toggle road segments on/off. Publish and deploy changes to update visitor directions. Navigation needs an open route.
           </div>
           {segments.map(seg=>(
             <div key={seg.id} style={{background:'var(--surface)',borderRadius:14,padding:'14px 18px',boxShadow:'var(--shadow-md)',
@@ -442,7 +442,7 @@ export default function AdminDashboard() {
               </div>
               {seg.closed && (
                 <div style={{marginTop:8,fontSize:'0.75rem',color:'#D7263D',fontWeight:600}}>
-                  🚧 CLOSED — router is using alternate path
+                  🚧 CLOSED — some destinations may be unreachable
                 </div>
               )}
             </div>

@@ -165,6 +165,7 @@ export default function EventPage() {
         ? await getVisitorRoute(position.lat, position.lng, event.location.id, accuracy)
         : null
       const r = live ?? await getRoute(ENTRY_ID, event.location.id)
+      if (r.blocked) throw new Error(r.warning)
       setRoutePreview({ path: r.path, dist: r.distance_m, eta: r.eta_minutes, fromGate: !live })
       setPreviewOpen(true)
     } catch (e) {
@@ -185,6 +186,7 @@ export default function EventPage() {
         ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
         : null
       route = live ?? getRouteSync(ENTRY_ID, id)
+      if (route.blocked) throw new Error(route.warning)
     } catch (error) {
       setRouteError(error.message)
       return

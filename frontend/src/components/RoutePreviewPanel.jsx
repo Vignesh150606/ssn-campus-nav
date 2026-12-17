@@ -59,7 +59,7 @@ export default function RoutePreviewPanel({
           what stops the panel silently rendering nothing below the
           header. See Home.jsx's handleDirections docstring comment for
           the race this is a backstop for. */}
-      {!loading && !error && !active && (
+      {!loading && !error && !warning && !active && (
         <div className="state-message">
           Couldn't load route details.
           <button className="route-preview-btn secondary" style={{ marginTop: 8 }} onClick={onCancel}>

@@ -346,6 +346,7 @@ export function LocationProvider({ children }) {
           responsePathLength: Array.isArray(r.path) ? r.path.length : null,
           responseWarning: r.warning ?? null,
         })
+        if (r.blocked) { showGuidance(r.warning, 10000); return null }
         applyReroute(r)
         return r.distance_m
       } catch (e) {

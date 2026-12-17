@@ -783,6 +783,7 @@ export default function Home() {
       const r = live ?? await getRoute(ENTRY_ID, loc.id)
       if (previewRequestIdRef.current !== requestId) return // superseded — discard
       routeFromFallbackRef.current = !live
+      if (r.blocked) { setRouteWarning(r.warning); return }
       const landmarks = landmarksAlongPath(r.path, locations, roadSegments, [ENTRY_ID, loc.id])
       setPreviewRoutes([{ distanceM: r.distance_m, etaMinutes: r.eta_minutes, landmarks, fromGate: !live, away: hasFix && !live }])
       setRoutePath(r.path)
@@ -809,6 +810,12 @@ export default function Home() {
         ? getVisitorRouteSync(position.lat, position.lng, previewLoc.id, accuracy)
         : null
       route = live ?? getRouteSync(ENTRY_ID, previewLoc.id)
+      if (route.blocked) {
+        setRouteWarning(route.warning)
+        setRoutePath(null)
+        setPreviewRoutes(null)
+        return
+      }
       routeFromFallbackRef.current = !live
     } catch (error) {
       setPreviewError(error.message)
@@ -883,6 +890,12 @@ export default function Home() {
           // Still too far to join the walkways: keep the Main Gate route, say
           // why, and look again on the next fix.
           setPreviewRoutes(prev => !prev || prev[0].away ? prev : [{ ...prev[0], away: true }])
+          return
+        }
+        if (r.blocked) {
+          setRouteWarning(r.warning)
+          setPreviewRoutes(null)
+          setRoutePath(null)
           return
         }
         routeFromFallbackRef.current = false

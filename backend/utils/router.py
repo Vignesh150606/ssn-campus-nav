@@ -103,6 +103,16 @@ def _in_bbox(lat, lng, bbox):
             bbox['lng_min'] <= lng <= bbox['lng_max'])
 
 
+def _closure_status(segs, adj, seq):
+    roads = ', '.join(s['name'] for s in segs if s.get('closed'))
+    if not roads:
+        return {'warning': None}
+    if any(n == b and weight >= CLOSURE_PENALTY
+           for a, b in zip(seq, seq[1:]) for n, weight, _ in adj[a]):
+        return {'blocked': True, 'warning': 'No open route found. Closed: ' + roads}
+    return {'warning': 'Road closure: ' + roads}
+
+
 def _build_adj(graph, segs, to_id):
     nodes         = {n['id']: n for n in graph['nodes']}
     closed_bboxes = _closed_bboxes(segs)
@@ -601,15 +611,14 @@ def find_route_from_point(lat: float, lng: float, to_id: str, accuracy_m: float 
     real_dist += connector_dist
     eta = round(real_dist / WALKING_MPS / 60, 1)
 
-    segs_closed = [s['name'] for s in segs if s.get('closed')]
-    warning = f"Note: {', '.join(segs_closed)} is closed. Using alternate route." if segs_closed else None
+    closure = _closure_status(segs, adj, seq)
 
     return {
         'path':        full_path,
         'distance_m':  round(real_dist, 1),
         'eta_minutes': eta,
         'junctions':   [snap_id, to_id],
-        'warning':     warning,
+        **closure,
         'snapped_to':  snap_id,
         'snap_distance_m': round(connector_dist, 1),
     }
@@ -641,15 +650,14 @@ def find_route(from_id: str, to_id: str) -> dict:
     eta = round(real_dist / WALKING_MPS / 60, 1)
 
     # Detect if route used a closed segment (warning for frontend)
-    segs_closed = [s['name'] for s in segs if s.get('closed')]
-    warning = f"Note: {', '.join(segs_closed)} is closed. Using alternate route." if segs_closed else None
+    closure = _closure_status(segs, adj, seq)
 
     return {
         'path':        full_path,
         'distance_m':  round(real_dist, 1),
         'eta_minutes': eta,
         'junctions':   [from_id, to_id],
-        'warning':     warning,
+        **closure,
     }
 
 

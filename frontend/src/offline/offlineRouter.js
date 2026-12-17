@@ -148,9 +148,16 @@ function closedBboxes(roadSegments) {
   return (roadSegments || []).filter((s) => s && s.closed && s.bbox).map((s) => s.bbox)
 }
 
-function closedWarning(roadSegments) {
+// A penalised path is useful for inspection, never for walking directions.
+function closureStatus(roadSegments, adj, seq) {
   const closed = (roadSegments || []).filter((s) => s && s.closed).map((s) => s.name)
-  return closed.length ? `Note: ${closed.join(', ')} is closed. Using alternate route.` : null
+  if (!closed.length) return { warning: null }
+  const blocked = seq.some((id, i) =>
+    adj.get(id)?.some(([next, weight]) => next === seq[i + 1] && weight >= CLOSURE_PENALTY))
+  const roads = closed.join(', ')
+  return blocked
+    ? { blocked: true, warning: 'No open route found. Closed: ' + roads }
+    : { warning: 'Road closure: ' + roads }
 }
 
 function buildAdj(graph, roadSegments, toId) {
@@ -402,7 +409,7 @@ export function findRoute(graph, roadSegments, fromId, toId) {
     distance_m: round1(realDist),
     eta_minutes: roundedEta(realDist),
     junctions: [fromId, toId],
-    warning: closedWarning(roadSegments),
+    ...closureStatus(roadSegments, adj, seq),
   }
 }
 
@@ -436,7 +443,7 @@ export function findRouteFromPoint(graph, roadSegments, lat, lng, toId, { accura
     distance_m: round1(realDist),
     eta_minutes: roundedEta(realDist),
     junctions: [snap.id, toId],
-    warning: closedWarning(roadSegments),
+    ...closureStatus(roadSegments, adj, seq),
     snapped_to: snap.id,
     snap_distance_m: round1(snap.dist),
   }
@@ -460,6 +467,7 @@ export function routeBetweenLocations(graph, roadSegments, locationsById, fromId
     path: r.path,
     source: 'client',
     warning: r.warning,
+    ...(r.blocked && { blocked: true }),
     snapped_to: null,
   }
 }
@@ -476,6 +484,7 @@ export function routeFromPoint(graph, roadSegments, locationsById, lat, lng, toI
     path: r.path,
     source: 'client',
     warning: r.warning,
+    ...(r.blocked && { blocked: true }),
     snapped_to: r.snapped_to,
   }
 }

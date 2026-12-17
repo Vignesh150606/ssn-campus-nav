@@ -232,6 +232,10 @@ export async function startBudgetServer({ phase, record, onError }) {
         activationListeners.delete(revision)
       }
     },
+    async reopenRoad() {
+      sqlite.prepare('UPDATE closures SET closed=0 WHERE id=?').run(closedRoad)
+      return publish()
+    },
     version() { return release.pointer },
     overrideVersion(bytes) { versionOverride = bytes },
     overridePayload(file, bytes) { releaseAssets.set('/data/' + file, bytes) },

@@ -67,6 +67,17 @@ await check('archive regression is registered in package.json and AGENTS.md', as
 
 try {
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome', args: ['--proxy-server=' + fixture.origin, '--disable-background-networking'] })
+  // The fixture's Sports Complex Road closure isolates SNU. Check the refusal,
+  // then publish the reopening before exercising the complete trip below.
+  const blocked = await browser.newPage({ ...devices['iPhone SE'] })
+  try {
+    await blocked.goto(fixture.origin + '/event/instincts-26-day-1-lights-camera-sale')
+    await blocked.waitForFunction(() => JSON.parse(localStorage.getItem('ssn_campus_static_snapshot_refresh_v1'))?.savedAt)
+    await blocked.getByRole('button', { name: /Get Directions/ }).click()
+    await blocked.getByText(/No open route found.*Sports Complex Road/).waitFor()
+    assert.equal(await blocked.getByRole('button', { name: /Start Navigation/ }).count(), 0)
+  } finally { await blocked.close() }
+  await fixture.reopenRoad()
   const context = await browser.newContext({ ...devices['iPhone SE'], colorScheme: 'dark' })
   await context.addInitScript(() => {
     navigator.geolocation.watchPosition = (_success, fail) => {

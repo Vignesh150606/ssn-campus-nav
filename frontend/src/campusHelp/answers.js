@@ -70,6 +70,7 @@ export function answerCampusQuestion(input, {
     if (from && from.id !== place.id) {
       try { trip = route?.(from, place.id) } catch { /* No route available with the saved graph. */ }
     }
+    if (trip?.blocked) trip = undefined
     return {
       type: 'place', id: place.id, name: displayLocationName(place),
       category: CATEGORY_META[place.category]?.label || (isFood(place) ? 'Food & dining' : ''),
