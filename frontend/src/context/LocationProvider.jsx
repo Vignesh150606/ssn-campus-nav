@@ -678,6 +678,13 @@ export function LocationProvider({ children }) {
       onStreakRef.current = 0
       const last = lastPositionAtRef.current
       if (last !== null && Date.now() - last < 15000) return
+      // A resumed watch is not a fresh fix. Drop stale routing and heading inputs.
+      clearTimeout(heldFixTimerRef.current)
+      setPosition(null)
+      setAccuracy(null)
+      setSpeed(null)
+      setGpsCourse(null)
+      pendingArrivalRef.current = false
       navigator.geolocation.clearWatch(watchId.current)
       watchId.current = navigator.geolocation.watchPosition(
         (pos) => processPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, pos.coords.speed, pos.coords.heading),
