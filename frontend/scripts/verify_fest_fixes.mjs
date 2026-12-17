@@ -248,6 +248,32 @@ try {
     await page.keyboard.press('Enter')
     await first.waitFor({ state: 'hidden' })
   })
+  await check('F13', async ({ page, open, walk }) => {
+    await open()
+    const pins = page.locator('.leaflet-marker-icon:not(.user-marker-icon)')
+    await pins.first().waitFor()
+    const catalog = await (await fetch(fixture.origin + '/data/locations.json')).json()
+    assert.equal(await pins.count(), catalog.length)
+    const faults = await pins.evaluateAll(nodes => nodes.filter(n => !n.title || n.offsetWidth < 44 || n.offsetHeight < 44).length)
+    assert.equal(faults, 0, 'Unnamed or undersized map pins')
+    // Exercise the pointer path at the overlapping Civil and EEE markers,
+    // including when they lie outside the initial viewport.
+    await page.locator('.leaflet-marker-icon[title*="Civil"]').evaluate(pin => {
+      const bounds = pin.getBoundingClientRect()
+      pin.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1,
+        clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 }))
+    })
+    const choices = page.locator('.place-pin-choices button')
+    await choices.filter({ hasText: /Civil/ }).waitFor()
+    await choices.filter({ hasText: /EEE/ }).waitFor()
+    await choices.filter({ hasText: /EEE/ }).evaluate(button => button.click())
+    await choices.first().waitFor({ state: 'detached' })
+    await walk()
+    for (const selector of ['.leaflet-control-zoom-in', '.leaflet-control-zoom-out', '.leaflet-control-rotate-toggle', '.nav-sheet-grip']) {
+      const size = await page.locator(selector).first().evaluate(el => Math.min(el.offsetHeight, el.offsetWidth))
+      assert.ok(size >= 44, selector + ' target size ' + size)
+    }
+  })
 } finally {
   await browser.close()
   await fixture.close()

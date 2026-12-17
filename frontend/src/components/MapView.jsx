@@ -19,8 +19,8 @@
 //    patch L.Map.prototype with setBearing / getBearing.
 import 'leaflet-rotate'
 
-import { useEffect, useRef, useCallback, useMemo } from 'react'
-import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle, Tooltip } from 'react-leaflet'
+import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { MapContainer, TileLayer, Marker, Polyline, useMap, Circle, Tooltip, Popup } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { CATEGORY_META, categoryKey, displayLocationName } from '../constants'
@@ -184,13 +184,60 @@ function markerPositions(locations) {
   return positions
 }
 
+function PlacePins({ locations, declutter, destinationId, focusedPlace, onSelect }) {
+  const map = useMap()
+  const [choices, setChoices] = useState(null)
+  const positions = markerPositions(locations)
+  const visible = declutter ? locations.filter(loc => loc.id === destinationId) : locations
+  const point = loc => positions.get(loc.id) || [loc.lat, loc.lng]
+  const select = loc => {
+    setChoices(null)
+    onSelect?.(loc)
+  }
+
+  function activate(event, loc) {
+    // Keyboard activation already identifies a single named button. Pointer
+    // taps can hit several pins even after spreading colocated departments.
+    const tap = event.containerPoint
+    if (!tap || event.originalEvent?.detail === 0 || loc.id === focusedPlace?.id) return select(loc)
+    const nearby = visible.filter(place => {
+      const delta = map.latLngToContainerPoint(point(place)).subtract(tap)
+      return Math.abs(delta.x) <= 22 && Math.abs(delta.y) <= 22
+    })
+    if (nearby.length < 2) return select(loc)
+    setChoices({ position: point(loc), places: nearby })
+  }
+
+  return <>
+    {visible.map(loc => (
+      <Marker key={loc.id} position={point(loc)}
+        icon={markerIcon(loc.category, loc.id === destinationId)}
+        title={displayLocationName(loc)}
+        zIndexOffset={loc.id === focusedPlace?.id ? 1000 : 0}
+        eventHandlers={{ click: event => activate(event, loc) }}
+      >
+        {loc.id === focusedPlace?.id && <Tooltip permanent direction="bottom">{displayLocationName(loc)}</Tooltip>}
+      </Marker>
+    ))}
+    {choices && choices.places.every(loc => visible.includes(loc)) && (
+      <Popup position={choices.position} closeButton={false} eventHandlers={{ remove: () => setChoices(null) }}>
+        <div className="place-pin-choices" role="group" aria-label="Choose a place">
+          {choices.places.map(loc => <button key={loc.id} type="button" onClick={() => select(loc)}>
+            {displayLocationName(loc)}
+          </button>)}
+        </div>
+      </Popup>
+    )}
+  </>
+}
+
 function markerIcon(category, isDestination) {
   const color = CATEGORY_META[categoryKey(category)]?.color || '#6B7280'
 
   if (isDestination) {
     return L.divIcon({
       className: '',
-      html: `<div style="position:relative;width:32px;height:40px">
+      html: `<div style="position:relative;left:6px;top:2px;width:32px;height:40px">
         <div style="position:absolute;left:50%;bottom:1px;
           width:18px;height:18px;border-radius:50%;
           transform:translateX(-50%);
@@ -210,19 +257,19 @@ function markerIcon(category, isDestination) {
         <circle cx="16" cy="14" r="5.5" fill="white" opacity="0.95"/>
         </svg>
       </div>`,
-      iconSize: [32, 40],
-      iconAnchor: [16, 40],
+      iconSize: [44, 44],
+      iconAnchor: [22, 42],
     })
   }
 
   const size = 14
   return L.divIcon({
     className: '',
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;
+    html: `<div style="position:absolute;inset:0;margin:auto;width:${size}px;height:${size}px;border-radius:50%;
       background:${color};border:2.5px solid #fff;
       box-shadow:0 1px 5px rgba(0,0,0,0.35);"></div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
   })
 }
 
@@ -941,19 +988,8 @@ export default function MapView({
           every marker except the destination is hidden so the map isn't
           competing with the turn card for attention. Browse/preview mode
           is unaffected (declutter=false). */}
-      {locations
-        .filter(loc => !declutter || loc.id === destinationId)
-        .map(loc => (
-          <Marker
-            key={loc.id}
-            position={markerPositions(locations).get(loc.id) || [loc.lat, loc.lng]}
-            icon={markerIcon(loc.category, loc.id === destinationId)}
-            title={loc.id === focusedPlace?.id ? displayLocationName(loc) : undefined}
-            eventHandlers={{ click: () => onSelect?.(loc) }}
-          >
-            {loc.id === focusedPlace?.id && <Tooltip permanent direction="bottom">{displayLocationName(loc)}</Tooltip>}
-          </Marker>
-        ))}
+      <PlacePins locations={locations} declutter={declutter}
+        destinationId={destinationId} focusedPlace={focusedPlace} onSelect={onSelect} />
 
       {/* ── Route rendering ────────────────────────────────────────── */}
 

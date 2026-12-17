@@ -354,7 +354,22 @@ input, select, textarea { font-family: inherit; color: inherit; }
   border-radius: 12px !important;
   overflow: hidden;
 }
+.place-pin-choices {
+  display: grid;
+  max-height: min(38dvh, 240px);
+  overflow-y: auto;
+}
+.place-pin-choices button {
+  min-height: 44px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0 12px;
+  text-align: left;
+}
 .leaflet-control-zoom a {
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
   background: var(--surface) !important;
   color: var(--ink) !important;
   border-bottom: 1px solid var(--line) !important;
@@ -3347,7 +3362,7 @@ html.nav-sheet-driving .map-layer {
 .home.nav-mode .header { box-shadow: none; }
 
 /* Better touch targets on sheet handle */
-.nav-sheet-grip { min-height: 32px; }
+.nav-sheet-grip { min-height: 44px; }
 
 /* Larger arrival card on small screens */
 @media (max-height: 700px) {
@@ -3596,8 +3611,8 @@ select:-webkit-autofill {
 }
 .leaflet-control-rotate-toggle {
   background: var(--surface) !important;
-  width: 34px !important;
-  height: 34px !important;
+  width: 44px !important;
+  height: 44px !important;
   display: flex;
   align-items: center;
   justify-content: center;
