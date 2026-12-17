@@ -141,6 +141,24 @@ try {
     await page.locator('.nav-gps-retry').click()
     assert.equal(await page.evaluate(() => window.resumeCount), 2)
   })
+  await check('F06', async ({ page }) => {
+    const catalog = await (await fetch(fixture.origin + '/data/locations.json')).json()
+    await page.route('**/api/admin/events', r => r.fulfill({ json: [] }))
+    for (const role of ['superadmin', 'festadmin']) {
+      await page.route('**/api/admin/login', r => r.fulfill({ json: { role, username: 'local', access_token: 'synthetic' } }))
+      await page.goto(fixture.origin + '/admin')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.getByRole('button', { name: role === 'superadmin' ? 'Add Event' : '+ Add Fest Schedule' }).click()
+      const venue = page.locator('select').filter({ has: page.locator('option[value="cse-block"]') })
+      await venue.waitFor()
+      const options = await venue.evaluate(e => Array.from(e.options, o => [o.value, o.label]))
+      assert.deepEqual(options.map(o => o[0]).sort(), catalog.map(l => l.id).sort(), role + ' venue drift')
+      const labels = new Map(options)
+      assert.notEqual(labels.get('sports-complex'), labels.get('sports-complex-main'))
+      await page.getByRole('button', { name: 'Sign out' }).click()
+      await page.unroute('**/api/admin/login')
+    }
+  })
 } finally {
   await browser.close()
   await fixture.close()

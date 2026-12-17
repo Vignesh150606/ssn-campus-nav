@@ -4,6 +4,7 @@
 // instead of drifting between the Super Admin and Fest Admin dashboards.
 import { API_BASE } from '../../apiBase'
 import { LOCATION_NAME_OVERRIDES } from '../../constants'
+import locations from '../../../public/data/locations.json'
 import { noteAdminMutation } from '../../data/dataClient'
 
 // Phase 3 — JWT bearer auth (replaces the old shared `?secret=` query param).
@@ -60,16 +61,10 @@ export function decodeJwtPayload(token) {
 export const STATUS_COLOR = { verified: '#2E9E5B', pending: '#E07414', rejected: '#D7263D', needs_changes: '#B8860B' }
 export const STATUS_LABEL = { verified: 'Approved', pending: 'Pending Review', rejected: 'Rejected', needs_changes: 'Needs Changes' }
 
-export const LOCATION_IDS = ['main-gate', 'parking', 'admin-block', 'central-library', 'eee-block',
-  'cse-block', 'ece-block', 'it-block', 'mech-block', 'civil-block', 'biomed-block', 'chemical-block',
-  'tcs-auditorium', 'mini-hall-1', 'food-rishabhs', 'food-snowcube', 'food-metro',
-  'food-pr', 'food-aswins', 'sports-complex', 'boys-hostel-gate', 'boys-hostel-office',
-  'girls-hostel', 'medical-center', 'clock-tower', 'cdc-block', 'ssn-fountain', 'snu-academic',
-  'main-canteen']
-
-// P8 — Updated display names (overrides backend names in the admin UI)
-// Do NOT change the IDs above — routing, graph, and coordinates remain unchanged.
+// Bundle the same venue catalog as the Worker, without a login-time fetch.
+export const LOCATION_IDS = locations.map(place => place.id)
 export const LOCATION_DISPLAY_NAMES = {
+  ...Object.fromEntries(locations.map(place => [place.id, place.name])),
   'main-gate':          'Main Gate',
   'parking':            'Parking',
   'admin-block':        'Admin Block',
@@ -88,7 +83,6 @@ export const LOCATION_DISPLAY_NAMES = {
   'food-snowcube':      'Snow Cube',
   'food-metro':         'Metro',
   'food-pr':            'PR (Food Court)',
-  'sports-complex':     'Sports Complex',
   'boys-hostel-gate':   'Boys Hostel Gate',
   'boys-hostel-office': 'Boys Hostel Office',
   'girls-hostel':       'Girls Hostel',
