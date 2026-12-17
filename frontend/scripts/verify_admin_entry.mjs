@@ -40,7 +40,18 @@ try {
   // and must never run the Worker first.
   const hosting = await readFile(new URL('../cloudflare.config.ts', import.meta.url), 'utf8')
   assert(hosting.includes("notFoundHandling: 'single-page-application'") || hosting.includes('notFoundHandling: "single-page-application"'), 'Unknown paths must fall back to the SPA')
-  assert(!/runWorkerFirst[^\]]*\/admin(?!\/)/.test(hosting.replace(/\/api\/admin/g, '')), '/admin must be served as a static asset')
+  function checkStaticAdmin(config) {
+    const rules = /runWorkerFirst\s*:\s*\[([^\]]*)\]/.exec(config)
+    assert.ok(rules, 'Expected a literal Worker-first list')
+    const paths = rules[1].split(',').map(item => item.trim()).filter(Boolean)
+      .map(item => /^(['"])([^'"]+)\1$/.exec(item)?.[2])
+    assert.deepEqual(paths, ['/api', '/api/*', '/snapshots/*', '/media/*'], '/admin must be served as a static asset')
+  }
+  checkStaticAdmin(hosting)
+  for (const path of ['/admin', '/admin/*', '/*']) {
+    const altered = hosting.replace(/runWorkerFirst\s*:\s*\[/, match => match + "'" + path + "', ")
+    assert.throws(() => checkStaticAdmin(altered), /admin must be served/)
+  }
 
   // A fest admin with one event of their own, created through the real API.
   const owner = await adminAPI('/api/admin/login', null, { username: 'owner', password: fixture.password })
