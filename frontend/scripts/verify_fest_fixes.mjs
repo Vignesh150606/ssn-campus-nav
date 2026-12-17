@@ -87,6 +87,25 @@ try {
     assert.equal(await page.locator('.nav-exit-btn').count(), 0, 'Unsafe guidance still running')
     assert.equal((await mapView(page)).path.length, 0)
   })
+  await check('F03', async ({ page, open, walk }) => {
+    await open()
+    await fix(page, [12.75135, 80.2010], 5)
+    await walk()
+    const { path, end } = await mapView(page)
+    const arrival = page.locator('.arrival-card')
+    for (const { lat, lng } of path) {
+      if (Math.hypot((lat - end[0]) * 111200, (lng - end[1]) * 108400) < 60) break
+      await fix(page, [lat, lng], 5)
+      await page.clock.runFor(300)
+    }
+    const previous = await page.locator('.nav-bottom-row-collapsed').innerText()
+    await fix(page, end, 150)
+    await page.clock.runFor(600)
+    assert.equal(await arrival.count(), 0, 'One weak GPS jump ended the trip')
+    assert.equal(await page.locator('.nav-bottom-row-collapsed').innerText(), previous)
+    await fix(page, end, 5)
+    await arrival.waitFor()
+  })
 } finally {
   await browser.close()
   await fixture.close()

@@ -248,6 +248,7 @@ export function LocationProvider({ children }) {
   const bestAccuracyRef     = useRef(null)
   // Timestamp of the last accepted GPS fix — used to detect stale positions.
   const lastPositionAtRef   = useRef(null)
+  const pendingArrivalRef   = useRef(false)
   // Priority 2 (Phase 4.7): deadline (Date.now()-based) until which the
   // very first fix of a session is withheld from display if it's still
   // "acquiring" — see GPS_ACQUIRE_GRACE_MS above. null means no grace
@@ -315,6 +316,7 @@ export function LocationProvider({ children }) {
       lastSnappedNodeRef.current = r.snapped_to ?? null
       lastSnappedAccuracyRef.current = r.snapped_to ? accuracyM : null
       announced.current = new Set() // fresh route -> distance thresholds can fire again
+      pendingArrivalRef.current = false
       lastMatchIndexRef.current = null // new path — old segment index is meaningless, re-search whole path next tick
       offStreakRef.current = 0
       onStreakRef.current  = 0
@@ -403,6 +405,16 @@ export function LocationProvider({ children }) {
       if (!goodFixReceivedRef.current) setAcquiringGps(true)
       return  // ← keep existing position
     }
+
+    // Confirm a low-confidence endpoint before moving the marker or progress.
+    // Both the voice prompt and Home consume this same accepted fix.
+    const coarseArrival = accuracyM > OFF_ROUTE_MAX_M && destRef.current &&
+      isAtDestination(lat, lng, destRef.current, 0, accuracyM)
+    if (coarseArrival && !pendingArrivalRef.current) {
+      pendingArrivalRef.current = true
+      return
+    }
+    pendingArrivalRef.current = false
 
     // ── ACCEPT ─────────────────────────────────────────────────────────────
     // A valid fix reaching here proves the watch has recovered from any
@@ -747,6 +759,7 @@ export function LocationProvider({ children }) {
     window.dispatchEvent(new CustomEvent('campus:navigation-state', { detail: { active: true } }))
     stopAutoWalkInternal()
     setClosureStop(null)
+    pendingArrivalRef.current = false
     routeRef.current  = path
     destRef.current   = { lat: destLat, lng: destLng, id: destId ?? null, eventInfo, fromGate }
     lastSnappedNodeRef.current = null
