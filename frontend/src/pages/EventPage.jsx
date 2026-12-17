@@ -9,7 +9,7 @@
  */
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { getEvent, getEvents, getLocation, getRoute, getRouteSync, getVisitorRoute, getVisitorRouteSync } from '../api'
+import { getEvent, getEvents, getLocation, getRouteSync, getVisitorRouteSync } from '../api'
 import { subscribe } from '../data/dataClient'
 import { track } from '../analytics/analyticsClient'
 import { useLocationContext } from '../context/LocationContext'
@@ -79,9 +79,6 @@ export default function EventPage() {
 
   const [event,         setEvent]         = useState(null)
   const [loadError,     setLoadError]     = useState(null)
-  const [routePreview,  setRoutePreview]  = useState(null)   // {path,dist,eta}
-  const [routeLoading,  setRouteLoading]  = useState(false)
-  const [routeError,    setRouteError]    = useState(null)
   const [previewOpen,   setPreviewOpen]   = useState(false)
   const [lightboxIdx,   setLightboxIdx]   = useState(null)
   const [nearbyEvents,  setNearbyEvents]  = useState([])
@@ -118,7 +115,7 @@ export default function EventPage() {
     let cancelled = false
     let generation = 0
     setEvent(null); setLoadError(null)
-    setRoutePreview(null); setPreviewOpen(false)
+    setPreviewOpen(false)
     setNearbyEvents([])
 
     function load(refresh = false) {
@@ -156,41 +153,30 @@ export default function EventPage() {
   }, [event])
 
   // ── Route preview (Phase 8) ────────────────────────────────────────────
-  const handleGetDirections = useCallback(async () => {
-    if (!event?.location) return
+  function handleGetDirections() {
     if (!tracking) startTracking()
-    setRouteLoading(true); setRouteError(null)
+    setPreviewOpen(true)
+  }
+
+  // BootGate has prepared local routing. Keep the preview tied to the same
+  // GPS and published venue inputs as the trip the visitor confirms.
+  const routePreview = useMemo(() => {
+    if (!previewOpen || !event?.location) return null
+    const id = event.location.id
     try {
       const live = tracking && !acquiringGps && position
-        ? await getVisitorRoute(position.lat, position.lng, event.location.id, accuracy)
+        ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
         : null
-      const r = live ?? await getRoute(ENTRY_ID, event.location.id)
-      if (r.blocked) throw new Error(r.warning)
-      setRoutePreview({ path: r.path, dist: r.distance_m, eta: r.eta_minutes, fromGate: !live })
-      setPreviewOpen(true)
-    } catch (e) {
-      setRouteError(e.message)
-    } finally {
-      setRouteLoading(false)
-    }
-  }, [event, tracking, acquiringGps, position, accuracy, startTracking])
+      const route = live ?? getRouteSync(ENTRY_ID, id)
+      if (route.blocked) return { error: route.warning }
+      return { route, fromGate: !live }
+    } catch (error) { return { error: error.message } }
+  }, [previewOpen, event, tracking, acquiringGps, position, accuracy])
 
   // ── Start Navigation (Phase 11: carry room info to Home) ──────────────
   const handleStartNavigation = useCallback(() => {
-    if (!routePreview || !event?.location) return
+    if (!routePreview?.route || !event?.location) return
     const { id, lat, lng } = event.location
-    let live
-    let route
-    try {
-      live = tracking && !acquiringGps && position
-        ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
-        : null
-      route = live ?? getRouteSync(ENTRY_ID, id)
-      if (route.blocked) throw new Error(route.warning)
-    } catch (error) {
-      setRouteError(error.message)
-      return
-    }
     voice.resetForNewRoute()
     // Keep room information with the active route instead of browser history.
     const eventInfo = {
@@ -200,10 +186,10 @@ export default function EventPage() {
       building: event.building     || (event.location ? displayLocationName(event.location) : null),
       name:     event.name,
     }
-    setRoute(route.path, lat, lng, id, eventInfo, !live)
+    setRoute(routePreview.route.path, lat, lng, id, eventInfo, routePreview.fromGate)
     if (!tracking) startTracking()
     navigate('/')
-  }, [routePreview, event, voice, setRoute, tracking, acquiringGps, position, accuracy, startTracking, navigate])
+  }, [routePreview, event, voice, setRoute, tracking, startTracking, navigate])
 
   // ── Distance from user to venue ───────────────────────────────────────
   const distToVenue = useMemo(() => {
@@ -410,18 +396,17 @@ export default function EventPage() {
           {/* Route preview panel (Phase 8 — no tiny map) */}
           {!event.location ? (
             <p className="event-location-dist">Directions are unavailable for this venue.</p>
-          ) : !previewOpen ? (
+          ) : !routePreview?.route ? (
             <div className="event-nav-section" style={{ marginTop: 14 }}>
               <button
                 className="event-nav-btn primary"
                 onClick={handleGetDirections}
-                disabled={routeLoading}
               >
-                <Icon name="route" size={19} /> {routeLoading ? 'Calculating Route…' : 'Get Directions'}
+                <Icon name="route" size={19} /> Get Directions
               </button>
-              {routeError && (
+              {routePreview?.error && (
                 <div style={{ color: 'var(--danger)', fontSize: '0.82rem', marginTop: 8 }}>
-                  {routeError}
+                  {routePreview?.error}
                 </div>
               )}
             </div>
@@ -429,12 +414,12 @@ export default function EventPage() {
             <div className="event-route-preview">
               <div className="event-route-info-row">
                 <div className="event-route-stat">
-                  <div className="event-route-stat-value">{fmt(routePreview?.dist)}</div>
+                  <div className="event-route-stat-value">{fmt(routePreview.route.distance_m)}</div>
                   <div className="event-route-stat-label">Distance</div>
                 </div>
                 <div className="event-route-stat">
                   <div className="event-route-stat-value">
-                    {routePreview?.eta != null ? `~${routePreview.eta} min` : '—'}
+                    {routePreview.route.eta_minutes != null ? `~${routePreview.route.eta_minutes} min` : '—'}
                   </div>
                   <div className="event-route-stat-label">Walking time</div>
                 </div>
@@ -446,7 +431,6 @@ export default function EventPage() {
                 </div>
               </div>
 
-              {routeError && <p className="preview-notice" role="alert">{routeError}</p>}
               <div className="event-nav-section">
                 <button className="event-nav-btn primary" onClick={handleStartNavigation}>
                   <Icon name="route" size={18} /> Start Navigation
