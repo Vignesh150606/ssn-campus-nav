@@ -159,6 +159,19 @@ try {
       await page.unroute('**/api/admin/login')
     }
   })
+  await check('F07', async ({ page }) => {
+    await page.route('**/api/admin/login', r => r.fulfill({ json: { role: 'superadmin', username: 'local', access_token: 'synthetic' } }))
+    await page.route('**/api/admin/events', r => r.fulfill({ json: [] }))
+    await page.route('**/api/road-segments', r => r.fulfill({ status: 503, json: { detail: 'Unavailable' } }))
+    await page.goto(fixture.origin + '/admin')
+    const failure = page.waitForResponse(r => r.url().endsWith('/road-segments'))
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await failure
+    await page.getByRole('button', { name: 'Road Closures' }).click()
+    await page.unroute('**/api/road-segments')
+    await page.getByRole('button', { name: 'Retry road status' }).click()
+    await page.getByText(/Main Road Spine/).first().waitFor()
+  })
 } finally {
   await browser.close()
   await fixture.close()

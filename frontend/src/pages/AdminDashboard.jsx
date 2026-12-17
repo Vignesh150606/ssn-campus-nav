@@ -47,6 +47,8 @@ export default function AdminDashboard() {
   // slow/cold backend).
   const [checkingSession, setCheckingSession] = useState(() => !!sessionStorage.getItem(TOKEN_STORAGE_KEY))
   const [events, setEvents]   = useState([])
+  const [roadError, setRoadError] = useState(false)
+  const roadRequest = useRef(0)
   const [segments, setSegments] = useState([])
   const [error, setError]     = useState(null)
   const [msg, setMsg]         = useState(null)
@@ -82,7 +84,7 @@ export default function AdminDashboard() {
       .then(data => {
         if (cancelled) return
         setEvents(data); setAuthed(true)
-        fetch(`${API_BASE}/api/road-segments`).then(r=>r.json()).then((s) => { if (!cancelled) setSegments(s) })
+        reloadSegments()
       })
       .catch((e) => {
         if (cancelled) return
@@ -125,7 +127,7 @@ export default function AdminDashboard() {
       if (data.role === 'festadmin') { setAuthed(true); return }
       const events = await adminFetch('/api/admin/events', 'GET', null, data.access_token)
       setEvents(events); setAuthed(true)
-      fetch(`${API_BASE}/api/road-segments`).then(r=>r.json()).then(setSegments)
+      reloadSegments()
     } catch(e) { flash(e.message,true) }
   }
 
@@ -183,8 +185,19 @@ export default function AdminDashboard() {
   }
 
   async function reloadSegments() {
-    const data = await fetch(`${API_BASE}/api/road-segments`).then(r=>r.json())
-    setSegments(data)
+    const request = ++roadRequest.current
+    try {
+      const response = await fetch(`${API_BASE}/api/road-segments`)
+      if (!response.ok) throw new Error('Road status unavailable')
+      const data = await response.json()
+      if (!Array.isArray(data) || !data.every(s => typeof s?.id === 'string' &&
+        typeof s.name === 'string' && typeof s.closed === 'boolean')) throw new Error('Invalid road status')
+      if (request !== roadRequest.current) return
+      setSegments(data)
+      setRoadError(false)
+    } catch {
+      if (request === roadRequest.current) setRoadError(true)
+    }
   }
 
   async function action(path, method='PATCH') {
@@ -425,6 +438,10 @@ export default function AdminDashboard() {
           <div style={{fontFamily:'var(--font-sans)',fontSize:'0.82rem',color:'var(--muted)',marginBottom:4}}>
             Toggle road segments on/off. Publish and deploy changes to update visitor directions. Navigation needs an open route.
           </div>
+          {roadError && <div role="alert">
+            Road status unavailable. Shown roads may be out of date.
+            <button type="button" onClick={reloadSegments}>Retry road status</button>
+          </div>}
           {segments.map(seg=>(
             <div key={seg.id} style={{background:'var(--surface)',borderRadius:14,padding:'14px 18px',boxShadow:'var(--shadow-md)',
               borderLeft:`4px solid ${seg.closed?'#D7263D':'#2E9E5B'}`}}>
@@ -433,7 +450,7 @@ export default function AdminDashboard() {
                   <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.92rem',color:'var(--ink)'}}>{seg.name}</div>
                   <div style={{fontSize:'0.78rem',color:'var(--muted)',marginTop:2}}>{seg.description}</div>
                 </div>
-                <button onClick={()=>toggleSegment(seg)}
+                <button disabled={roadError} onClick={()=>toggleSegment(seg)}
                   style={{...pill,
                     background: seg.closed ? '#2E9E5B' : '#D7263D',
                     color:'#fff', flexShrink:0}}>
