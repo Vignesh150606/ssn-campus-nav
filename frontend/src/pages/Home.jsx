@@ -793,7 +793,7 @@ export default function Home() {
     setRouteError(null)
     try {
       routeFromFallbackRef.current = true
-      const hasFix = Boolean(tracking && position)
+      const hasFix = Boolean(tracking && !acquiringGps && position)
       const live = hasFix ? await getVisitorRoute(position.lat, position.lng, loc.id, accuracy) : null
       const r = live ?? await getRoute(ENTRY_ID, loc.id)
       if (previewRequestIdRef.current !== requestId) return // superseded — discard
@@ -821,7 +821,7 @@ export default function Home() {
     if (!previewLoc || !routePath || previewLoading) return
     let route
     try {
-      const live = tracking && position
+      const live = tracking && !acquiringGps && position
         ? getVisitorRouteSync(position.lat, position.lng, previewLoc.id, accuracy)
         : null
       route = live ?? getRouteSync(ENTRY_ID, previewLoc.id)
@@ -895,7 +895,7 @@ export default function Home() {
   useEffect(() => {
     const destination = navMode ? navDestination : previewLoc
     const fromGate = navMode ? navDestination?.fromGate : routeFromFallbackRef.current
-    if (!tracking || !position || previewLoading || !fromGate || !destination) return
+    if (!tracking || acquiringGps || !position || previewLoading || !fromGate || !destination) return
     let cancelled = false
     ;(async () => {
       try {
@@ -932,7 +932,7 @@ export default function Home() {
       }
     })()
     return () => { cancelled = true }
-  }, [tracking, position, accuracy, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, navDestination, setRoute])
+  }, [tracking, acquiringGps, position, accuracy, previewLoading, previewLoc, previewActive, locations, roadSegments, navMode, navDestination, setRoute])
 
   function handleCancelPreview() {
     previewRequestIdRef.current++ // invalidate any preview fetch still in flight

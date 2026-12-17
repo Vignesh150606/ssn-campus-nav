@@ -89,7 +89,7 @@ export default function EventPage() {
   const [shownBanner,   setShownBanner]   = useState(null)
 
   const {
-    setRoute, start: startTracking, tracking, position, accuracy,
+    setRoute, start: startTracking, tracking, acquiringGps, position, accuracy,
     hasRoute, remainingDist, remainingPath, offRoute,
   } = useLocationContext()
 
@@ -161,7 +161,7 @@ export default function EventPage() {
     if (!tracking) startTracking()
     setRouteLoading(true); setRouteError(null)
     try {
-      const live = tracking && position
+      const live = tracking && !acquiringGps && position
         ? await getVisitorRoute(position.lat, position.lng, event.location.id, accuracy)
         : null
       const r = live ?? await getRoute(ENTRY_ID, event.location.id)
@@ -173,7 +173,7 @@ export default function EventPage() {
     } finally {
       setRouteLoading(false)
     }
-  }, [event, tracking, position, accuracy, startTracking])
+  }, [event, tracking, acquiringGps, position, accuracy, startTracking])
 
   // ── Start Navigation (Phase 11: carry room info to Home) ──────────────
   const handleStartNavigation = useCallback(() => {
@@ -182,7 +182,7 @@ export default function EventPage() {
     let live
     let route
     try {
-      live = tracking && position
+      live = tracking && !acquiringGps && position
         ? getVisitorRouteSync(position.lat, position.lng, id, accuracy)
         : null
       route = live ?? getRouteSync(ENTRY_ID, id)
@@ -203,7 +203,7 @@ export default function EventPage() {
     setRoute(route.path, lat, lng, id, eventInfo, !live)
     if (!tracking) startTracking()
     navigate('/')
-  }, [routePreview, event, voice, setRoute, tracking, position, accuracy, startTracking, navigate])
+  }, [routePreview, event, voice, setRoute, tracking, acquiringGps, position, accuracy, startTracking, navigate])
 
   // ── Distance from user to venue ───────────────────────────────────────
   const distToVenue = useMemo(() => {

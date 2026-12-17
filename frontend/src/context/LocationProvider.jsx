@@ -457,6 +457,7 @@ export function LocationProvider({ children }) {
         // the window closes unless a newer one replaces it first.
         heldFixTimerRef.current = setTimeout(() => {
           shownPositionRef.current = true
+          setAcquiringGps(accuracyM > GPS_SOFT_REPLACE_M)
           setPosition({ lat, lng })
         }, deadline - now)
         return // still narrowing in — nothing to show yet

@@ -172,6 +172,22 @@ try {
     await page.getByRole('button', { name: 'Retry road status' }).click()
     await page.getByText(/Main Road Spine/).first().waitFor()
   })
+  await check('F08', async ({ page, open, walk }) => {
+    await open()
+    await fix(page, [12.75135, 80.2010], 120)
+    await page.clock.runFor(8000)
+    assert.doesNotMatch(await page.locator('.status-pill.gps').innerText(), /Waiting/)
+    await open()
+    await fix(page, [12.75135, 80.2010], 300)
+    await page.clock.runFor(8000)
+    await walk()
+    assert.deepEqual((await mapView(page)).start, [12.75137, 80.204085])
+    await fix(page, [12.75135, 80.2010], 10)
+    // Flush the React commit and Leaflet's next paint before reading the drawn line.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await page.clock.runFor(500)
+    assert.deepEqual((await mapView(page)).start, [12.75135, 80.2010])
+  })
 } finally {
   await browser.close()
   await fixture.close()
