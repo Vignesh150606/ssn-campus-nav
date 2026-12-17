@@ -679,22 +679,17 @@ export function LocationProvider({ children }) {
       const last = lastPositionAtRef.current
       if (last !== null && Date.now() - last < 15000) return
       // A resumed watch is not a fresh fix. Drop stale routing and heading inputs.
-      clearTimeout(heldFixTimerRef.current)
+      stopRealWatch()
       setPosition(null)
       setAccuracy(null)
       setSpeed(null)
       setGpsCourse(null)
       pendingArrivalRef.current = false
-      navigator.geolocation.clearWatch(watchId.current)
-      watchId.current = navigator.geolocation.watchPosition(
-        (pos) => processPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, pos.coords.speed, pos.coords.heading),
-        (err) => setError(`GPS: ${err.message}`),
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
-      )
+      startRealWatch()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [processPosition])
+  }, [startRealWatch, stopRealWatch])
 
   // After a denial, picking "allow" in the browser's site settings should bring
   // the location back without tapping Retry.

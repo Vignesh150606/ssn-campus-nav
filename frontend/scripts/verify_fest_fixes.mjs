@@ -120,6 +120,27 @@ try {
     await page.clock.runFor(500)
     assert.deepEqual((await mapView(page)).start, [12.75135, 80.2010])
   })
+  await check('F05', async ({ page, open, walk }) => {
+    await open()
+    await fix(page, [12.75135, 80.2010], 5)
+    await walk()
+    await page.evaluate(() => {
+      window.resumeCount = 0
+      navigator.geolocation.watchPosition = (success, failure) => {
+        window.deny = () => failure({ code: 1, message: 'denied' })
+        return ++window.resumeCount
+      }
+    })
+    await page.clock.fastForward(22000)
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.deny()
+    })
+    await page.clock.runFor(500)
+    assert.equal(await page.locator('.nav-gps-retry').count(), 1, 'Missing permission recovery on resume')
+    await page.locator('.nav-gps-retry').click()
+    assert.equal(await page.evaluate(() => window.resumeCount), 2)
+  })
 } finally {
   await browser.close()
   await fixture.close()
