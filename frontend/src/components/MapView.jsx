@@ -1092,7 +1092,7 @@ export default function MapView({
       {userPosition && userAccuracy > 8 && (
         <Circle
           center={userPosition}
-          radius={userAccuracy}
+          radius={Math.min(userAccuracy, 200)}
           pathOptions={{
             color: '#4285F4',
             fillColor: '#4285F4',

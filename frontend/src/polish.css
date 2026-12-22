@@ -211,9 +211,9 @@
 .visitor-shell .campus-help .campus-help-privacy { margin: 18px 0 0; font-size: .85rem; }
 .visitor-shell .campus-help .campus-help-privacy a { display: inline-block; min-height: 44px; line-height: 44px; color: var(--muted); }
 
-/* Keep the 32px look but give the close button a 44px touch area. */
-.visitor-shell .detail-close { position: relative; }
-.visitor-shell .detail-close::after { content: ""; position: absolute; inset: -6px; }
+/* The visible circle stays small; the touch area is 44 px. */
+.visitor-shell :is(.sheet-search-clear-btn, .voice-settings-close) { position: relative; }
+.visitor-shell :is(.sheet-search-clear-btn, .voice-settings-close)::after { content: ''; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 
 /* No blue flash on tap in mobile browsers; keyboard focus rings stay. */
 html { -webkit-tap-highlight-color: transparent; }

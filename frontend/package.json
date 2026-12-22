@@ -11,6 +11,7 @@
     "deploy:cloudflare": "cf deploy --prebuilt --mode production",
     "publish:snapshot": "node scripts/export_snapshot.mjs",
     "test:cloudflare": "node scripts/verify_cloudflare.mjs && node scripts/verify_route_display.mjs",
+    "check": "node scripts/run_checks.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:map-motion": "node scripts/verify_map_motion.mjs",

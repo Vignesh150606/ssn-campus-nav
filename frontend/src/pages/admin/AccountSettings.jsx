@@ -1,22 +1,17 @@
-/**
- * AccountSettings.jsx — production audit Part 8.
- *
- * Lazy-loaded from AdminDashboard.jsx. Backend endpoint (PATCH
- * /api/admin/account) works for either role, but only the Super Admin
- * dashboard has a tab for this — see main.py's endpoint docstring.
- */
 import { useState } from 'react'
-import { adminFetch, TOKEN_STORAGE_KEY, inputStyle, pill } from './adminShared'
+import { adminFetch, TOKEN_STORAGE_KEY } from './adminShared'
 
 export default function AccountSettings({ token, currentUsername, onLogout, flash, onUsernameChanged }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newUsername, setNewUsername] = useState('')
   const [rotate, setRotate] = useState(false)
   const [newKey, setNewKey] = useState('')
+  const [copied, setCopied] = useState(false)
   const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState(null)
 
-  async function save() {
+  async function save(event) {
+    event.preventDefault()
     setLocalError(null)
     if (!currentPassword) { setLocalError('Enter your current access key to confirm this change.'); return }
     if (!newUsername.trim() && !rotate) { setLocalError('Enter a new username or request a new access key.'); return }
@@ -35,59 +30,69 @@ export default function AccountSettings({ token, currentUsername, onLogout, flas
         setNewKey(res.generated_password)
       } else {
         flash?.(res.message)
-        // Username-only change — no logout, but the JWT already issued
-        // still has the OLD username baked in until next login. Update
-        // local UI state directly so it doesn't look stale in the
-        // meantime (the backend is the actual source of truth either way).
+        // The token already issued still carries the old username until the
+        // next sign-in, so update the local display directly.
         if (res.username && res.username !== currentUsername) onUsernameChanged?.(res.username)
       }
     } catch (e) { setLocalError(e.message) }
     finally { setSaving(false) }
   }
 
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(newKey)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard unavailable, the text is still selectable */ }
+  }
+
+  // A modal, because opening another section would discard the only copy of the key.
   if (newKey) return (
-    <div style={{ padding: 16, maxWidth: 460 }}>
-      <p>Save your new access key now. It is shown once, and the previous key has been revoked.</p>
-      <p><code style={{ userSelect: 'all', overflowWrap: 'anywhere' }}>{newKey}</code></p>
-      <button onClick={onLogout}>Sign in again</button>
-    </div>
+    <dialog className="staff-dialog" aria-labelledby="new-key-title" onCancel={event => event.preventDefault()}
+      ref={element => { if (element && !element.open) element.showModal() }}
+      onClose={event => event.currentTarget.showModal()}>
+      <h2 id="new-key-title">Save your new access key</h2>
+      <p>It is shown once, and the previous key no longer works.</p>
+      <code className="staff-key">{newKey}</code>
+      <div className="staff-actions">
+        <button type="button" className="staff-button" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</button>
+        <button type="button" className="staff-button is-primary" onClick={onLogout}>I saved it, sign in again</button>
+      </div>
+    </dialog>
   )
 
   return (
-    <div style={{flex:1,overflowY:'auto',padding:'16px',maxWidth:460}}>
-      <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'1.05rem',marginBottom:6,color:'var(--ink)'}}>
-        Account Settings
-      </div>
-      <div style={{fontSize:'0.8rem',color:'var(--muted)',marginBottom:18}}>
-        Signed in as <strong>{currentUsername}</strong>. Replacing the access key ends your existing sessions.
-      </div>
+    <section className="staff-panel">
+      <h2>Account Settings</h2>
+      <p className="staff-lede">Signed in as <strong>{currentUsername}</strong>. Replacing the access key ends your existing sessions.</p>
 
-      {localError && <div style={{color:'#D7263D',fontSize:'0.85rem',marginBottom:12}}>{localError}</div>}
+      <form onSubmit={save}>
+        {localError && <p className="staff-note" role="alert">{localError}</p>}
 
-      <div style={{marginBottom:16}}>
-        <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>
-          Current access key *
+        <label className="staff-field">
+          <span>Current access key</span>
+          <input className="staff-input" type="password" value={currentPassword}
+            onChange={e => setCurrentPassword(e.target.value)}
+            autoComplete="current-password" placeholder="Required to confirm any change" />
         </label>
-        <input type="password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}
-          autoComplete="current-password" style={inputStyle} placeholder="Required to confirm any change" />
-      </div>
 
-      <div style={{borderTop:'1px solid var(--line)',paddingTop:16,marginBottom:16}}>
-        <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>
-          New username (optional)
+        <label className="staff-field">
+          <span>New username (optional)</span>
+          <input className="staff-input" type="text" value={newUsername}
+            onChange={e => setNewUsername(e.target.value)}
+            autoComplete="username" placeholder={currentUsername} />
         </label>
-        <input type="text" value={newUsername} onChange={e=>setNewUsername(e.target.value)}
-          autoComplete="username" style={inputStyle} placeholder={currentUsername} />
-      </div>
 
-      <div style={{borderTop:'1px solid var(--line)',paddingTop:16,marginBottom:20}}>
-        <label><input type="checkbox" checked={rotate} onChange={e=>setRotate(e.target.checked)} /> Generate a new access key</label>
-      </div>
+        <label className="staff-check">
+          <input type="checkbox" checked={rotate} onChange={e => setRotate(e.target.checked)} /> Generate a new access key
+        </label>
 
-      <button onClick={save} disabled={saving}
-        style={{...pill,background:'var(--brand)',color:'#fff',padding:'11px 26px',fontSize:'0.88rem'}}>
-        {saving ? 'Saving…' : 'Save changes'}
-      </button>
-    </div>
+        <div className="staff-actions">
+          <button type="submit" className="staff-button is-primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
+      </form>
+    </section>
   )
 }

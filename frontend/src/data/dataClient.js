@@ -646,11 +646,6 @@ export async function getClosures() {
   return clone(st.data)
 }
 
-/** { [venueId]: { [YYYY-MM-DD]: menuRow } }; new snapshots include all upcoming uploads. */
-export async function getMenus() {
-  return clone((await load('menus')).data)
-}
-
 /** Same result/rejection as GET /api/locations/{id}/menu: a menu row, or an Error with .status 404. */
 export async function getVenueMenu(venueId, date) {
   const d = date || campusDay()
@@ -674,11 +669,6 @@ export async function getVenueMenu(venueId, date) {
   if (COMBINED) throw lastBundleError || httpError('Campus menu data is temporarily unavailable.', 503)
   // Retain the first-visit recovery path only when there is no usable cache.
   return liveJSON(`/api/locations/${encodeURIComponent(venueId)}/menu?date=${encodeURIComponent(d)}`)
-}
-
-/** [{event_id, poster_url, photo_urls}] for verified events that have images. */
-export async function getPosters() {
-  return clone((await load('posters')).data)
 }
 
 /** Event QR URLs are same-origin in the Cloudflare build. Split-host builds
@@ -721,11 +711,6 @@ export function subscribe(name, fn) {
 export async function hasCachedBootData() {
   const entries = await Promise.all(['locations', 'closures', 'schedule'].map(name => mem[name] || hydrate(name)))
   return entries.some(Boolean)
-}
-
-/** Warm everything the home screen needs; never rejects. */
-export function prefetchAll() {
-  return Promise.allSettled([getGraph(), ...['locations', 'closures', 'schedule'].map(load)])
 }
 
 /** Test/debug helper. */

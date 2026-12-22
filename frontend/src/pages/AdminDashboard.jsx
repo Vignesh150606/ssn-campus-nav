@@ -1,187 +1,126 @@
-import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { API_BASE } from '../apiBase'
-import {
-  adminFetch, decodeJwtPayload, TOKEN_STORAGE_KEY,
-  STATUS_COLOR, STATUS_LABEL, LOCATION_IDS, LOCATION_DISPLAY_NAMES,
-  BLANK_EVENT_FORM, inputStyle, textareaStyle, selectStyle, pill,
-} from './admin/adminShared'
+import EventForm from '../admin/EventForm'
+import ReleaseRoute from '../admin/ReleaseRoute'
+import { useAsk, useToast } from '../admin/feedback'
+import { Board, EventRow } from '../admin/ui'
+import { adminFetch, byStart, decodeJwtPayload, eventPayload, TOKEN_STORAGE_KEY } from './admin/adminShared'
 
-// Phase X — lazy-loaded (PERFORMANCE: "lazy-load heavy admin pages"). Public
-// users never download either of these; even admins only do on demand.
-const AdminAnalytics   = lazy(() => import('./admin/AdminAnalytics'))
-// RBAC redesign — Super Admin only, so also lazy: nobody downloads this
-// unless they're actually a Super Admin opening this specific tab.
+// Each section loads when it is opened, and none of it is in the visitor precache.
+const AdminAnalytics = lazy(() => import('./admin/AdminAnalytics'))
 const ManageFestAdmins = lazy(() => import('./admin/ManageFestAdmins'))
-// Production audit Part 8 — same reasoning, Super Admin dashboard only.
-const AccountSettings  = lazy(() => import('./admin/AccountSettings'))
-const AppSettings      = lazy(() => import('./admin/AppSettings'))
-// Production audit — Dev Tools panel, Super Admin only. See DevTools.jsx's
-// own header comment for the exact steps to remove this feature later.
+const AccountSettings = lazy(() => import('./admin/AccountSettings'))
+const AppSettings = lazy(() => import('./admin/AppSettings'))
 const DevTools = lazy(() => import('./admin/DevTools'))
-// A Fest Admin never needs any of the Super Admin dashboard code above —
-// lazy-loaded and rendered instead of everything below the login check.
 const FestAdminDashboard = lazy(() => import('./FestAdminDashboard'))
 
-const BLANK_FORM = BLANK_EVENT_FORM
+const SECTIONS = [
+  ['Fest day', [['events', 'Events'], ['roads', 'Road Closures'], ['add', 'Add Event']]],
+  ['Setup', [
+    ['festadmins', 'Fest Admins'], ['app', 'App Settings'], ['account', 'Account Settings'], ['devtools', 'Map Tools'],
+    // Visitor analytics is off by default, and then this section could only show zeros.
+    ...(import.meta.env.VITE_ANALYTICS_ENABLED === 'true' ? [['analytics', 'Analytics']] : []),
+  ]],
+]
+const EVENT_GROUPS = [
+  ['Waiting for approval', ['pending']],
+  ['Sent back', ['needs_changes', 'rejected']],
+  ['On the schedule', ['verified']],
+]
 
 export default function AdminDashboard() {
   const usernameRef = useRef(null)
   const passwordRef = useRef(null)
-  const [token, setToken]     = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY) || '')
-  const [authed, setAuthed]   = useState(false)
-  // RBAC redesign — which dashboard to render. Decoded from the JWT (see
-  // adminShared.js's decodeJwtPayload) the moment we have a token, so the
-  // branch below can pick Super Admin vs Fest Admin without a network
-  // round trip just to find out.
-  const [role, setRole]       = useState(null)
-  // Production audit Part 8 — decoded alongside role, kept in sync locally
-  // after a successful Account Settings rename (the JWT itself still has
-  // the old value baked in until next login — see AccountSettings.jsx's
-  // onUsernameChanged callback below).
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY) || '')
+  const [checkingSession, setCheckingSession] = useState(() => !!token)
+  const [authed, setAuthed] = useState(false)
+  const [role, setRole] = useState(null)
   const [username, setUsername] = useState(null)
-  // Phase 4A.1 — true while we're verifying a stored token on mount, so the
-  // login form doesn't flash for an already-signed-in admin (previously
-  // there was no loading state here at all: the dashboard rendered the
-  // login form first, then swapped to the real dashboard once the token
-  // check resolved — a blank-feeling flicker on every refresh, worse on a
-  // slow/cold backend).
-  const [checkingSession, setCheckingSession] = useState(() => !!sessionStorage.getItem(TOKEN_STORAGE_KEY))
-  const [events, setEvents]   = useState([])
+  const [signInError, setSignInError] = useState(null)
+  const [signingIn, setSigningIn] = useState(false)
+
+  const [tab, setTab] = useState('events')
+  const [events, setEvents] = useState([])
+  const [filter, setFilter] = useState('')
+  const [segments, setSegments] = useState([])
   const [roadError, setRoadError] = useState(false)
   const roadRequest = useRef(0)
-  const [segments, setSegments] = useState([])
-  const [error, setError]     = useState(null)
-  const [msg, setMsg]         = useState(null)
-  const [tab, setTab]         = useState('events')
-  const [form, setForm]       = useState(BLANK_FORM)
-  const [submitting, setSubmitting] = useState(false)
+  const eventRequest = useRef(0)
+  const workspaceRef = useRef(null)
+  const [busy, setBusy] = useState([]) // ids with a change in flight
+  const [savedAt, setSavedAt] = useState(null)
   const [publishing, setPublishing] = useState(false)
   const [publication, setPublication] = useState(null)
+  const [flash, toast] = useToast()
+  const [ask, dialog] = useAsk()
 
-  function flash(text, isErr=false) {
-    if (isErr) setError(text); else setMsg(text)
-    setTimeout(()=>{ setError(null); setMsg(null) }, 4000)
+  async function openConsole(sessionToken) {
+    setEvents(await adminFetch('/api/admin/events', 'GET', null, sessionToken))
+    setAuthed(true)
+    reloadSegments()
+    // The board still works without this; it then only shows the live release.
+    adminFetch('/api/admin/snapshots/status', 'GET', null, sessionToken).then(status => setSavedAt(status.version), () => {})
   }
 
-  // Phase 3 — if a JWT from a previous session is still in sessionStorage,
-  // try it once on mount instead of forcing a fresh login every refresh.
+  // Reuse the session of this tab after a refresh.
   useEffect(() => {
-    if (!token) { setCheckingSession(false); return }
-    let cancelled = false
-    const decoded = decodeJwtPayload(token)
-    const tokenRole = decoded?.role || null
-    setRole(tokenRole)
-    setUsername(decoded?.username || null)
-    // A Fest Admin's own dashboard (FestAdminDashboard.jsx) fetches its own
-    // events with this same token — nothing Super-Admin-specific (road
-    // segments, venues list for the Add Event venue picker) needs to load
-    // here for that role, so skip straight to "authed" and let it render.
-    if (tokenRole === 'festadmin') {
-      setAuthed(true); setCheckingSession(false)
-      return
-    }
-    adminFetch('/api/admin/events', 'GET', null, token)
-      .then(data => {
-        if (cancelled) return
-        setEvents(data); setAuthed(true)
-        reloadSegments()
-      })
-      .catch((e) => {
-        if (cancelled) return
-        // Phase 4A.1 fix: only treat this as "your session is invalid" on a
-        // real 401/403 from the server. A network/cold-start failure
-        // (status 0, or no status at all) means we simply couldn't ask —
-        // wiping a perfectly good token in that case used to force a
-        // needless re-login during a temporary API outage.
-        if (e.status === 401 || e.status === 403) {
+    if (!token) return
+    // The role only picks the screen. The Worker checks the session on every request.
+    const claims = decodeJwtPayload(token)
+    setRole(claims?.role || null)
+    setUsername(claims?.username || null)
+    if (claims?.role === 'festadmin') { setAuthed(true); setCheckingSession(false); return }
+    openConsole(token)
+      .catch(error => {
+        // Keep the token when the server could not be asked: only a refusal ends the session.
+        if (error.status === 401 || error.status === 403) {
           sessionStorage.removeItem(TOKEN_STORAGE_KEY)
           setToken('')
-        } else {
-          flash('Could not verify your session — please retry or sign in again.', true)
-        }
+        } else setSignInError('Could not verify your session. Reload the page, or sign in again.')
       })
-      .finally(() => {
-        if (!cancelled) setCheckingSession(false)
-      })
-    return () => { cancelled = true }
+      .finally(() => setCheckingSession(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function login() {
-    // Priority 5 — read the live DOM value via ref, not React state. See the
-    // note above the refs: this is what actually fixes the profile-specific
-    // autofill failure (state can be stale/blank even when the field is
-    // visibly filled).
-    const usernameVal = usernameRef.current?.value.trim() ?? ''
-    const passwordVal = passwordRef.current?.value ?? ''
+  async function login(event) {
+    event.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setSignInError(null)
     try {
-      const data = await adminFetch('/api/admin/login', 'POST', { username: usernameVal, password: passwordVal })
-      sessionStorage.setItem(TOKEN_STORAGE_KEY, data.access_token)
-      setToken(data.access_token)
-      setRole(data.role)
-      setUsername(data.username)
-      // "There should still be one login page. After login: Role determines
-      // destination." — for a Fest Admin, that destination is
-      // FestAdminDashboard, which fetches its own data; nothing else here
-      // (road segments, venues, the full events list) is relevant to them.
-      if (data.role === 'festadmin') { setAuthed(true); return }
-      const events = await adminFetch('/api/admin/events', 'GET', null, data.access_token)
-      setEvents(events); setAuthed(true)
-      reloadSegments()
-    } catch(e) { flash(e.message,true) }
+      const session = await adminFetch('/api/admin/login', 'POST', {
+        username: usernameRef.current.value.trim(), password: passwordRef.current.value,
+      })
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, session.access_token)
+      setToken(session.access_token)
+      setRole(session.role)
+      setUsername(session.username)
+      if (session.role === 'festadmin') setAuthed(true)
+      else await openConsole(session.access_token)
+    } catch (error) { setSignInError(error.message) }
+    finally { setSigningIn(false) }
   }
 
   function logout() {
     // End the session on the server too; the sign-out itself never waits for it.
     if (token) adminFetch('/api/admin/logout', 'POST', null, token).catch(() => {})
     sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-    setToken(''); setAuthed(false); setRole(null)
+    setToken('')
+    setAuthed(false)
+    setRole(null)
+    setTab('events')
+    setPublication(null)
   }
 
-  // Priority 7 (Phase 4.2.3) — manual escape hatch for the "admin login
-  // fails only on this one Android Chrome profile" report. main.jsx's
-  // controllerchange listener now force-reloads once a *new* service
-  // worker takes over, but that only helps once Chrome has actually
-  // finished installing/activating the new one — a profile that's badly
-  // stuck (e.g. an installed PWA window Android never lets fully close)
-  // may need a harder nudge. This clears every layer called out in the
-  // investigation checklist — Service Worker registrations, the Cache
-  // Storage entries Workbox created, and this tab's own token/session
-  // state — then reloads straight from the network.
+  // For a browser profile stuck on an old service worker or cache.
   async function hardResetAndRetry() {
     try {
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map(r => r.unregister()))
-      }
-      if ('caches' in window) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map(k => caches.delete(k)))
-      }
-    } catch {
-      // best-effort — fall through to reload regardless
-    }
+      const workers = await navigator.serviceWorker?.getRegistrations() ?? []
+      await Promise.all(workers.map(worker => worker.unregister()))
+      if ('caches' in window) await Promise.all((await caches.keys()).map(key => caches.delete(key)))
+    } catch { /* Reload anyway. */ }
     sessionStorage.removeItem(TOKEN_STORAGE_KEY)
     window.location.reload()
-  }
-
-  async function reload() {
-    try {
-      const data = await adminFetch('/api/admin/events','GET',null,token)
-      setEvents(data)
-    } catch(e) { flash(e.message,true) }
-  }
-
-  async function publishPublicData() {
-    if (publishing) return
-    setPublishing(true)
-    setPublication(null)
-    try {
-      await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
-      setPublication({ text: 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
-    } catch (e) {
-      setPublication({ error: true, text: `Publication failed: ${e.message} Your saved changes remain intact; retry publishing.` })
-    } finally { setPublishing(false) }
   }
 
   async function reloadSegments() {
@@ -200,25 +139,96 @@ export default function AdminDashboard() {
     }
   }
 
-  async function action(path, method='PATCH') {
-    try {
-      const res = await adminFetch(path, method, null, token)
-      flash(res.message)
-      reload()
-      // Task 2 — broadcast to EventsList that a new event is approved
-      if (path.includes('/verify')) {
-        window.dispatchEvent(new CustomEvent('campus:eventApproved'))
-      }
-    }
-    catch(e) { flash(e.message,true) }
+  /** A new change is not covered by an earlier publish. */
+  function markSaved() {
+    setSavedAt(Date.now())
+    setPublication(null)
   }
 
-  async function toggleSegment(seg) {
-    const endpoint = seg.closed ? 'open' : 'close'
+  /** Runs one saved change, blocks repeat clicks on the same item, then refreshes its list. */
+  async function change(id, path, method, refresh) {
+    if (busy.includes(id)) return
+    setBusy(ids => [...ids, id])
     try {
-      const res = await adminFetch(`/api/admin/road-segments/${seg.id}/${endpoint}`,'PATCH',null,token)
-      flash(res.message); reloadSegments()
-    } catch(e) { flash(e.message,true) }
+      const result = await adminFetch(path, method, null, token)
+      flash(result.message)
+      markSaved()
+      await refresh()
+    } catch (error) { flash(error.message, true) }
+    finally { setBusy(ids => ids.filter(item => item !== id)) }
+  }
+
+  function openSection(id) {
+    setTab(id)
+    // Start the new section at its top, but leave the board in view if it still is.
+    const main = workspaceRef.current?.closest('.admin-main')
+    if (main && main.scrollTop > workspaceRef.current.offsetTop) main.scrollTop = workspaceRef.current.offsetTop
+  }
+
+  // Approving several events quickly overlaps these; only the newest list is shown.
+  async function reloadEvents() {
+    const request = ++eventRequest.current
+    const rows = await adminFetch('/api/admin/events', 'GET', null, token)
+    if (request === eventRequest.current) setEvents(rows)
+  }
+  const eventPath = event => `/api/admin/events/${encodeURIComponent(event.id)}`
+  const review = (event, decision) => change(event.id, `${eventPath(event)}/${decision}`, 'PATCH', reloadEvents)
+
+  async function rejectEvent(event) {
+    const reason = await ask({
+      title: `Reject “${event.name}”?`, confirm: 'Reject event', danger: true, note: 'Reason (the organiser sees this)',
+      body: event.status === 'verified' ? 'It leaves the schedule at the next publish and deploy.' : 'The organiser can edit it and submit it again.',
+    })
+    if (reason !== null) review(event, `reject?reason=${encodeURIComponent(reason)}`)
+  }
+
+  async function requestChanges(event) {
+    const notes = await ask({
+      title: `Send “${event.name}” back?`, confirm: 'Request changes', note: 'What needs to change?', noteRequired: true,
+      body: event.status === 'verified' ? 'It leaves the schedule until you approve it again.' : null,
+    })
+    if (notes) review(event, `request-changes?notes=${encodeURIComponent(notes)}`)
+  }
+
+  async function deleteEvent(event) {
+    const answer = await ask({ title: `Delete “${event.name}”?`, body: 'This cannot be undone.', confirm: 'Delete event', danger: true })
+    if (answer !== null) change(event.id, eventPath(event), 'DELETE', reloadEvents)
+  }
+
+  async function toggleSegment(segment) {
+    if (!segment.closed) {
+      // A road's closure area covers every path inside it, which is often more than its name suggests.
+      const cutOff = await import('../admin/closureEffect')
+        .then(({ placesCutOff }) => placesCutOff(segments, segment)).catch(() => null)
+      const answer = await ask({
+        title: `Close ${segment.name}?`, confirm: 'Close road', danger: true,
+        body: !cutOff ? 'Its effect on directions could not be checked.'
+          : !cutOff.length ? 'Every place keeps a route from the main gate.'
+          : `${cutOff.length} ${cutOff.length === 1 ? 'place loses' : 'places lose'} directions from the main gate: ${cutOff.join(', ')}.`,
+      })
+      if (answer === null) return
+    }
+    change(segment.id, `/api/admin/road-segments/${segment.id}/${segment.closed ? 'open' : 'close'}`, 'PATCH', reloadSegments)
+  }
+
+  async function addEvent(form) {
+    await adminFetch('/api/admin/events', 'POST', eventPayload(form), token)
+    markSaved()
+    flash('Event saved. It is waiting for approval.')
+    openSection('events')
+    reloadEvents().catch(error => flash(error.message, true))
+  }
+
+  async function publishPublicData() {
+    if (publishing) return
+    setPublishing(true)
+    setPublication(null)
+    try {
+      await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
+      setPublication({ at: Date.now(), text: 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
+    } catch (error) {
+      setPublication({ error: true, text: `Publication failed: ${error.message} Your saved changes remain intact; retry publishing.` })
+    } finally { setPublishing(false) }
   }
 
   async function downloadQR(eventId) {
@@ -228,79 +238,43 @@ export default function AdminDashboard() {
       })
       if (!response.ok) throw new Error('Could not download the event QR.')
       const url = URL.createObjectURL(await response.blob())
-      try {
-        const link = document.createElement('a')
-        link.href = url
-        link.download = `${eventId}-qr.svg`
-        link.click()
-      } finally {
-        URL.revokeObjectURL(url)
-      }
-    } catch (error) {
-      flash(error.message, true)
-    }
-  }
-
-  async function submitEvent() {
-    // Phase 4.2.1 — P1: validate required fields before hitting the API so
-    // admins get a clear error instead of a database constraint error.
-    const required = { 'Event name': form.name, 'Date': form.date, 'Start time': form.start_time, 'End time': form.end_time, 'Description': form.description }
-    const missing = Object.entries(required).filter(([, v]) => !v?.trim()).map(([k]) => k)
-    if (missing.length) { flash(`Please fill in: ${missing.join(', ')}`, true); return }
-    if (form.start_time >= form.end_time) { flash('End time must be after start time on the same day.', true); return }
-    setSubmitting(true)
-    try {
-      const payload = {
-        ...form,
-        photo_urls: form.photo_urls
-          ? form.photo_urls.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10)
-          : [],
-        building:     form.building     || null,
-        room_number:  form.room_number  || null,
-        floor:        form.floor        || null,
-        wing:         form.wing         || null,
-      }
-      const res = await adminFetch('/api/admin/events','POST',payload,token)
-      flash(`Submitted! ID: ${res.event_id}`); setForm(BLANK_FORM); setTab('events'); reload()
-    } catch(e) { flash(e.message,true) }
-    finally { setSubmitting(false) }
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${eventId}-qr.svg`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) { flash(error.message, true) }
   }
 
   if (checkingSession) {
     return (
-    <div className="admin-fullpage">
-      <div className="boot-gate-spinner" aria-hidden="true" />
-      <div style={{fontFamily:'var(--font-sans)',fontSize:'0.9rem',color:'var(--muted)'}}>Checking session…</div>
-    </div>
-  )}
+      <div className="admin-fullpage">
+        <div className="boot-gate-spinner" aria-hidden="true" />
+        <p>Checking session…</p>
+      </div>
+    )
+  }
 
   if (!authed) {
     return (
-    <form className="admin-fullpage staff-sign-in" onSubmit={event => { event.preventDefault(); login() }}>
-      <h1>Staff sign-in</h1>
-      {/* Task 3 — dark mode safe input */}
-      <input type="text" aria-label="Username" placeholder="Username" defaultValue="" autoComplete="username"
-        ref={usernameRef}
-        className="admin-input"
-        style={{...inputStyle, width:260}} />
-      <input type="password" aria-label="Access key" placeholder="Access key" defaultValue="" autoComplete="current-password"
-        ref={passwordRef}
-        className="admin-input"
-        style={{...inputStyle, width:260}} />
-      <button type="submit" className="staff-primary">Sign in</button>
-      {error && <div role="alert" style={{color:'var(--danger)',fontSize:'0.85rem'}}>{error}</div>}
-      {/* Priority 7 — recovery path for a profile stuck on a stale
-          service worker / cached bundle (see hardResetAndRetry above). */}
-      <button type="button" onClick={hardResetAndRetry}
-        style={{background:'transparent',border:'none',color:'var(--muted)',fontSize:'0.78rem',textDecoration:'underline',cursor:'pointer',marginTop:2}}>
-        Trouble logging in? Clear cached data &amp; retry
-      </button>
-    </form>
-  )}
+      <form className="staff-sign-in" onSubmit={login}>
+        <h1>Staff sign-in</h1>
+        {/* Uncontrolled on purpose: some Android autofill never updates React state. */}
+        <label className="staff-field">
+          <span>Username</span>
+          <input ref={usernameRef} className="staff-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} />
+        </label>
+        <label className="staff-field">
+          <span>Access key</span>
+          <input ref={passwordRef} className="staff-input" type="password" autoComplete="current-password" />
+        </label>
+        {signInError && <p className="staff-note" role="alert">{signInError}</p>}
+        <button type="submit" className="staff-button is-primary" disabled={signingIn}>{signingIn ? 'Signing in…' : 'Sign in'}</button>
+        <button type="button" className="staff-button is-link" onClick={hardResetAndRetry}>Trouble signing in? Clear saved data and reload</button>
+      </form>
+    )
+  }
 
-  // RBAC redesign — "one login page, role determines destination". Same
-  // login form above for both roles; once authed, a Fest Admin gets a
-  // completely separate, much simpler dashboard instead of anything below.
   if (role === 'festadmin') {
     return (
       <Suspense fallback={<div className="admin-fullpage"><div className="boot-gate-spinner" aria-hidden="true" /></div>}>
@@ -309,247 +283,123 @@ export default function AdminDashboard() {
     )
   }
 
+  const waiting = events.filter(event => event.status === 'pending').length
+  const needle = filter.trim().toLowerCase()
+  const shown = events.filter(event => !needle || `${event.name} ${event.department} ${event.location?.name} ${event.date}`.toLowerCase().includes(needle))
+
   return (
-    <div style={{height:'100%',overflow:'hidden',display:'flex',flexDirection:'column'}}>
-      <div className="staff-workspace-heading">
-        <div><h1>Campus administration</h1><p>Super Admin</p></div>
-        <button type="button" className="staff-sign-out" onClick={logout}>Sign out</button>
-      </div>
-      <nav className="staff-tabs" aria-label="Admin sections">
-        {[['events',`Events (${events.length})`],['roads','Road Closures'],['analytics','Analytics'],['festadmins','Manage Fest Admins'],['devtools','Dev Tools'],['account','Account Settings'],['app','App Settings'],['add','Add Event']].map(([t,label])=>(
-          <button key={t} type="button" onClick={()=>setTab(t)} aria-pressed={tab === t}>
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="staff-publish-row">
-        <button type="button" className="staff-primary" onClick={publishPublicData} disabled={publishing}>
-          {publishing ? 'Publishing…' : 'Publish public data'}
-        </button>
-        {msg   && <span style={{fontSize:'0.8rem',color:'#2E9E5B',alignSelf:'center'}}>{msg}</span>}
-        {error && <span style={{fontSize:'0.8rem',color:'#D7263D',alignSelf:'center'}}>{error}</span>}
-      </div>
-
-      {publication && (
-        <div role={publication.error ? 'alert' : 'status'}
-          style={{padding:'10px 16px',borderBottom:'1px solid var(--line)',fontSize:'0.82rem',color:'var(--ink)',flexShrink:0}}>
-          {publication.text}
-        </div>
-      )}
-
-      {tab==='app' && <Suspense fallback={null}><AppSettings token={token} /></Suspense>}
-
-      {/* Events list */}
-      {tab==='events' && (
-        <div className="staff-event-list">
-          {events.length===0 && <div className="state-message">No events yet.</div>}
-          {events.map(e=>(
-            <div key={e.id} className="staff-event-row">
-              <div style={{display:'flex',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
-                <span style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.97rem',flex:1,color:'var(--ink)'}}>{e.name}</span>
-                <span style={{fontSize:'0.7rem',fontWeight:700,padding:'3px 10px',borderRadius:999,
-                  background:STATUS_COLOR[e.status]+'22',color:STATUS_COLOR[e.status],
-                  border:`1px solid ${STATUS_COLOR[e.status]}`,textTransform:'uppercase',letterSpacing:'0.06em'}}>
-                  {STATUS_LABEL[e.status] || e.status}
-                </span>
-              </div>
-              <div style={{fontSize:'0.78rem',color:'var(--muted)',marginTop:4}}>
-                {e.fest} · {e.location ? (LOCATION_DISPLAY_NAMES[e.location.id] || e.location.name) : (LOCATION_DISPLAY_NAMES[e.location_id] || e.location_id)} · {e.date} {e.start_time}–{e.end_time}
-              </div>
-              {/* RBAC redesign — who submitted it and who last reviewed it */}
-              {(e.submitted_by || e.reviewed_by) && (
-                <div style={{fontSize:'0.72rem',color:'var(--muted)',marginTop:4}}>
-                  {e.submitted_by && <>Submitted by <strong>{e.submitted_by}</strong></>}
-                  {e.submitted_by && e.reviewed_by && ' · '}
-                  {e.reviewed_by && <>Reviewed by <strong>{e.reviewed_by}</strong></>}
-                </div>
-              )}
-              {e.review_notes && (
-                <div style={{fontSize:'0.78rem',color: e.status==='rejected' ? '#D7263D' : 'var(--ink)', marginTop:4}}>
-                  {e.status==='needs_changes' ? 'Requested changes: ' : e.status==='rejected' ? 'Reason: ' : 'Note: '}{e.review_notes}
-                </div>
-              )}
-              <div style={{display:'flex',gap:8,marginTop:10,flexWrap:'wrap'}}>
-                {e.status!=='verified' && (
-                  <button onClick={()=>action(`/api/admin/events/${e.id}/verify`)}
-                    style={{...pill,background:'#2E9E5B',color:'#fff'}}>✓ Approve</button>
-                )}
-                <button onClick={()=>{
-                    const reason = window.prompt('Reason for rejecting?', '')
-                    if (reason===null) return   // cancelled
-                    action(`/api/admin/events/${e.id}/reject?reason=${encodeURIComponent(reason)}`)
-                  }}
-                  style={{...pill,background:'#E03E52',color:'#fff'}}>✗ Reject</button>
-                <button onClick={()=>{
-                    const notes = window.prompt('What needs to change?', '')
-                    if (notes===null) return   // cancelled
-                    if (!notes.trim()) { flash('Add a note explaining what needs to change.', true); return }
-                    action(`/api/admin/events/${e.id}/request-changes?notes=${encodeURIComponent(notes)}`)
-                  }}
-                  style={{...pill,background:'#B8860B',color:'#fff'}}>↩ Request Changes</button>
-                <button onClick={()=>{ if(window.confirm('Delete permanently?')) action(`/api/admin/events/${e.id}`,'DELETE') }}
-                  style={{...pill,background:'transparent',border:'1px solid var(--line)',color:'var(--ink)'}}>Delete</button>
-                <a href={`/event/${e.id}`} target="_blank" rel="noreferrer"
-                  style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>Preview →</a>
-                <button onClick={() => downloadQR(e.id)}
-                  style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>QR ↓</button>
-              </div>
-              <div style={{marginTop:8,fontSize:'0.72rem',color:'var(--muted)',overflowWrap:'anywhere'}}>
-                Poster file: <code>{`/posters/${e.id}-1.webp`}</code>
-              </div>
+    <>
+      <Board title="Campus administration" role="Super Admin" onLogout={logout}>
+        <ReleaseRoute savedAt={savedAt} publication={publication} publishing={publishing} onPublish={publishPublicData} />
+      </Board>
+      <div className="staff-workspace" ref={workspaceRef}>
+        <nav className="staff-nav" aria-label="Admin sections">
+          {SECTIONS.map(([group, items]) => (
+            <div key={group}>
+              <p>{group}</p>
+              {items.map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={tab === id} onClick={() => openSection(id)}>
+                  {label}
+                  {id === 'events' && waiting > 0 && <span className="staff-count" title="Waiting for approval">{waiting}</span>}
+                </button>
+              ))}
             </div>
           ))}
-        </div>
-      )}
+        </nav>
 
-      {/* Phase X — Analytics */}
-      {tab==='analytics' && (
-        <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading analytics…</div>}>
-          <AdminAnalytics token={token} />
-        </Suspense>
-      )}
+        <div className="staff-content">
+          {tab === 'events' && (
+            <section className="staff-panel is-wide">
+              <div className="staff-panel-head">
+                <h2>Events</h2>
+                {events.length > 8 && (
+                  <input className="staff-input" style={{ maxWidth: 280 }} type="search" aria-label="Find an event"
+                    placeholder="Find an event" value={filter} onChange={event => setFilter(event.target.value)} />
+                )}
+              </div>
+              {!events.length && <p className="staff-empty">No events yet. Add one here, or create a Fest Admin so a department can submit its own.</p>}
+              {events.length > 0 && !shown.length && <p className="staff-empty">No event matches “{filter}”.</p>}
+              {EVENT_GROUPS.map(([heading, statuses]) => {
+                const rows = shown.filter(event => statuses.includes(event.status)).sort(byStart)
+                return rows.length > 0 && (
+                  <div className="staff-group" key={heading}>
+                    <h3>{heading}</h3>
+                    {rows.map(event => (
+                      <EventRow key={event.id} event={event}>
+                        {event.created_by_username && (
+                          <p className="staff-quiet">
+                            Submitted by {event.created_by_username}
+                            {event.reviewed_by_username && `, reviewed by ${event.reviewed_by_username}`}
+                          </p>
+                        )}
+                        <p className="staff-quiet">Poster file: <code>{`/posters/${event.id}-1.webp`}</code></p>
+                        <div className="staff-actions">
+                          {event.status !== 'verified' && (
+                            <button type="button" className="staff-button is-primary" disabled={busy.includes(event.id)} onClick={() => review(event, 'verify')}>✓ Approve</button>
+                          )}
+                          <button type="button" className="staff-button" disabled={busy.includes(event.id)} onClick={() => requestChanges(event)}>Request changes</button>
+                          {event.status !== 'rejected' && (
+                            <button type="button" className="staff-button" disabled={busy.includes(event.id)} onClick={() => rejectEvent(event)}>Reject</button>
+                          )}
+                          <button type="button" className="staff-button" onClick={() => downloadQR(event.id)}>QR ↓</button>
+                          <a className="staff-button is-link" href={`/event/${event.id}`} target="_blank" rel="noreferrer">Open event page</a>
+                          <button type="button" className="staff-button is-link" disabled={busy.includes(event.id)} onClick={() => deleteEvent(event)}>Delete</button>
+                        </div>
+                      </EventRow>
+                    ))}
+                  </div>
+                )
+              })}
+            </section>
+          )}
 
-      {/* RBAC redesign — Manage Fest Admins */}
-      {tab==='festadmins' && (
-        <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading…</div>}>
-          <ManageFestAdmins token={token} flash={flash} />
-        </Suspense>
-      )}
+          {tab === 'roads' && (
+            <section className="staff-panel">
+              <h2>Roads</h2>
+              <p className="staff-lede">Toggle road segments on/off. Visitors&apos; directions change after you publish and deploy. Navigation needs an open route.</p>
+              {roadError && (
+                <div className="staff-note" role="alert">
+                  Road status unavailable. Shown roads may be out of date.
+                  <div className="staff-actions"><button type="button" className="staff-button" onClick={reloadSegments}>Retry road status</button></div>
+                </div>
+              )}
+              <div className="staff-group">
+                {segments.map(segment => (
+                  <div className="staff-row" key={segment.id}>
+                    <div>
+                      <strong>{segment.name}</strong>{' '}
+                      <span className="staff-tag" data-tone={segment.closed ? 'stop' : 'ok'}>{segment.closed ? 'Closed' : 'Open'}</span>
+                      <p>{segment.closed ? 'Directions avoid this road. Some places may be unreachable.' : segment.description}</p>
+                    </div>
+                    <button type="button" className={`staff-button ${segment.closed ? '' : 'is-danger'}`}
+                      disabled={roadError || busy.includes(segment.id)} aria-label={`${segment.closed ? 'Reopen' : 'Close'} ${segment.name}`}
+                      onClick={() => toggleSegment(segment)}>
+                      {segment.closed ? 'Reopen' : 'Close'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
-      {/* Production audit Part 8 — Account Settings */}
-      {tab==='account' && (
-        <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading…</div>}>
-          <AccountSettings token={token} currentUsername={username} onLogout={logout} flash={flash}
-            onUsernameChanged={(u)=>setUsername(u)} />
-        </Suspense>
-      )}
+          {tab === 'add' && (
+            <EventForm title="Add New Event" submitLabel="Save event for approval" busyLabel="Saving…" onSave={addEvent}
+              posterHint="Posters and photos are added as files in the app release, after the event is saved." />
+          )}
 
-      {/* Production audit — Dev Tools panel */}
-      {tab==='devtools' && (
-        <div style={{flex:1,minHeight:0,overflow:'hidden',display:'flex',flexDirection:'column'}}>
-          <Suspense fallback={<div className="state-message" style={{padding:16}}>Loading…</div>}>
-            <DevTools token={token} />
+          <Suspense fallback={<p className="staff-empty">Loading…</p>}>
+            {tab === 'app' && <AppSettings token={token} onSaved={markSaved} />}
+            {tab === 'analytics' && <AdminAnalytics token={token} />}
+            {tab === 'festadmins' && <ManageFestAdmins token={token} flash={flash} />}
+            {tab === 'account' && (
+              <AccountSettings token={token} currentUsername={username} onLogout={logout} flash={flash} onUsernameChanged={setUsername} />
+            )}
+            {tab === 'devtools' && <DevTools token={token} />}
           </Suspense>
         </div>
-      )}
-
-      {/* Road closures */}
-      {tab==='roads' && (
-        <div style={{flex:1,overflowY:'auto',padding:'14px 16px',display:'flex',flexDirection:'column',gap:10}}>
-          <div style={{fontFamily:'var(--font-sans)',fontSize:'0.82rem',color:'var(--muted)',marginBottom:4}}>
-            Toggle road segments on/off. Publish and deploy changes to update visitor directions. Navigation needs an open route.
-          </div>
-          {roadError && <div role="alert">
-            Road status unavailable. Shown roads may be out of date.
-            <button type="button" onClick={reloadSegments}>Retry road status</button>
-          </div>}
-          {segments.map(seg=>(
-            <div key={seg.id} style={{background:'var(--surface)',borderRadius:14,padding:'14px 18px',boxShadow:'var(--shadow-md)',
-              borderLeft:`4px solid ${seg.closed?'#D7263D':'#2E9E5B'}`}}>
-              <div style={{display:'flex',alignItems:'center',gap:12}}>
-                <div style={{flex:1}}>
-                  <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.92rem',color:'var(--ink)'}}>{seg.name}</div>
-                  <div style={{fontSize:'0.78rem',color:'var(--muted)',marginTop:2}}>{seg.description}</div>
-                </div>
-                <button disabled={roadError} onClick={()=>toggleSegment(seg)}
-                  style={{...pill,
-                    background: seg.closed ? '#2E9E5B' : '#D7263D',
-                    color:'#fff', flexShrink:0}}>
-                  {seg.closed ? '✓ Reopen' : '⚠ Close'}
-                </button>
-              </div>
-              {seg.closed && (
-                <div style={{marginTop:8,fontSize:'0.75rem',color:'#D7263D',fontWeight:600}}>
-                  🚧 CLOSED — some destinations may be unreachable
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Add event form */}
-      {tab==='add' && (
-        <div style={{flex:1,overflowY:'auto',padding:'16px',maxWidth:540}}>
-          <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'1.1rem',marginBottom:14,color:'var(--ink)'}}>Add New Event</div>
-
-          {/* Task 3 — all inputs use theme-aware inputStyle */}
-          {[['name','Event name *','text'],['fest','Fest (Invente / Instincts) *','text'],
-            ['department','Organising department *','text'],
-            ['organizer','Organiser / club name','text'],
-            ['category','Category (Workshop / Competition / Performance / Exhibition)','text'],
-            ['date','Date *','date'],
-            ['start_time','Start time *','time'],['end_time','End time *','time']].map(([key,label,type])=>(
-            <div key={key} style={{marginBottom:12}}>
-              <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>{label}</label>
-              <input type={type} value={form[key]} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))}
-                style={inputStyle} />
-            </div>
-          ))}
-
-          <div style={{marginBottom:12}}>
-            <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>Venue *</label>
-            <select value={form.location_id} onChange={e=>setForm(f=>({...f,location_id:e.target.value}))}
-              style={selectStyle}>
-              {LOCATION_IDS.map(id=><option key={id} value={id}>{LOCATION_DISPLAY_NAMES[id] || id}</option>)}
-            </select>
-          </div>
-
-          <div style={{marginBottom:12}}>
-            <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>Description *</label>
-            <textarea rows={4} value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))}
-              style={textareaStyle} />
-          </div>
-
-          <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>
-            Contact & links (optional)
-          </div>
-          {[
-            ['contact_info','Contact info (email / phone)','text'],
-            ['registration_link','Registration link (URL)','url'],
-          ].map(([key,label,type])=>(
-            <div key={key} style={{marginBottom:12}}>
-              <label style={{fontSize:'0.75rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>{label}</label>
-              <input type={type} value={form[key]} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))}
-                placeholder={type==='url'?'https://…':''}
-                style={inputStyle} />
-            </div>
-          ))}
-          <div style={{fontSize:'0.72rem',color:'var(--muted)',marginBottom:12}}>
-            Posters and photos are added as files in the app release, after the event is saved.
-          </div>
-
-          <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.85rem',marginBottom:10,marginTop:4,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.05em'}}>
-            📍 Venue Details (Room / Floor / Wing)
-          </div>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
-            {[
-              ['building','Building (e.g. EEE Block)'],
-              ['room_number','Room No. (e.g. EEE-302)'],
-              ['floor','Floor (e.g. 3rd Floor)'],
-              ['wing','Wing (e.g. Left Wing)'],
-            ].map(([key,label])=>(
-              <div key={key}>
-                <label style={{fontSize:'0.72rem',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted)',display:'block',marginBottom:4}}>{label}</label>
-                <input type="text" value={form[key]} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))}
-                  style={{...inputStyle,fontSize:'0.88rem'}} />
-              </div>
-            ))}
-          </div>
-
-          <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:18}}>
-            <input type="checkbox" id="ext" checked={form.open_to_external}
-              onChange={e=>setForm(f=>({...f,open_to_external:e.target.checked}))}
-              style={{accentColor:'var(--brand)',width:16,height:16}} />
-            <label htmlFor="ext" style={{fontSize:'0.88rem',color:'var(--ink)'}}>Open to external/visiting colleges</label>
-          </div>
-
-          <button onClick={submitEvent} disabled={submitting}
-            style={{width:'100%',padding:'13px',borderRadius:999,background:'var(--brand)',fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.95rem',color:'#fff',cursor:'pointer'}}>
-            {submitting ? 'Submitting…' : 'Submit Event (pending verification)'}
-          </button>
-        </div>
-      )}
-    </div>
+      </div>
+      {dialog}
+      {toast}
+    </>
   )
 }

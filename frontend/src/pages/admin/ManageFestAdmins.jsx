@@ -1,14 +1,8 @@
-/**
- * ManageFestAdmins.jsx — RBAC redesign.
- *
- * Lazy-loaded from AdminDashboard.jsx, Super Admin only (the tab that
- * renders this is never even shown to a Fest Admin — see AdminDashboard's
- * role branch). Create / list / disable / enable / reset-password / delete
- * Fest Admin accounts, plus a lightweight audit log view underneath.
- */
 import { useEffect, useState } from 'react'
-import { adminFetch, inputStyle, pill } from './adminShared'
+import { adminFetch } from './adminShared'
+import { useAsk } from '../../admin/feedback'
 
+// Unknown actions are shown by their raw name.
 const ACTION_LABEL = {
   fest_admin_created: 'Fest Admin created',
   fest_admin_deleted: 'Fest Admin deleted',
@@ -21,13 +15,23 @@ const ACTION_LABEL = {
   fest_needs_changes: 'Fest schedule sent back for changes',
   fest_updated: 'Fest schedule edited',
   fest_deleted: 'Fest schedule deleted',
+  login: 'Signed in',
+  publish: 'Published public data',
+  menu_upload: 'Menu uploaded',
+  menu_delete: 'Menu deleted',
+  image_upload: 'Event image uploaded',
+  image_delete: 'Event image deleted',
+  schedule_on: 'Schedule turned on',
+  schedule_off: 'Schedule turned off',
+  road_open: 'Road reopened',
+  road_close: 'Road closed',
+  account_updated: 'Account changed',
+  logout: 'Signed out',
 }
 
-// Shown once, right after creating an account or resetting a password —
-// Only the digest is stored, so a freshly generated access key is shown
-// again after this. copy-to-clipboard is a plain best-effort convenience;
-// falls back silently to "just select the text" on browsers/contexts
-// without Clipboard API access (e.g. non-HTTPS).
+// Shown once after creating an account or replacing a key. Only a digest is
+// stored, so the key cannot be shown again. Copying is best effort: without
+// clipboard access the key is still selectable.
 function GeneratedCredentialPanel({ username, password, onDismiss }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
@@ -35,23 +39,17 @@ function GeneratedCredentialPanel({ username, password, onDismiss }) {
       await navigator.clipboard.writeText(password)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch { /* clipboard unavailable — text is still selectable below */ }
+    } catch { /* clipboard unavailable, the text is still selectable */ }
   }
   return (
-    <div style={{background:'#2E9E5B18',border:'1px solid #2E9E5B',borderRadius:12,padding:'14px 16px',marginBottom:14}}>
-      <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.88rem',color:'var(--ink)',marginBottom:6}}>
-        Save these credentials now. The access key is shown once.
+    <div className="staff-note" role="status">
+      <p>Save these credentials now. The access key is shown once.</p>
+      <p>Username: <strong>{username}</strong></p>
+      <p>Access key: <code className="staff-key">{password}</code></p>
+      <div className="staff-actions">
+        <button type="button" className="staff-button" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</button>
+        <button type="button" className="staff-button is-primary" onClick={onDismiss}>I have saved it</button>
       </div>
-      <div style={{fontFamily:'monospace',fontSize:'0.88rem',color:'var(--ink)',marginBottom:2}}>Username: <strong>{username}</strong></div>
-      <div style={{fontFamily:'monospace',fontSize:'0.88rem',color:'var(--ink)',display:'flex',alignItems:'center',gap:8}}>
-        Access key: <strong style={{userSelect:'all',overflowWrap:'anywhere'}}>{password}</strong>
-        <button onClick={copy} style={{...pill,padding:'3px 10px',fontSize:'0.7rem',background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>
-          {copied ? '✓ Copied' : 'Copy'}
-        </button>
-      </div>
-      <button onClick={onDismiss} style={{...pill,marginTop:10,padding:'4px 12px',fontSize:'0.74rem',background:'transparent',border:'1px solid var(--line)',color:'var(--muted)'}}>
-        Done, I've saved it
-      </button>
     </div>
   )
 }
@@ -62,10 +60,12 @@ export default function ManageFestAdmins({ token, flash }) {
   const [error, setError] = useState(null)
   const [newUsername, setNewUsername] = useState('')
   const [creating, setCreating] = useState(false)
-  const [reveal, setReveal] = useState(null)  // {username, password} shown once after create/reset
+  const [busyId, setBusyId] = useState(null)
+  const [reveal, setReveal] = useState(null)  // {username, password}, shown once
   const [showAudit, setShowAudit] = useState(false)
   const [audit, setAudit] = useState([])
   const [auditLoading, setAuditLoading] = useState(false)
+  const [ask, dialog] = useAsk()
 
   function load() {
     setLoading(true); setError(null)
@@ -84,7 +84,8 @@ export default function ManageFestAdmins({ token, flash }) {
       .finally(() => setAuditLoading(false))
   }
 
-  async function createAdmin() {
+  async function createAdmin(event) {
+    event.preventDefault()
     const username = newUsername.trim()
     if (!username) { flash?.('Enter a username.', true); return }
     setCreating(true)
@@ -100,121 +101,133 @@ export default function ManageFestAdmins({ token, flash }) {
   }
 
   async function toggleDisabled(a) {
+    if (!a.disabled) {
+      const answer = await ask({
+        title: `Disable ${a.username}?`,
+        body: 'They will not be able to sign in until you enable the account again.',
+        confirm: 'Disable', danger: true,
+      })
+      if (answer === null) return
+    }
     const path = a.disabled ? `/api/admin/fest-admins/${a.id}/enable` : `/api/admin/fest-admins/${a.id}/disable`
+    setBusyId(a.id)
     try {
       const res = await adminFetch(path, 'PATCH', null, token)
       flash?.(res.message); load()
     } catch (e) { flash?.(e.message, true) }
+    finally { setBusyId(null) }
   }
 
   async function resetPassword(a) {
-    if (!window.confirm(`Replace the access key for '${a.username}' and end their active sessions?`)) return
+    const answer = await ask({
+      title: `Replace the access key for ${a.username}?`,
+      body: 'Their current sessions end and the old key stops working.',
+      confirm: 'Replace key', danger: true,
+    })
+    if (answer === null) return
+    setBusyId(a.id)
     try {
       const res = await adminFetch(`/api/admin/fest-admins/${a.id}/reset-password`, 'POST',
         {}, token)
       flash?.(res.message)
       if (res.generated_password) setReveal({ username: a.username, password: res.generated_password })
     } catch (e) { flash?.(e.message, true) }
+    finally { setBusyId(null) }
   }
 
   async function deleteAdmin(a) {
-    if (!window.confirm(`Delete Fest Admin '${a.username}'? Their past submissions stay on the schedule (just no longer attributed to them). This can't be undone.`)) return
+    const answer = await ask({
+      title: `Delete ${a.username}?`,
+      body: "Their past submissions stay on the schedule, but are no longer linked to them. This can't be undone.",
+      confirm: 'Delete', danger: true,
+    })
+    if (answer === null) return
+    setBusyId(a.id)
     try {
       const res = await adminFetch(`/api/admin/fest-admins/${a.id}`, 'DELETE', null, token)
       flash?.(res.message); load()
     } catch (e) { flash?.(e.message, true) }
+    finally { setBusyId(null) }
   }
 
   return (
-    <div style={{flex:1,overflowY:'auto',padding:'16px',maxWidth:640}}>
-      <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'1.05rem',marginBottom:6,color:'var(--ink)'}}>
-        Manage Fest Admins
-      </div>
-      <div style={{fontSize:'0.8rem',color:'var(--muted)',marginBottom:16,lineHeight:1.5}}>
-        Fest Admins can only submit and edit their own fest schedule entries — nothing else (no analytics, road closures, menus, or other admins). Each submission needs your approval before it goes public.
-      </div>
+    <section className="staff-panel">
+      <h2>Fest Admins</h2>
+      <p className="staff-lede">Fest Admins can submit and edit only their own events. You approve each one before visitors see it.</p>
 
       {reveal && (
         <GeneratedCredentialPanel username={reveal.username} password={reveal.password} onDismiss={() => setReveal(null)} />
       )}
 
-      {/* Create new */}
-      <div style={{background:'var(--surface)',borderRadius:14,padding:'14px 16px',boxShadow:'var(--shadow-md)',marginBottom:18}}>
-        <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.88rem',marginBottom:10,color:'var(--ink)'}}>+ Create Fest Admin</div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}}>
-          <input type="text" placeholder="Username (e.g. cse-coordinator)" value={newUsername}
-            onChange={e=>setNewUsername(e.target.value)} style={{...inputStyle,flex:'1 1 200px'}} />
+      <form className="staff-group" onSubmit={createAdmin}>
+        <h3>Add a Fest Admin</h3>
+        <label className="staff-field">
+          <span>Username</span>
+          <input className="staff-input" type="text" placeholder="cse-coordinator" value={newUsername}
+            onChange={e => setNewUsername(e.target.value)} />
+        </label>
+        <div className="staff-actions">
+          <button type="submit" className="staff-button is-primary" disabled={creating}>
+            {creating ? 'Creating…' : 'Create'}
+          </button>
         </div>
-        <button onClick={createAdmin} disabled={creating}
-          style={{...pill,background:'var(--brand)',color:'#fff',padding:'9px 20px'}}>
-          {creating ? 'Creating…' : 'Create'}
+      </form>
+
+      {loading && <p className="staff-empty">Loading…</p>}
+      {error && <p className="staff-note" role="alert">{error}</p>}
+      {!loading && admins.length === 0 && <p className="staff-empty">No Fest Admins yet. Add one above.</p>}
+
+      {admins.map(a => (
+        <div key={a.id} className="staff-row">
+          <div>
+            <strong>{a.username}</strong>{' '}
+            <span className="staff-tag" data-tone={a.disabled ? 'stop' : 'ok'}>{a.disabled ? 'Disabled' : 'Active'}</span>
+            <p>
+              Created by {a.created_by_username || 'unknown'}{a.created_at ? ` on ${new Date(a.created_at).toLocaleDateString()}` : ''}
+              {a.last_login_at && <>, last signed in {new Date(a.last_login_at).toLocaleString()}</>}
+            </p>
+          </div>
+          <div className="staff-actions">
+            <button type="button" className="staff-button" disabled={busyId === a.id} onClick={() => toggleDisabled(a)}>
+              {a.disabled ? 'Enable' : 'Disable'}
+            </button>
+            <button type="button" className="staff-button" disabled={busyId === a.id} onClick={() => resetPassword(a)}>
+              Replace access key
+            </button>
+            <button type="button" className="staff-button is-danger" disabled={busyId === a.id} onClick={() => deleteAdmin(a)}>
+              Delete
+            </button>
+          </div>
+        </div>
+      ))}
+
+      <div className="staff-actions">
+        <button type="button" className="staff-button" aria-expanded={showAudit}
+          onClick={() => { setShowAudit(s => !s); if (!showAudit && audit.length === 0) loadAudit() }}>
+          {showAudit ? 'Hide activity log' : 'Show activity log'}
         </button>
       </div>
-
-      {loading && <div className="state-message">Loading…</div>}
-      {error && <div style={{color:'#D7263D',fontSize:'0.85rem',marginBottom:12}}>{error}</div>}
-
-      {!loading && admins.length===0 && <div className="state-message">No Fest Admins yet — create one above.</div>}
-
-      <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:24}}>
-        {admins.map(a => (
-          <div key={a.id} style={{background:'var(--surface)',borderRadius:14,padding:'12px 16px',boxShadow:'var(--shadow-md)'}}>
-            <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-              <span style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.92rem',flex:1,color:'var(--ink)'}}>{a.username}</span>
-              <span style={{fontSize:'0.68rem',fontWeight:700,padding:'3px 10px',borderRadius:999,
-                background: a.disabled ? '#D7263D22' : '#2E9E5B22',
-                color: a.disabled ? '#D7263D' : '#2E9E5B',
-                border: `1px solid ${a.disabled ? '#D7263D' : '#2E9E5B'}`,
-                textTransform:'uppercase',letterSpacing:'0.06em'}}>
-                {a.disabled ? 'Disabled' : 'Active'}
-              </span>
-            </div>
-            <div style={{fontSize:'0.74rem',color:'var(--muted)',marginTop:4}}>
-              Created by {a.created_by_username || 'unknown'} · {a.created_at ? new Date(a.created_at).toLocaleDateString() : ''}
-              {a.last_login_at && <> · last login {new Date(a.last_login_at).toLocaleString()}</>}
-            </div>
-            <div style={{display:'flex',gap:8,marginTop:10,flexWrap:'wrap'}}>
-              <button onClick={()=>toggleDisabled(a)}
-                style={{...pill, background: a.disabled ? '#2E9E5B' : '#E07414', color:'#fff'}}>
-                {a.disabled ? '✓ Enable' : '⛔ Disable'}
-              </button>
-              <button onClick={()=>resetPassword(a)}
-                style={{...pill,background:'var(--canvas)',border:'1px solid var(--line)',color:'var(--ink)'}}>
-                Replace access key
-              </button>
-              <button onClick={()=>deleteAdmin(a)}
-                style={{...pill,background:'transparent',border:'1px solid #D7263D',color:'#D7263D'}}>
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Audit log */}
-      <button onClick={()=>{ setShowAudit(s=>!s); if (!showAudit && audit.length===0) loadAudit() }}
-        style={{...pill,background:'transparent',border:'1px solid var(--line)',color:'var(--ink)',marginBottom:10}}>
-        {showAudit ? '▲ Hide Audit Log' : '▼ Show Audit Log'}
-      </button>
       {showAudit && (
-        <div style={{background:'var(--surface)',borderRadius:14,padding:'12px 16px',boxShadow:'var(--shadow-md)'}}>
-          {auditLoading && <div className="state-message">Loading…</div>}
-          {!auditLoading && audit.length===0 && <div className="state-message">No actions logged yet.</div>}
-          <div style={{display:'flex',flexDirection:'column',gap:8,maxHeight:360,overflowY:'auto'}}>
-            {audit.map(entry => (
-              <div key={entry.id} style={{fontSize:'0.78rem',color:'var(--ink)',borderBottom:'1px solid var(--line)',paddingBottom:8}}>
+        <div className="staff-group">
+          <h3>Activity log</h3>
+          {auditLoading && <p className="staff-empty">Loading…</p>}
+          {!auditLoading && audit.length === 0 && <p className="staff-empty">Nothing logged yet.</p>}
+          {audit.map(entry => (
+            <div key={entry.id} className="staff-row">
+              <div>
                 <strong>{ACTION_LABEL[entry.action] || entry.action}</strong> by {entry.actor_username}
-                {entry.target_id && <> · {entry.target_type} <code style={{fontSize:'0.72rem'}}>{entry.target_id}</code></>}
-                <div style={{color:'var(--muted)',fontSize:'0.72rem',marginTop:2}}>
+                {entry.target_id && <>, {entry.target_type} <code>{entry.target_id}</code></>}
+                <p>
                   {entry.created_at ? new Date(entry.created_at).toLocaleString() : ''}
-                  {entry.details?.reason && <> · reason: {entry.details.reason}</>}
-                  {entry.details?.notes && <> · notes: {entry.details.notes}</>}
-                </div>
+                  {entry.details?.reason && <>, reason: {entry.details.reason}</>}
+                  {entry.details?.notes && <>, notes: {entry.details.notes}</>}
+                </p>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       )}
-    </div>
+      {dialog}
+    </section>
   )
 }

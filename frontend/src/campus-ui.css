@@ -179,7 +179,6 @@ html.app-navmode .install-banner { display: none; }
   backdrop-filter: none;
   transition: background-color .15s ease, color .15s ease;
 }
-.visitor-shell .chip-dot { display: none; }
 .visitor-shell .chip.active { background: var(--brand-soft); color: var(--brand); }
 .visitor-shell .search-overlay > :is(.status-bar, .closure-banner, .guidance-banner, .location-permission-banner) {
   position: static;
@@ -203,7 +202,6 @@ html.app-navmode .install-banner { display: none; }
   color: var(--brand);
   min-height: 44px;
 }
-.visitor-shell .results-sheet .route-preview-close { min-height: 44px; min-width: 44px; }
 
 .visitor-shell:has(.route-preview-active) .app-header { display: none; }
 /* Use the saved basemap's ground color between loaded tiles and at its edge. */
@@ -421,9 +419,6 @@ html.app-navmode .install-banner { display: none; }
 }
 .visitor-shell .event-card-title { font-size: 1rem; color: var(--ink); letter-spacing: 0; text-transform: none; }
 .visitor-shell .event-nav-btn { min-height: 44px; border-radius: 24px; }
-.visitor-shell .event-banner:not(.has-poster) { background: var(--surface); height: auto; padding-top: 18px; }
-.visitor-shell .event-banner:not(.has-poster) .event-title-large { color: var(--ink); }
-.visitor-shell .event-banner:not(.has-poster) :is(.event-banner-meta-row, .event-category-tag) { color: var(--muted); }
 .visitor-shell .event-fest-tag, .visitor-shell .event-category-tag { text-transform: none; letter-spacing: 0; }
 
 @media (max-width: 350px) {

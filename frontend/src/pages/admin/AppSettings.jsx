@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { adminFetch } from './adminShared'
 
-export default function AppSettings({ token }) {
+export default function AppSettings({ token, onSaved }) {
   const [enabled, setEnabled] = useState(null)
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState(null)
@@ -22,6 +22,7 @@ export default function AppSettings({ token }) {
     try {
       const res = await adminFetch('/api/admin/schedule/' + (enabled ? 'off' : 'on'), 'PATCH', null, token)
       setEnabled(res.schedule_enabled)
+      onSaved()
       setNote({ text: 'Saved. Visitors see this after you click Publish public data, then export and deploy the snapshot.' })
     } catch (error) {
       setNote({ error: true, text: error.message })
@@ -29,17 +30,19 @@ export default function AppSettings({ token }) {
   }
 
   return (
-    <section className="staff-settings" aria-labelledby="app-settings-title">
+    <section className="staff-panel" aria-labelledby="app-settings-title">
       <h2 id="app-settings-title">Events schedule</h2>
-      <p>
+      <p className="staff-lede">
         {enabled === null ? 'Checking the saved setting…'
           : enabled ? 'On. Visitors see the Schedule button, event pages and event answers in Ask Campus.'
             : 'Off. Visitors see no schedule, event pages or event answers. Old event links and QR codes open the map.'}
       </p>
-      <button type="button" className="staff-primary" onClick={toggle} disabled={enabled === null || saving}>
-        {saving ? 'Saving…' : enabled === false ? 'Turn schedule on' : 'Turn schedule off'}
-      </button>
-      {note && <p role={note.error ? 'alert' : 'status'}>{note.text}</p>}
+      <div className="staff-actions">
+        <button type="button" className="staff-button is-primary" onClick={toggle} disabled={enabled === null || saving}>
+          {saving ? 'Saving…' : enabled === false ? 'Turn schedule on' : 'Turn schedule off'}
+        </button>
+      </div>
+      {note && <p className="staff-note" role={note.error ? 'alert' : 'status'}>{note.text}</p>}
     </section>
   )
 }

@@ -34,9 +34,10 @@ try {
   timers.clear(); timer.fn()
   await Promise.resolve(); await Promise.resolve()
   assert.equal(batches[0].events.length, 5)
-  for (let i = 0; i < 40; i++) client.track('navigation_start')
+  // 30 is the most the Worker accepts in one batch (worker/activity.js).
+  for (let i = 0; i < 30; i++) client.track('navigation_start')
   await Promise.resolve()
-  assert.equal(batches[1].events.length, 40)
+  assert.equal(batches[1].events.length, 30)
   assert.equal(timers.size, 0, 'Size flush cancels the old early timer')
   client.track('arrival')
   document.visibilityState = 'hidden'; visibility()
@@ -51,7 +52,7 @@ try {
   navigator.onLine = true; await client.flushQueuedOffline()
   assert.equal(persisted.length, 0)
   assert.equal(batches[3].events[0].event_type, 'search')
-  console.log('PASS: 60-second analytics batching; 40-event threshold; hide beacon success/rejection; offline persistence/replay; no events dropped.')
+  console.log('PASS: 60-second analytics batching; 30-event threshold; hide beacon success/rejection; offline persistence/replay; no events dropped.')
 } finally {
   globalThis.fetch = originals.fetch; globalThis.setTimeout = originals.setTimeout; globalThis.clearTimeout = originals.clearTimeout
   if (originals.document === undefined) delete globalThis.document; else globalThis.document = originals.document

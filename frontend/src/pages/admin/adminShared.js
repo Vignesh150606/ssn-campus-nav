@@ -58,7 +58,6 @@ export function decodeJwtPayload(token) {
 // RBAC redesign — status now has 4 states instead of 3. 'verified' is kept
 // as the internal/DB value for "Approved" (not renamed — see the schema
 // migration's comment for why), STATUS_LABEL is what the UI shows instead.
-export const STATUS_COLOR = { verified: '#2E9E5B', pending: '#E07414', rejected: '#D7263D', needs_changes: '#B8860B' }
 export const STATUS_LABEL = { verified: 'Approved', pending: 'Pending Review', rejected: 'Rejected', needs_changes: 'Needs Changes' }
 
 // Bundle the same venue catalog as the Worker, without a login-time fetch.
@@ -105,20 +104,11 @@ export const BLANK_EVENT_FORM = {
   building: '', room_number: '', floor: '', wing: '',
 }
 
-// Task 3 — theme-aware input style; uses CSS variables so it works in both light + dark mode
-export const inputStyle = {
-  width: '100%',
-  padding: '9px 12px',
-  borderRadius: 10,
-  border: '1px solid var(--line-strong)',
-  fontFamily: 'var(--font-sans)',
-  fontSize: '1rem', // 16px — iOS Safari auto-zooms on focus for any input below this
-  outline: 'none',
-  background: 'var(--canvas)',
-  color: 'var(--ink)',
-  boxSizing: 'border-box',
-}
+/** The body for a new event. Optional place details are null, not empty text. */
+export const eventPayload = form => ({
+  ...form, photo_urls: [],
+  building: form.building || null, room_number: form.room_number || null,
+  floor: form.floor || null, wing: form.wing || null,
+})
 
-export const textareaStyle = { ...inputStyle, resize: 'vertical' }
-export const selectStyle = { ...inputStyle, background: 'var(--surface)' }
-export const pill = { padding: '6px 14px', borderRadius: 999, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }
+export const byStart = (a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)

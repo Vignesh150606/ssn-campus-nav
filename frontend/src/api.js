@@ -121,8 +121,10 @@ export async function getRoute(fromId, toId, meta = {}) {
   return _clientRoute(m, local)
 }
 
-/** Synchronous, client-mode-only equivalent of getRouteFromCoords. Throws on
- *  failure. Used by LocationProvider's reroute so the new route is applied in
+/** A route from a live GPS coordinate, computed synchronously. Throws on failure.
+ *  `accuracyM` is the fix's own accuracy; `preferNodeId` is the node the current
+ *  route was last snapped to, passed back so reroutes do not flip between paths.
+ *  Used by LocationProvider's reroute so the new route is applied in
  *  the same tick it's computed — there is no in-flight request to go stale. */
 export function getRouteFromCoordsSync(lat, lng, toId, accuracyM, preferNodeId, meta = {}) {
   // GPS reroutes apply within the same tick, using the latest subscribed road
@@ -131,26 +133,6 @@ export function getRouteFromCoordsSync(lat, lng, toId, accuracyM, preferNodeId, 
     { ...meta, toId, fromLat: lat, fromLng: lng, fromGps: true, accuracyM },
     () => routeFromCoordsSync(lat, lng, toId, accuracyM, preferNodeId)
   )
-}
-
-/** Same as getRoute, but starting from a live GPS coordinate instead of a
- *  named location — used to recalculate a route once the user has drifted
- *  off the original path.
- *
- *  `accuracyM` is the fix's own reported accuracy and `preferNodeId` the node
- *  the in-progress route was last snapped to (this call's response returns
- *  `snapped_to`; live reroutes hold onto it and pass it back next time).
- *  Both are applied identically by the on-device router and by the backend
- *  — see utils/router.py _nearest_node's docstring for what they guard
- *  against (the CSE-Annexure shortcut bug and branch flip-flopping).
- *
- *  `meta.isReroute`, when true, tags this as an automatic on-route
- *  recalculation for analytics only. */
-export async function getRouteFromCoords(lat, lng, toId, accuracyM, preferNodeId, meta = {}) {
-  const m = { ...meta, toId, fromLat: lat, fromLng: lng, fromGps: true, accuracyM }
-  const local = () => routeFromCoordsSync(lat, lng, toId, accuracyM, preferNodeId)
-  await prepareClientRouting()
-  return _clientRoute(m, local)
 }
 
 /** Road segments (with open/closed state). Besides the route preview panel's

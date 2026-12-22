@@ -68,8 +68,8 @@ export function clearRerouteLog() {
   try { localStorage.removeItem(REROUTE_LOG_KEY) } catch { /* ignore */ }
 }
 
-// Always-available console helpers, independent of any dev-mode gate.
-if (typeof window !== 'undefined') {
+// Console helpers for a field test.
+if (typeof window !== 'undefined' && debugOn()) {
   window.__rerouteLog = () => { const log = getRerouteLog(); console.log(log); return log }
   window.__clearRerouteLog = clearRerouteLog
 }

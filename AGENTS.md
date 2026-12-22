@@ -55,6 +55,8 @@ Python graph tools, from the repo root: `python3 backend/scripts/bake_static_dat
 
 ### Checks
 
+`npm.cmd run check` (from `frontend/`, after the gate setup below) builds and runs everything listed here except full parity, in about four minutes. `npm.cmd run check -- admin` runs only the checks whose name matches.
+
 Before every commit that touches code:
 
 1. Repo root: `python3 backend/scripts/route_quality_test.py 200` (expect 400/400).

@@ -122,15 +122,6 @@ export async function idbGetAllEntries(storeName) {
   })
 }
 
-export async function idbClear(storeName) {
-  const store = await tx(storeName, 'readwrite')
-  return new Promise((resolve, reject) => {
-    const req = store.clear()
-    req.onsuccess = () => resolve(true)
-    req.onerror = () => reject(req.error)
-  })
-}
-
 /** Explicit-key write — used by STORE_BUNDLE_CACHE (one row per resource
  *  name), unlike idbAdd's auto-incrementing keys for the analytics queue. */
 export async function idbPut(storeName, key, value) {

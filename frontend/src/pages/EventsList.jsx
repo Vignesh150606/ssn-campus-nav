@@ -139,14 +139,9 @@ export default function EventsList() {
     fetchEvents()
     // The shared snapshot client owns foreground refreshes.
 
-    // P1 — instantly refresh when admin approves an event from the same browser tab
-    const handleAdminApproval = () => fetchEvents()
-    window.addEventListener('campus:eventApproved', handleAdminApproval)
-
     return () => {
       cancelled = true
       unsubscribe()
-      window.removeEventListener('campus:eventApproved', handleAdminApproval)
     }
   }, [])
 

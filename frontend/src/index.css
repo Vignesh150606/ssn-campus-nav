@@ -526,11 +526,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   color: var(--surface);
   border-color: var(--ink);
 }
-.chip-dot {
-  width: 7px; height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-}
 
 /* ---------- Bottom sheet ---------- */
 /* Bug fix — "sheet rises to cover almost the whole screen for a split
@@ -741,12 +736,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
 }
 .location-card:hover { border-color: var(--line-strong); }
 .location-card:active { transform: scale(0.99); }
-.location-dot {
-  width: 10px; height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 3px var(--ring);
-}
 .location-info { flex: 1; min-width: 0; }
 .location-name {
   font-weight: 600;
@@ -854,13 +843,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   justify-content: space-between;
   gap: 12px;
 }
-.route-preview-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
 .route-preview-dest {
   font-family: var(--font-display);
   font-size: 1.4rem;
@@ -870,15 +852,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   line-height: 1.15;
   margin-top: 4px;
 }
-.route-preview-close {
-  width: 32px; height: 32px;
-  border-radius: 999px;
-  display: grid; place-items: center;
-  background: var(--ring);
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.route-preview-close:hover { background: var(--line); }
 
 .route-preview-stats {
   display: grid;
@@ -1395,29 +1368,12 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   transition: border-color 0.15s ease;
 }
 .schedule-card:hover { border-color: var(--line-strong); }
-.fest-tag {
-  display: inline-block;
-  padding: 4px 10px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: white;
-  border-radius: 999px;
-  margin-bottom: 8px;
-  letter-spacing: 0.02em;
-}
 .event-title {
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   margin-bottom: 8px;
-}
-.event-meta-row {
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  font-size: 0.85rem;
-  color: var(--ink-2);
 }
 
 /* ---------- Dev panel (preserved, lightly styled) ---------- */
@@ -1451,51 +1407,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   width: 90px;
 }
 
-/* ---------- Admin dashboard (preserved layout) ---------- */
-.admin-header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-.admin-header nav { display: flex; align-items: center; gap: 12px; }
-.admin-header nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); font-size: 0.82rem; }
-.admin-header .theme-toggle { width: 44px; height: 44px; }
-.admin-main { display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
-.admin-main > div { min-height: 0; flex: 1; }
-.admin-main .admin-input { max-width: 100%; }
-.admin-page { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
-/* admin-fullpage: avoids height:100% on a plain block child — percentage
-   heights on non-flex elements only resolve against a containing block
-   with a "definite" height, and depending on layout timing that can
-   briefly compute to 0. flex:1 + align-self:stretch are flex properties
-   that don't have this ambiguity. */
-.admin-fullpage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  align-self: stretch;
-  min-height: 0;
-  gap: 14px;
-  padding: 24px;
-}
-.admin-page h1 { font-family: var(--font-display); letter-spacing: -0.02em; }
-.admin-page table { width: 100%; border-collapse: collapse; }
-.admin-page th, .admin-page td {
-  text-align: left;
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.88rem;
-}
-.admin-page th { color: var(--muted); font-weight: 600; }
-
 /* Dev Tools — map + sidebar split panel (GraphViewer, SnapDebug,
    RouteInspector, RouteReplay). Sidebar width used to be a fixed inline
    px value (220/300) next to a flex:1 map with no responsive fallback —
@@ -1503,58 +1414,14 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
    remained (well under half the screen). Below the breakpoint this
    stacks the sidebar above the map instead of beside it, so the map
    always gets the full width and a real minimum height. */
-.devtools-split {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-}
-.devtools-sidebar, .devtools-sidebar--narrow {
-  flex-shrink: 0;
-  padding: 16px;
-  border-right: 1px solid var(--line);
-  overflow-y: auto;
-}
-.devtools-sidebar { width: 300px; }
-.devtools-sidebar--narrow { width: 220px; }
-.devtools-map {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-@media (max-width: 720px) {
-  .devtools-split { flex-direction: column; }
-  .devtools-sidebar, .devtools-sidebar--narrow {
-    width: 100%;
-    max-height: 38vh;
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .devtools-map { flex: 1 1 auto; min-height: 260px; }
-}
-
-/* Dev Tools tool switcher — was flexWrap, which on a narrow phone wraps
-   the 7 tool buttons onto 2-3 lines, eating vertical space the map
-   needs. A horizontally-scrollable single row keeps every tab reachable
-   without shrinking the map underneath it. */
-.devtools-tabbar {
-  display: flex;
-  gap: 6px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-}
-.devtools-tabbar > button { flex-shrink: 0; }
 
 /* ---------- Small screens ---------- */
-.offline-indicator-compact, .schedule-label-compact { display: none; }
+.offline-indicator-compact { display: none; }
 @media (max-width: 430px) {
   /* Compact text keeps status + existing links clear of the campus logo. */
   .offline-indicator { --offline-badge-padding: 4px; }
-  .offline-indicator-label, .offline-indicator-detail, .schedule-label { display: none; }
-  .offline-indicator-compact, .schedule-label-compact { display: inline; }
+  .offline-indicator-label, .offline-indicator-detail { display: none; }
+  .offline-indicator-compact { display: inline; }
 }
 @media (max-width: 380px) {
   .app-header nav a { padding: 6px 10px; font-size: 0.78rem; }
@@ -1596,84 +1463,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
      much text sits next to it. */
   .app-header .brand span { display: none; }
   .app-header .brand { gap: 0; }
-}
-
-/* ===================================================================
-   Navigation overlay — instruction card, ETA strip, FAB stack, alert
-   =================================================================== */
-.nav-card {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0) + 70px);
-  left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r));
-  z-index: 26;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  background: var(--brand);
-  color: #fff;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  animation: fade-in 0.25s ease;
-  border: 1px solid color-mix(in oklab, var(--brand-strong) 60%, transparent);
-}
-.nav-card__icon {
-  flex: 0 0 44px;
-  width: 44px; height: 44px;
-  display: grid; place-items: center;
-  border-radius: 12px;
-  background: rgba(255,255,255,0.18);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
-}
-.nav-card__body { min-width: 0; flex: 1; }
-.nav-card__eyebrow {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.78;
-  margin-bottom: 2px;
-}
-.nav-card__title {
-  font-family: var(--font-display);
-  font-size: 1.02rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.nav-card--alert {
-  background: linear-gradient(135deg, #b91c1c, #dc2626);
-  border-color: rgba(255,255,255,0.18);
-}
-.nav-card__icon--alert {
-  background: rgba(255,255,255,0.22);
-  font-size: 26px;
-}
-
-.nav-warning {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0) + 70px + 88px);
-  left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r));
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--warning-bg);
-  color: var(--warning-ink);
-  border: 1px solid color-mix(in oklab, var(--warning) 35%, transparent);
-  border-radius: var(--radius-md);
-  font-size: 0.82rem;
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
 }
 
 /* App-wide SSN display polish — slightly tighter tracking for headings */
@@ -1723,153 +1512,12 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
 }
 
 /* ===================================================================
-   Location detail panel
-   =================================================================== */
-.location-detail-panel {
-  padding: 6px 22px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow-y: auto;
-  animation: fade-in 0.25s ease;
-}
-.detail-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.detail-category-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  border-radius: 999px;
-  text-transform: uppercase;
-}
-.detail-category-dot {
-  width: 7px; height: 7px;
-  border-radius: 50%;
-}
-.detail-name {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  line-height: 1.15;
-  margin: 8px 0 2px;
-}
-.detail-sub {
-  font-size: 0.88rem;
-  color: var(--muted);
-}
-.detail-close {
-  width: 32px; height: 32px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  display: grid; place-items: center;
-  background: var(--ring);
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.detail-close:hover { background: var(--line); }
-.detail-description {
-  margin: 0;
-  font-size: 0.92rem;
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-.detail-distance-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  background: var(--brand-soft);
-  color: var(--ink);
-  border-radius: var(--radius-md);
-  font-size: 0.9rem;
-}
-.detail-distance-icon { font-size: 16px; }
-.detail-distance-sub { color: var(--muted); font-weight: 500; }
-.detail-section-label {
-  font-family: var(--font-sans);
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin-bottom: 8px;
-}
-.detail-amenities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.detail-amenity {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--ink-2);
-  background: var(--ring);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.detail-meta-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.detail-meta-value {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--ink);
-}
-.detail-actions {
-  display: flex;
-  gap: 8px;
-  padding-top: 4px;
-}
-.detail-btn {
-  flex: 1;
-  height: 52px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--radius-md);
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-.detail-btn:active { transform: scale(0.98); }
-.detail-btn.primary {
-  background: var(--brand);
-  color: white;
-  box-shadow: 0 6px 16px -6px var(--brand-soft);
-}
-.detail-btn.primary:hover { background: var(--brand-strong); }
-
-/* ===================================================================
    Arrival card
    =================================================================== */
 @keyframes arrival-pop {
   0%   { transform: translate(-50%, 12px) scale(0.92); opacity: 0; }
   60%  { transform: translate(-50%, 0) scale(1.02); opacity: 1; }
   100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
-}
-@keyframes arrival-burst {
-  0%   { transform: scale(0.4); opacity: 0; }
-  50%  { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
 }
 .arrival-card {
   position: absolute;
@@ -1888,186 +1536,12 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
   text-align: center;
   animation: arrival-pop 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
-.arrival-card__burst {
-  width: 64px; height: 64px;
-  border-radius: 50%;
-  display: grid; place-items: center;
-  background: rgba(255,255,255,0.2);
-  margin: 0 auto 12px;
-  color: #fff;
-  animation: arrival-burst 0.55s cubic-bezier(0.32, 0.72, 0, 1);
-}
-.arrival-card__eyebrow {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-.arrival-card__title {
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 6px 0 8px;
-  line-height: 1.2;
-}
-.arrival-card__sub {
-  margin: 0 0 16px;
-  font-size: 0.88rem;
-  line-height: 1.45;
-  opacity: 0.88;
-}
-.arrival-card__actions {
-  display: flex;
-  gap: 8px;
-}
-.arrival-card__btn {
-  flex: 1;
-  height: 46px;
-  border-radius: var(--radius-md);
-  font-size: 0.9rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-.arrival-card__btn:active { transform: scale(0.97); }
-.arrival-card__btn.primary {
-  background: #fff;
-  color: var(--brand-strong);
-}
-.arrival-card__btn.primary:hover { background: rgba(255,255,255,0.92); }
-.arrival-card__btn.secondary {
-  background: rgba(255,255,255,0.18);
-  color: #fff;
-  border: 1px solid rgba(255,255,255,0.28);
-}
-.arrival-card__btn.secondary:hover { background: rgba(255,255,255,0.26); }
 
 /* =====================================================================
    Restored sections — these classes are used by existing JSX
    (EventPage.jsx, DevLocationPanel.jsx) but had no matching rules.
    Written to match the Precision Glass tokens already defined above.
 ===================================================================== */
-
-/* ---------- Event pass / ticket page ---------- */
-.event-page {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px 16px 80px;
-}
-
-.pass-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
-}
-
-.pass-top { padding: 24px 22px 18px; }
-
-.event-dept {
-  margin: 0 0 4px;
-  font-size: 0.85rem;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.event-desc {
-  margin: 14px 0 0;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-.pass-divider {
-  height: 1px;
-  background: repeating-linear-gradient(
-    90deg, var(--line-strong) 0 10px, transparent 10px 18px
-  );
-}
-
-.pass-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 20px 22px 24px;
-  flex-wrap: wrap;
-}
-
-.venue-block { flex: 1; min-width: 180px; }
-
-.venue-name {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 700;
-  margin: 2px 0 10px;
-  color: var(--ink);
-}
-
-.directions-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--brand);
-  color: #fff;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  padding: 10px 18px;
-  border-radius: 999px;
-  box-shadow: 0 6px 16px -6px var(--brand-soft);
-  transition: transform 0.12s ease, opacity 0.15s ease;
-}
-.directions-button:hover { transform: translateY(-1px); }
-.directions-button:disabled { opacity: 0.6; cursor: default; transform: none; }
-
-.qr-block {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.qr-block img {
-  width: 96px; height: 96px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: #fff;
-  padding: 6px;
-}
-.qr-caption {
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--muted-2);
-}
-
-.route-card {
-  margin-top: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-.route-map {
-  height: 280px;
-  width: 100%;
-}
-.route-info {
-  display: flex;
-  gap: 24px;
-  padding: 16px 20px;
-  flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 0.95rem;
-  color: var(--ink);
-}
 
 /* ---------- Dev location panel (localhost / VITE_DEV_MODE only) ---------- */
 .dev-panel-chip {
@@ -2230,11 +1704,6 @@ html:not(.app-navmode) .leaflet-container .leaflet-top.leaflet-left {
 @keyframes slide-up {
   from { transform: translateY(30px); opacity: 0; }
   to   { transform: translateY(0);    opacity: 1; }
-}
-@keyframes nav-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(37,99,235,0.4); }
-  70%  { box-shadow: 0 0 0 10px rgba(37,99,235,0); }
-  100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
 }
 
 /* ── Phase 3: Turn instruction card ── */
@@ -3004,30 +2473,6 @@ html.nav-sheet-driving .map-layer {
   letter-spacing: 0.04em;
 }
 
-.event-route-landmarks {
-  margin-bottom: 4px;
-}
-
-.event-route-landmark-title {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-
-.event-route-landmark-chip {
-  display: inline-block;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 0.72rem;
-  margin: 0 4px 6px 0;
-  color: var(--ink-2);
-}
-
 /* Navigation buttons */
 .event-nav-section {
   display: flex;
@@ -3069,15 +2514,6 @@ html.nav-sheet-driving .map-layer {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-}
-
-.event-qr-block {}
-
-.event-qr-img {
-  width: 72px;
-  height: 72px;
-  border-radius: 10px;
-  display: block;
 }
 
 /* Photo lightbox */
@@ -3449,11 +2885,6 @@ select:-webkit-autofill {
   -webkit-text-fill-color: var(--ink) !important;
 }
 /* Admin / form inputs — ensure typed text and caret are always readable */
-.admin-input {
-  color: var(--ink);
-  caret-color: var(--ink);
-}
-.admin-input::placeholder { color: var(--muted); opacity: 1; }
 @media (min-width: 720px) {
   .nav-recenter-control {
     right: calc(24px + var(--safe-r));
@@ -3838,107 +3269,14 @@ select:-webkit-autofill {
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── VenueMenuCard (route preview panel) ────────────────────────────────── */
-.venue-menu-card {
-  margin-top: 12px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.venue-menu-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 12px 8px;
-  border-bottom: 1px solid var(--line);
-}
-.venue-menu-label {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.82rem;
-  color: var(--ink);
-}
-.venue-menu-open-tag {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--success);
-  background: color-mix(in oklab, var(--success) 12%, transparent);
-  padding: 2px 8px;
-  border-radius: 999px;
-  letter-spacing: 0.02em;
-}
-.venue-menu-thumb-btn {
-  display: block;
-  width: 100%;
-  padding: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  position: relative;
-}
-.venue-menu-thumb {
-  display: block;
-  width: 100%;
-  max-height: 200px;
-  object-fit: cover;
-  object-position: top;
-}
-.venue-menu-tap-hint {
-  position: absolute;
-  bottom: 8px;
-  right: calc(10px + var(--safe-r));
-  font-size: 0.65rem;
-  color: #fff;
-  background: rgba(0,0,0,0.45);
-  padding: 2px 7px;
-  border-radius: 999px;
-  pointer-events: none;
-}
-.venue-menu-desc-row {
-  padding: 8px 12px 0;
-}
-.venue-menu-desc-text {
-  font-size: 0.8rem;
-  color: var(--ink-2);
-  line-height: 1.45;
-}
-.venue-menu-updated {
-  padding: 4px 12px 10px;
-  font-size: 0.7rem;
-  color: var(--muted);
-}
 .venue-menu-empty {
   padding: 12px;
   font-size: 0.8rem;
   color: var(--muted);
 }
-.venue-menu-error {
-  color: var(--danger, #dc2626);
-}
 
 /* ── Shared lightbox (VenueMenuCard + PosterManager) ────────────────────── */
-.venue-menu-lightbox,
-.poster-mgr-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(0,0,0,0.88);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  animation: fade-in 0.18s ease;
-}
-.venue-menu-lightbox-img,
-.poster-mgr-lightbox-img {
-  max-width: 100%;
-  max-height: 90dvh;
-  border-radius: var(--radius-md);
-  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
-  object-fit: contain;
-}
-.venue-menu-lightbox-close,
-.poster-mgr-lightbox-close {
+.venue-menu-lightbox-close {
   position: absolute;
   top: 16px;
   right: calc(16px + var(--safe-r));
@@ -3956,269 +3294,8 @@ select:-webkit-autofill {
   backdrop-filter: blur(6px);
   transition: background 0.15s;
 }
-.venue-menu-lightbox-close:hover,
-.poster-mgr-lightbox-close:hover {
+.venue-menu-lightbox-close:hover {
   background: rgba(255,255,255,0.28);
-}
-
-/* ── PosterManager (admin) ───────────────────────────────────────────────── */
-.poster-mgr {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.poster-mgr-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.poster-mgr-section-label {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.82rem;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  display: flex;
-  align-items: center;
-}
-.poster-mgr-item {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-.poster-mgr-thumb {
-  width: 80px;
-  height: 80px;
-  object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.poster-mgr-thumb:hover { opacity: 0.85; }
-.poster-mgr-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-.poster-mgr-empty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-.poster-mgr-empty-small {
-  font-size: 0.78rem;
-  color: var(--muted);
-  font-style: italic;
-}
-.poster-mgr-gallery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.poster-mgr-gallery-item {
-  position: relative;
-}
-.poster-mgr-gallery-thumb {
-  width: 68px;
-  height: 68px;
-  object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  cursor: pointer;
-  display: block;
-  transition: opacity 0.15s;
-}
-.poster-mgr-gallery-thumb:hover { opacity: 0.8; }
-.poster-mgr-gallery-actions {
-  position: absolute;
-  bottom: 4px;
-  left: 4px;
-  right: 4px;
-  display: flex;
-  gap: 3px;
-  justify-content: center;
-}
-.poster-mgr-loading {
-  font-size: 0.82rem;
-  color: var(--muted);
-  padding: 8px 0;
-}
-.poster-mgr-error {
-  font-size: 0.8rem;
-  color: #D7263D;
-  background: #D7263D15;
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-/* Buttons */
-.poster-mgr-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 13px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-family: var(--font-display);
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  transition: opacity 0.15s, transform 0.12s;
-}
-.poster-mgr-btn:active { transform: scale(0.95); }
-.poster-mgr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.poster-mgr-btn.small { padding: 4px 9px; font-size: 0.72rem; }
-.poster-mgr-btn.upload   { background: var(--brand); color: #fff; border-color: var(--brand); }
-.poster-mgr-btn.replace  { background: #2563EB; color: #fff; border-color: #2563EB; }
-.poster-mgr-btn.delete   { background: #DC2626; color: #fff; border-color: #DC2626; }
-.poster-mgr-btn.preview  { background: var(--canvas); }
-
-/* ── VenueMenuAdmin (admin menus tab) ───────────────────────────────────── */
-.venue-menu-admin {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 520px;
-}
-.venue-menu-admin-controls {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.venue-menu-admin-label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.venue-menu-admin-select,
-.venue-menu-admin-date,
-.venue-menu-admin-desc {
-  border: 1.5px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 0.88rem;
-  font-family: var(--font-sans);
-  padding: 8px 10px;
-  outline: none;
-  transition: border-color 0.15s;
-  text-transform: none;
-  letter-spacing: normal;
-  font-weight: 400;
-}
-.venue-menu-admin-select:focus,
-.venue-menu-admin-date:focus,
-.venue-menu-admin-desc:focus { border-color: var(--brand); }
-.venue-menu-admin-desc { width: 100%; }
-.venue-menu-admin-status {
-  font-size: 0.82rem;
-  color: var(--muted);
-  font-style: italic;
-}
-.venue-menu-admin-error {
-  font-size: 0.8rem;
-  color: #D7263D;
-  background: #D7263D15;
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-.venue-menu-admin-success {
-  font-size: 0.8rem;
-  color: var(--success);
-  background: color-mix(in oklab, var(--success) 12%, transparent);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-.venue-menu-admin-existing {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.venue-menu-admin-preview-thumb {
-  width: 100%;
-  max-height: 180px;
-  object-fit: cover;
-  object-position: top;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--line);
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.venue-menu-admin-preview-thumb:hover { opacity: 0.85; }
-.venue-menu-admin-btn-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.venue-menu-admin-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-family: var(--font-display);
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  transition: opacity 0.15s, transform 0.12s;
-}
-.venue-menu-admin-btn:active { transform: scale(0.95); }
-.venue-menu-admin-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.venue-menu-admin-btn.upload  { background: var(--brand); color: #fff; border-color: var(--brand); }
-.venue-menu-admin-btn.replace { background: #2563EB; color: #fff; border-color: #2563EB; }
-.venue-menu-admin-btn.delete  { background: #DC2626; color: #fff; border-color: #DC2626; }
-.venue-menu-admin-btn.preview { background: var(--canvas); }
-
-/* Priority 1 (Phase 4.2.6) — backend self-diagnosis panel */
-.venue-menu-admin-diag {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 14px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.venue-menu-admin-btn.diagnose { background: var(--canvas); align-self: flex-start; }
-.venue-menu-admin-diag-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.8rem;
-}
-.venue-menu-admin-diag-list li { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
-.venue-menu-admin-diag-list li.ok   { color: var(--success); }
-.venue-menu-admin-diag-list li.fail { color: #D7263D; }
-.venue-menu-admin-diag-list code {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--muted);
-  word-break: break-word;
-}
-.venue-menu-admin-empty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.82rem;
-  color: var(--muted);
-  flex-wrap: wrap;
 }
 
 /* ---------- Reduced motion ---------- */

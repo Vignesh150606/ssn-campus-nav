@@ -1,4 +1,4 @@
-import { fail, first, json, readJSON, rows, run, stmt, text } from './http.js'
+import { fail, first, json, readJSON, rows, stmt, text } from './http.js'
 
 const encoder = new TextEncoder()
 const sessionSeconds = 8 * 60 * 60
@@ -115,9 +115,14 @@ export async function account(request, db, admin) {
   if (name === admin.username && !rotation) fail(422, 'Enter a new username or request a new access key.')
   if (await first(db, 'SELECT id FROM admins WHERE username = ? AND id <> ?', name, admin.id)) fail(409, 'That username is already in use.')
   const key = rotation ? newKey() : null
-  const result = await run(db, `UPDATE admins SET username=?, key_hash=?, generation=generation+?
-    WHERE id=? AND generation=? AND disabled=0`, name, key ? await digest(key) : row.key_hash, Number(rotation), admin.id, row.generation)
-  if (!result.meta.changes) fail(409, 'Your account changed. Sign in again.')
+  // One transaction: the old key must not stop working unless the reply can carry the new one.
+  const [update] = await db.batch([
+    stmt(db, `UPDATE admins SET username=?, key_hash=?, generation=generation+?
+      WHERE id=? AND generation=? AND disabled=0`, name, key ? await digest(key) : row.key_hash, Number(rotation), admin.id, row.generation),
+    stmt(db, `INSERT INTO audit (actor_username,action,target_type,target_id)
+      SELECT ?,'account_updated','admin',? WHERE changes()>0`, admin.username, admin.id),
+  ])
+  if (!update.meta.changes) fail(409, 'Your account changed. Sign in again.')
   return json({ username: name, logout_required: rotation, generated_password: key, message: 'Account updated.' })
 }
 
