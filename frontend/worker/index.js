@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator'
 import graph from '../public/data/graph.json' with { type: 'json' }
-import { nearestNode, routeBetweenLocations, routeFromPoint, inspectRoute, snapForDestination } from '../src/offline/offlineRouter.js'
+import { routeBetweenLocations, routeFromPoint } from '../src/offline/offlineRouter.js'
 import { searchCampusLocations } from '../src/routing/searchLocations.js'
 import { account, audit, authenticate, festAdmins, login, logout, onlySuper } from './auth.js'
 import { adminEvents, getEvent, getPublicEvent, requireOwner, scheduleQuery, serializeEvent, scheduleOffId, venues } from './events.js'
@@ -10,7 +10,6 @@ import { analyticsSummary, recordAnalytics } from './activity.js'
 import { closureExists, getClosures, isoDay, publicData, scheduleEnabled, snapshotResponse } from './snapshots.js'
 
 const locations = [...venues.values()]
-const graphNodes = new Map(graph.nodes.map(node => [node.id, node]))
 
 function coordinate(url, key, bound) {
   const value = url.searchParams.get(key)
@@ -37,85 +36,6 @@ async function route(url, db) {
     }
     return json(routeBetweenLocations(graph, segs, venues, from, to))
   } catch (error) { fail(404, error.message) }
-}
-
-function graphStats() {
-  const links = new Map(graph.nodes.map(n => [n.id, new Set()]))
-  for (const e of graph.edges) {
-    links.get(e.from).add(e.to)
-    links.get(e.to).add(e.from)
-  }
-  const unseen = new Set(links.keys())
-  const sizes = []
-  while (unseen.size) {
-    const stack = [unseen.values().next().value]
-    let count = 0
-    while (stack.length) {
-      const id = stack.pop()
-      if (!unseen.delete(id)) continue
-      count++
-      stack.push(...links.get(id))
-    }
-    sizes.push(count)
-  }
-  const max = Math.max(...[...links.values()].map(neighbors => neighbors.size))
-  const byDegree = n => [...links].filter(([, neighbors]) => neighbors.size === n).map(([id]) => id).sort()
-  const entrances = new Set(graph.location_edges.map(edge => edge.to))
-  return {
-    total_nodes: links.size, total_edges: graph.edges.length, total_location_connectors: graph.location_edges.length,
-    average_degree: Math.round(2000 * graph.edges.length / links.size) / 1000,
-    max_degree: max, critical_junction_nodes: byDegree(max), connected_components: sizes.length,
-    component_sizes: sizes.sort((a, b) => b - a), dead_end_nodes: byDegree(1),
-    dead_ends_at_a_building_entrance: byDegree(1).filter(id => entrances.has(id)), isolated_nodes: byDegree(0),
-  }
-}
-
-function graphExport(format) {
-  if (format === 'json') return json(graph)
-  if (format === 'geojson') {
-    const point = ({ lat, lng }) => [lng, lat]
-    return json({ type: 'FeatureCollection', features: [
-      ...graph.nodes.map(n => ({ type: 'Feature', geometry: { type: 'Point', coordinates: point(n) }, properties: { id: n.id } })),
-      ...[...graph.edges, ...graph.location_edges].map(e => ({
-        type: 'Feature', geometry: { type: 'LineString', coordinates: e.path.map(point) },
-        properties: { from: e.from, to: e.to, distance_m: e.distance_m },
-      })),
-    ] })
-  }
-  if (format === 'graphviz') {
-    const edges = [...graph.edges, ...graph.location_edges].map(e => `  "${e.from}" -- "${e.to}" [label="${e.distance_m} m"];`)
-    return new Response(['graph Campus {', ...edges, '}'].join('\n'), {
-      headers: { 'Content-Type': 'text/vnd.graphviz', 'Cache-Control': 'no-store' },
-    })
-  }
-  fail(404, 'Export format not found.')
-}
-
-async function devtools(url, db, name, format) {
-  if (name === 'graph') return json({ ...graph, locations })
-  if (name === 'stats') return json(graphStats())
-  if (name === 'export') return graphExport(format)
-  if (name === 'snap') {
-    const lat = coordinate(url, 'lat', 90)
-    const lng = coordinate(url, 'lng', 180)
-    const to = url.searchParams.get('to_id')
-    const accuracy = url.searchParams.has('accuracy_m') ? coordinate(url, 'accuracy_m', 100000) : null
-    const snap = to
-      ? snapForDestination(graph, await getClosures(db), lat, lng, to, accuracy)
-      : nearestNode(graph, lat, lng)
-    if (!snap.id) fail(404, 'No nodes in the graph.')
-    const { lat: snappedLat, lng: snappedLng } = graphNodes.get(snap.id)
-    return json({ query: { lat, lng, accuracy_m: accuracy, to_id: to }, snapped_to: snap.id,
-      snapped_node: { lat: snappedLat, lng: snappedLng }, snap_distance_m: Math.round(snap.dist * 100) / 100 })
-  }
-  if (name === 'route-inspect') {
-    const from = url.searchParams.get('from_id')
-    const to = url.searchParams.get('to_id')
-    const segs = await getClosures(db)
-    try { return json(inspectRoute(graph, segs, from, to)) }
-    catch (error) { fail(404, error.message) }
-  }
-  fail(404, 'Tool not found.')
 }
 
 function eventQR(url, id, cacheControl) {
@@ -171,18 +91,12 @@ async function adminAPI(request, url, db, parts, ctx) {
     return json({ id, closed: action === 'close', message: 'Road status updated.' })
   }
   if (kind === 'locations' && action === 'menu') return adminMenu(request, url, db, admin, id)
-  if (kind === 'diagnostics' && id === 'menu-system' && method === 'GET') {
-    await first(db, 'SELECT id FROM media LIMIT 1')
-    await first(db, 'SELECT venue_id FROM menus LIMIT 1')
-    return json({ client_ok: true, table_exists: true, bucket_exists: true, expected_bucket_name: 'Cloudflare D1 media' })
-  }
   if (kind === 'audit-log' && method === 'GET') {
     const count = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit'), 10) || 200))
     return json((await rows(db, 'SELECT * FROM audit ORDER BY id DESC LIMIT ?', count))
       .map(row => ({ ...row, details: JSON.parse(row.details) })))
   }
   if (kind === 'analytics' && id === 'summary' && method === 'GET') return analyticsSummary(db, url, admin)
-  if (kind === 'devtools' && method === 'GET') return devtools(url, db, id, action)
   fail(404, 'Endpoint not found.')
 }
 

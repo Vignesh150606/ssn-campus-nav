@@ -38,7 +38,7 @@ export default function AppSettings({ token, onSaved }) {
             : 'Off. Visitors see no schedule, event pages or event answers. Old event links and QR codes open the map.'}
       </p>
       <div className="staff-actions">
-        <button type="button" className="staff-button is-primary" onClick={toggle} disabled={enabled === null || saving}>
+        <button type="button" className={`staff-button ${enabled === false ? 'is-primary' : ''}`} onClick={toggle} disabled={enabled === null || saving}>
           {saving ? 'Saving…' : enabled === false ? 'Turn schedule on' : 'Turn schedule off'}
         </button>
       </div>

@@ -100,8 +100,17 @@ try {
   await page.getByRole('button', { name: /Switch to .* theme/ }).click()
   await mkdir(shots, { recursive: true })
   await page.screenshot({ path: fileURLToPath(new URL('admin-login-320.png', shots)) })
+  // Someone guessing at the form sends nothing to the server until the key at least has the right shape.
+  const refused = page.getByRole('alert')
+  await button('Sign in').click()
+  await refused.filter({ hasText: 'Enter your username and access key.' }).waitFor()
   await signIn('owner', 'wrong-test-key')
-  await page.getByRole('alert').filter({ hasText: 'Invalid username or access key.' }).waitFor()
+  await refused.filter({ hasText: 'Invalid username or access key.' }).waitFor()
+  assert.deepEqual(requests.filter(path => dataPath.test(path)), [], 'A guessed key must not reach the server')
+  const checked = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/login')
+  await signIn('owner', 'x'.repeat(43))
+  assert.equal((await checked).status(), 401, 'The server refuses a wrong key of the right shape')
+  await refused.filter({ hasText: 'Invalid username or access key.' }).waitFor()
   await signIn('owner', fixture.password)
   await heading('Campus administration').waitFor()
   await page.getByText('Super Admin', { exact: true }).waitFor()
@@ -113,11 +122,11 @@ try {
   await row.getByText('Approved', { exact: true }).waitFor()
   assert.equal(fixture.pendingEventWasApproved(), true)
 
-  await button('Road Closures').click()
-  await page.getByText('Toggle road segments on/off.', { exact: false }).waitFor()
   await button('Add Event').click()
   await page.getByText('Add New Event', { exact: true }).waitFor()
-  await button('Account Settings').click()
+  await button('Road Closures').click()
+  await page.getByText('Toggle road segments on/off.', { exact: false }).waitFor()
+  await button('Settings').click()
   await page.getByText('Signed in as', { exact: false }).waitFor()
 
   let publishCount = 0, releasePublish, publicationStarted

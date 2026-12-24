@@ -4,24 +4,22 @@ import EventForm from '../admin/EventForm'
 import ReleaseRoute from '../admin/ReleaseRoute'
 import { useAsk, useToast } from '../admin/feedback'
 import { Board, EventRow } from '../admin/ui'
-import { adminFetch, byStart, decodeJwtPayload, eventPayload, TOKEN_STORAGE_KEY } from './admin/adminShared'
+import { adminFetch, byStart, decodeJwtPayload, eventChanges, eventForm, eventPayload, TOKEN_STORAGE_KEY } from './admin/adminShared'
 
 // Each section loads when it is opened, and none of it is in the visitor precache.
 const AdminAnalytics = lazy(() => import('./admin/AdminAnalytics'))
 const ManageFestAdmins = lazy(() => import('./admin/ManageFestAdmins'))
 const AccountSettings = lazy(() => import('./admin/AccountSettings'))
 const AppSettings = lazy(() => import('./admin/AppSettings'))
-const DevTools = lazy(() => import('./admin/DevTools'))
 const FestAdminDashboard = lazy(() => import('./FestAdminDashboard'))
 
 const SECTIONS = [
-  ['Fest day', [['events', 'Events'], ['roads', 'Road Closures'], ['add', 'Add Event']]],
-  ['Setup', [
-    ['festadmins', 'Fest Admins'], ['app', 'App Settings'], ['account', 'Account Settings'], ['devtools', 'Map Tools'],
-    // Visitor analytics is off by default, and then this section could only show zeros.
-    ...(import.meta.env.VITE_ANALYTICS_ENABLED === 'true' ? [['analytics', 'Analytics']] : []),
-  ]],
+  ['events', 'Events'], ['roads', 'Road Closures'], ['settings', 'Settings'],
+  // Visitor analytics is off by default, and then this section could only show zeros.
+  ...(import.meta.env.VITE_ANALYTICS_ENABLED === 'true' ? [['analytics', 'Analytics']] : []),
 ]
+// Every key the server issues has this shape, so anything else is refused without a request.
+const KEY_SHAPE = /^[A-Za-z0-9_-]{43}$/
 const EVENT_GROUPS = [
   ['Waiting for approval', ['pending']],
   ['Sent back', ['needs_changes', 'rejected']],
@@ -41,6 +39,7 @@ export default function AdminDashboard() {
 
   const [tab, setTab] = useState('events')
   const [events, setEvents] = useState([])
+  const [editing, setEditing] = useState(null) // the event open in the edit form
   const [filter, setFilter] = useState('')
   const [segments, setSegments] = useState([])
   const [roadError, setRoadError] = useState(false)
@@ -85,12 +84,14 @@ export default function AdminDashboard() {
   async function login(event) {
     event.preventDefault()
     if (signingIn) return
+    const name = usernameRef.current.value.trim()
+    const key = passwordRef.current.value.trim()
+    if (!name || !key) return setSignInError('Enter your username and access key.')
+    if (!KEY_SHAPE.test(key)) return setSignInError('Invalid username or access key.')
     setSigningIn(true)
     setSignInError(null)
     try {
-      const session = await adminFetch('/api/admin/login', 'POST', {
-        username: usernameRef.current.value.trim(), password: passwordRef.current.value,
-      })
+      const session = await adminFetch('/api/admin/login', 'POST', { username: name, password: key })
       sessionStorage.setItem(TOKEN_STORAGE_KEY, session.access_token)
       setToken(session.access_token)
       setRole(session.role)
@@ -174,18 +175,11 @@ export default function AdminDashboard() {
   const eventPath = event => `/api/admin/events/${encodeURIComponent(event.id)}`
   const review = (event, decision) => change(event.id, `${eventPath(event)}/${decision}`, 'PATCH', reloadEvents)
 
-  async function rejectEvent(event) {
-    const reason = await ask({
-      title: `Reject “${event.name}”?`, confirm: 'Reject event', danger: true, note: 'Reason (the organiser sees this)',
-      body: event.status === 'verified' ? 'It leaves the schedule at the next publish and deploy.' : 'The organiser can edit it and submit it again.',
-    })
-    if (reason !== null) review(event, `reject?reason=${encodeURIComponent(reason)}`)
-  }
-
-  async function requestChanges(event) {
+  async function sendBack(event) {
     const notes = await ask({
-      title: `Send “${event.name}” back?`, confirm: 'Request changes', note: 'What needs to change?', noteRequired: true,
-      body: event.status === 'verified' ? 'It leaves the schedule until you approve it again.' : null,
+      title: `Send “${event.name}” back?`, confirm: 'Send back', note: 'What needs to change? The organiser sees this.', noteRequired: true,
+      body: event.status === 'verified' ? 'It leaves the schedule at the next publish and deploy, until you approve it again.'
+        : 'The organiser can edit it and submit it again.',
     })
     if (notes) review(event, `request-changes?notes=${encodeURIComponent(notes)}`)
   }
@@ -215,6 +209,15 @@ export default function AdminDashboard() {
     await adminFetch('/api/admin/events', 'POST', eventPayload(form), token)
     markSaved()
     flash('Event saved. It is waiting for approval.')
+    openSection('events')
+    reloadEvents().catch(error => flash(error.message, true))
+  }
+
+  // The Worker keeps the event's status when a Super Admin edits it.
+  async function saveEdit(form) {
+    await adminFetch(eventPath(editing), 'PATCH', eventChanges(form), token)
+    markSaved()
+    flash('Event saved.')
     openSection('events')
     reloadEvents().catch(error => flash(error.message, true))
   }
@@ -294,16 +297,11 @@ export default function AdminDashboard() {
       </Board>
       <div className="staff-workspace" ref={workspaceRef}>
         <nav className="staff-nav" aria-label="Admin sections">
-          {SECTIONS.map(([group, items]) => (
-            <div key={group}>
-              <p>{group}</p>
-              {items.map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={tab === id} onClick={() => openSection(id)}>
-                  {label}
-                  {id === 'events' && waiting > 0 && <span className="staff-count" title="Waiting for approval">{waiting}</span>}
-                </button>
-              ))}
-            </div>
+          {SECTIONS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id || (id === 'events' && ['add', 'edit'].includes(tab))} onClick={() => openSection(id)}>
+              {label}
+              {id === 'events' && waiting > 0 && <span className="staff-count" title="Waiting for approval">{waiting}</span>}
+            </button>
           ))}
         </nav>
 
@@ -316,8 +314,9 @@ export default function AdminDashboard() {
                   <input className="staff-input" style={{ maxWidth: 280 }} type="search" aria-label="Find an event"
                     placeholder="Find an event" value={filter} onChange={event => setFilter(event.target.value)} />
                 )}
+                <button type="button" className="staff-button" onClick={() => openSection('add')}>Add Event</button>
               </div>
-              {!events.length && <p className="staff-empty">No events yet. Add one here, or create a Fest Admin so a department can submit its own.</p>}
+              {!events.length && <p className="staff-empty">No events yet. Add one here, or create a Fest Admin in Settings so a department can submit its own.</p>}
               {events.length > 0 && !shown.length && <p className="staff-empty">No event matches “{filter}”.</p>}
               {EVENT_GROUPS.map(([heading, statuses]) => {
                 const rows = shown.filter(event => statuses.includes(event.status)).sort(byStart)
@@ -332,18 +331,24 @@ export default function AdminDashboard() {
                             {event.reviewed_by_username && `, reviewed by ${event.reviewed_by_username}`}
                           </p>
                         )}
-                        <p className="staff-quiet">Poster file: <code>{`/posters/${event.id}-1.webp`}</code></p>
                         <div className="staff-actions">
                           {event.status !== 'verified' && (
                             <button type="button" className="staff-button is-primary" disabled={busy.includes(event.id)} onClick={() => review(event, 'verify')}>✓ Approve</button>
                           )}
-                          <button type="button" className="staff-button" disabled={busy.includes(event.id)} onClick={() => requestChanges(event)}>Request changes</button>
-                          {event.status !== 'rejected' && (
-                            <button type="button" className="staff-button" disabled={busy.includes(event.id)} onClick={() => rejectEvent(event)}>Reject</button>
+                          {event.status === 'verified' && <button type="button" className="staff-button" onClick={() => downloadQR(event.id)}>QR ↓</button>}
+                          <button type="button" className="staff-button" disabled={busy.includes(event.id)}
+                            onClick={() => { setEditing(event); openSection('edit') }}>Edit</button>
+                          {['pending', 'verified'].includes(event.status) && (
+                            <button type="button" className="staff-button" disabled={busy.includes(event.id)} onClick={() => sendBack(event)}>Send back</button>
                           )}
-                          <button type="button" className="staff-button" onClick={() => downloadQR(event.id)}>QR ↓</button>
-                          <a className="staff-button is-link" href={`/event/${event.id}`} target="_blank" rel="noreferrer">Open event page</a>
-                          <button type="button" className="staff-button is-link" disabled={busy.includes(event.id)} onClick={() => deleteEvent(event)}>Delete</button>
+                          <details className="staff-more">
+                            <summary className="staff-button is-link">More</summary>
+                            <p className="staff-quiet">Poster file: <code>{`/posters/${event.id}-1.webp`}</code></p>
+                            {event.status === 'verified' && (
+                              <a className="staff-button is-link" href={`/event/${event.id}`} target="_blank" rel="noreferrer">Open event page (after deploy)</a>
+                            )}
+                            <button type="button" className="staff-button is-danger" disabled={busy.includes(event.id)} onClick={() => deleteEvent(event)}>Delete</button>
+                          </details>
                         </div>
                       </EventRow>
                     ))}
@@ -383,18 +388,26 @@ export default function AdminDashboard() {
           )}
 
           {tab === 'add' && (
-            <EventForm title="Add New Event" submitLabel="Save event for approval" busyLabel="Saving…" onSave={addEvent}
+            <EventForm title="Add New Event" submitLabel="Save event for approval" busyLabel="Saving…" onSave={addEvent} onCancel={() => openSection('events')}
               posterHint="Posters and photos are added as files in the app release, after the event is saved." />
           )}
 
+          {tab === 'edit' && (
+            <EventForm title="Edit event" initial={eventForm(editing)} submitLabel="Save changes" busyLabel="Saving…"
+              intro={editing.status === 'verified' ? 'It stays approved. Visitors see the change after the next publish and deploy.' : 'Its review status does not change.'}
+              posterHint="Posters and photos are added as files in the app release."
+              onSave={saveEdit} onCancel={() => openSection('events')} />
+          )}
+
           <Suspense fallback={<p className="staff-empty">Loading…</p>}>
-            {tab === 'app' && <AppSettings token={token} onSaved={markSaved} />}
             {tab === 'analytics' && <AdminAnalytics token={token} />}
-            {tab === 'festadmins' && <ManageFestAdmins token={token} flash={flash} />}
-            {tab === 'account' && (
-              <AccountSettings token={token} currentUsername={username} onLogout={logout} flash={flash} onUsernameChanged={setUsername} />
+            {tab === 'settings' && (
+              <div className="staff-stack">
+                <AppSettings token={token} onSaved={markSaved} />
+                <ManageFestAdmins token={token} flash={flash} />
+                <AccountSettings token={token} currentUsername={username} onLogout={logout} flash={flash} onUsernameChanged={setUsername} />
+              </div>
             )}
-            {tab === 'devtools' && <DevTools token={token} />}
           </Suspense>
         </div>
       </div>

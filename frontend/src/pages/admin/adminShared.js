@@ -111,4 +111,18 @@ export const eventPayload = form => ({
   floor: form.floor || null, wing: form.wing || null,
 })
 
+/** An existing event as form values: only the form's own fields, because the Worker's row has review data too. */
+export const eventForm = event => ({
+  ...Object.fromEntries(Object.keys(BLANK_EVENT_FORM).map(key => [key, event[key] ?? BLANK_EVENT_FORM[key]])),
+  location_id: event.location_id || event.location?.id || BLANK_EVENT_FORM.location_id,
+})
+
+/** The body for a changed event. Stored image addresses are not edited here, so they are not sent. */
+export const eventChanges = form => {
+  const fields = { ...form }
+  delete fields.poster_url
+  delete fields.photo_urls
+  return fields
+}
+
 export const byStart = (a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)

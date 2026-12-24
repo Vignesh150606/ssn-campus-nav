@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { LOCATION_DISPLAY_NAMES, STATUS_LABEL } from '../pages/admin/adminShared'
 
 export function Board({ title, role, onLogout, children }) {
@@ -35,5 +36,31 @@ export function EventRow({ event, children }) {
         {children}
       </div>
     </article>
+  )
+}
+
+/** A new access key. The server cannot show it again, so only the button dismisses this. */
+export function OneTimeKey({ title, body, username, value, confirm, onDone }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard unavailable, the text is still selectable */ }
+  }
+  return (
+    <dialog className="staff-dialog" aria-labelledby="new-key-title" onCancel={event => event.preventDefault()}
+      ref={element => { if (element && !element.open) element.showModal() }}
+      onClose={event => event.currentTarget.showModal()}>
+      <h2 id="new-key-title">{title}</h2>
+      <p>{body}</p>
+      {username && <p>Username: <strong>{username}</strong></p>}
+      <code className="staff-key">{value}</code>
+      <div className="staff-actions">
+        <button type="button" className="staff-button" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</button>
+        <button type="button" className="staff-button is-primary" onClick={onDone}>{confirm}</button>
+      </div>
+    </dialog>
   )
 }

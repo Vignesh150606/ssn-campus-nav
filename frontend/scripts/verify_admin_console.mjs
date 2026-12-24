@@ -21,7 +21,7 @@ async function call(path, token, method = 'GET', body) {
 const signIn = (username, password) => call('/api/admin/login', null, 'POST', { username, password }).then(session => session.access_token)
 
 async function open(username, key, width = 1280) {
-  const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: 'block' })
+  const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   page.on('pageerror', error => errors.push(error.message))
@@ -52,17 +52,21 @@ try {
   page.on('request', request => { if (request.method() !== 'GET') writes.push(request.method() + ' ' + new URL(request.url()).pathname) })
   const row = page.locator('.staff-event-row').filter({ hasText: 'Console Check' })
   const dialog = page.locator('dialog.staff-dialog')
+  const press = name => page.getByRole('button', { name, exact: true }).click()
+  const more = async item => { if (!await item.locator('details[open]').count()) await item.locator('summary').click() }
+  const done = text => page.getByRole('status').filter({ hasText: text }).waitFor()
 
   // Cancelling, or leaving the required note empty, must not change anything.
+  await more(row)
   await row.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
-  await row.getByRole('button', { name: 'Request changes' }).click()
-  await dialog.getByRole('button', { name: 'Request changes' }).click()
+  await row.getByRole('button', { name: 'Send back' }).click()
+  await dialog.getByRole('button', { name: 'Send back' }).click()
   assert.ok(await dialog.isVisible(), 'A change request needs a note')
   assert.deepEqual(writes, [])
   await dialog.getByRole('textbox').fill('Add the room number')
-  await dialog.getByRole('button', { name: 'Request changes' }).click()
+  await dialog.getByRole('button', { name: 'Send back' }).click()
   await row.getByText('Requested changes: Add the room number').waitFor()
   assert.equal(await status(), 'needs_changes')
 
@@ -92,9 +96,13 @@ try {
   await dialog.getByRole('button', { name: 'Close road' }).click()
   await page.getByRole('button', { name: /^Reopen Main Road Spine/ }).waitFor()
   assert.deepEqual(writes, ['PATCH /api/admin/road-segments/seg_main_spine/close'])
+  await page.getByRole('button', { name: /^Reopen Main Road Spine/ }).click()
+  await road.waitFor()
+  assert.equal(writes.at(-1), 'PATCH /api/admin/road-segments/seg_main_spine/open')
 
   // Delete works once confirmed.
   await page.getByRole('button', { name: /^Events/ }).click()
+  await more(row)
   await row.getByRole('button', { name: 'Delete', exact: true }).click()
   await dialog.getByRole('button', { name: 'Delete event' }).click()
   await row.waitFor({ state: 'detached' })
@@ -114,6 +122,116 @@ try {
     await page.locator('.staff-event-row').filter({ hasText: name }).getByText('Approved', { exact: true }).waitFor()
   }
 
+  // An approved event offers its QR code and page, and can still be taken back.
+  const approved = page.locator('.staff-event-row').filter({ hasText: 'First Quick' })
+  const download = page.waitForEvent('download')
+  await approved.getByRole('button', { name: 'QR ↓' }).click()
+  assert.match((await download).suggestedFilename(), /-qr\.svg$/)
+  await more(approved)
+  assert.match(await approved.getByRole('link', { name: /^Open event page/ }).getAttribute('href'), /^\/event\/.+/)
+  await approved.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Event name').fill('First Quick (moved)')
+  await press('Save changes')
+  await approved.getByText('First Quick (moved)').waitFor()
+  await approved.getByText('Approved', { exact: true }).waitFor()
+  await approved.getByRole('button', { name: 'Send back' }).click()
+  await dialog.getByRole('textbox').fill('Wrong hall')
+  await dialog.getByRole('button', { name: 'Send back' }).click()
+  await approved.getByText('Requested changes: Wrong hall').waitFor()
+
+  // Add Event: Cancel saves nothing, and saving puts the event in the queue.
+  await press('Add Event')
+  await press('Cancel')
+  await press('Add Event')
+  await page.getByLabel('Event name').fill('Added By Owner')
+  await page.getByLabel(/^Fest/).fill('Invente')
+  await page.getByLabel('Organising department').fill('CSE')
+  await page.getByLabel('Description').fill('Fixture')
+  await page.getByLabel(/^Date/).fill('2027-03-13')
+  await page.getByLabel('Start time').fill('10:00')
+  await page.getByLabel('End time').fill('11:00')
+  await press('Save event for approval')
+  await page.locator('.staff-event-row').filter({ hasText: 'Added By Owner' }).getByText('Pending Review').waitFor()
+
+  const added = page.locator('.staff-event-row').filter({ hasText: 'Added By Owner' })
+  await added.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Start time').fill('10:30')
+  await press('Save changes')
+  await added.getByText('10:30–11:00').waitFor()
+  await added.getByText('Pending Review').waitFor()
+
+  // A Fest Admin's own form submits an event to the queue. A long list can be searched.
+  await organiser.getByRole('button', { name: '+ Add Fest Schedule' }).click()
+  await organiser.getByLabel('Event name').fill('From The Department')
+  await organiser.getByLabel('Description').fill('Fixture')
+  await organiser.getByLabel('Organising department').fill('CSE')
+  await organiser.getByLabel(/^Date/).fill('2027-03-12')
+  await organiser.getByLabel('Start time').fill('12:00')
+  await organiser.getByLabel('End time').fill('13:00')
+  await organiser.getByRole('button', { name: 'Submit (pending review)' }).click()
+  await organiser.locator('.staff-event-row').filter({ hasText: 'From The Department' }).getByText('Pending Review').waitFor()
+  for (let count = 0; count < 6; count++) await call('/api/admin/events', festToken, 'POST', { ...sample, name: `Filler ${count}` })
+  await page.reload()
+  await page.getByLabel('Find an event').fill('from the dep')
+  await page.waitForFunction(() => document.querySelectorAll('.staff-event-row').length === 1)
+  await page.getByText('From The Department').waitFor()
+
+  // Settings: the schedule switch saves both ways.
+  await press('Settings')
+  await press('Turn schedule off')
+  await page.getByRole('button', { name: 'Turn schedule on' }).waitFor()
+  assert.equal((await call('/api/admin/snapshots/status', owner)).schedule_enabled, false)
+  await press('Turn schedule on')
+  await page.getByRole('button', { name: 'Turn schedule off' }).waitFor()
+  assert.equal((await call('/api/admin/snapshots/status', owner)).schedule_enabled, true)
+
+  // Settings: each Fest Admin control changes who can sign in.
+  const canSignIn = key => fetch(fixture.origin + '/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'qa-helper', password: key }),
+  }).then(response => response.ok)
+  await page.getByLabel('Username', { exact: true }).fill('qa-helper')
+  await press('Create')
+  const firstKey = (await dialog.locator('.staff-key').innerText()).trim()
+  await page.keyboard.press('Escape')
+  assert.ok(await dialog.isVisible(), 'Escape must not discard a Fest Admin key')
+  await press('Copy key')
+  await page.getByRole('button', { name: 'Copied' }).waitFor()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), firstKey)
+  await press('I have saved it')
+  assert.ok(await canSignIn(firstKey))
+  const helper = page.locator('.staff-row').filter({ hasText: 'qa-helper' })
+  await helper.getByRole('button', { name: 'Disable' }).click()
+  await dialog.getByRole('button', { name: 'Disable' }).click()
+  await helper.getByRole('button', { name: 'Enable' }).waitFor()
+  assert.ok(!await canSignIn(firstKey), 'A disabled Fest Admin cannot sign in')
+  await helper.getByRole('button', { name: 'Enable' }).click()
+  await helper.getByRole('button', { name: 'Disable' }).waitFor()
+  assert.ok(await canSignIn(firstKey))
+  await helper.getByRole('button', { name: 'Replace access key' }).click()
+  await dialog.getByRole('button', { name: 'Replace key' }).click()
+  const secondKey = (await dialog.locator('.staff-key').innerText()).trim()
+  await press('I have saved it')
+  assert.ok(!await canSignIn(firstKey), 'A replaced key stops working')
+  assert.ok(await canSignIn(secondKey))
+  await helper.getByRole('button', { name: 'Delete' }).click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await helper.waitFor({ state: 'detached' })
+  assert.ok(!await canSignIn(secondKey), 'A deleted Fest Admin cannot sign in')
+  await press('Show activity log')
+  await page.getByText('Fest Admin deleted').first().waitFor()
+
+  // Settings: a new username applies at once. Publish then sends one request.
+  await page.getByText('Change username or access key').click()
+  await page.getByLabel('Current access key').fill(fixture.password)
+  await page.getByLabel('New username (optional)').fill('owner-two')
+  await press('Save changes')
+  await page.getByText('Signed in as owner-two.').waitFor()
+  await signIn('owner-two', fixture.password)
+  writes.length = 0
+  await press('Publish public data')
+  await done('Public export is ready.')
+  assert.deepEqual(writes, ['POST /api/admin/snapshots/publish'])
+
   // Every section fits a 320 px screen.
   await page.setViewportSize({ width: 320, height: 700 })
   for (const button of await page.locator('.staff-nav button').all()) {
@@ -123,7 +241,8 @@ try {
   }
 
   // The replacement key is shown once, so nothing but the button may dismiss it.
-  await page.getByRole('button', { name: 'Account Settings', exact: true }).click()
+  await press('Settings')
+  await page.getByText('Change username or access key').click()
   await page.getByLabel('Current access key').fill(fixture.password)
   await page.getByLabel('Generate a new access key').check()
   await page.getByRole('button', { name: 'Save changes' }).click()
@@ -135,11 +254,16 @@ try {
   assert.ok(await dialog.evaluate(element => element.open), 'Escape must not close the new key')
   await dialog.getByRole('button', { name: 'I saved it, sign in again' }).click()
   await page.getByRole('heading', { name: 'Staff sign-in' }).waitFor()
-  const log = await call('/api/admin/audit-log?limit=20', await signIn('owner', key.trim()))
+  const log = await call('/api/admin/audit-log?limit=20', await signIn('owner-two', key.trim()))
   assert.ok(log.some(entry => entry.action === 'account_updated'), 'Replacing a key must be in the activity log')
 
+  await page.evaluate(() => caches.open('old-copy'))
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: /^Trouble signing in/ }).click()])
+  await page.getByRole('heading', { name: 'Staff sign-in' }).waitFor()
+  assert.deepEqual(await page.evaluate(() => caches.keys()), [], 'The reset clears saved copies')
+
   assert.deepEqual(errors, [])
-  console.log('PASS admin console: confirmations, review notes, closure warning, 320 px layout, one-time key, activity log.')
+  console.log('PASS admin console: every event, road, schedule, Fest Admin, account and publish control works; confirmations, 320 px layout, one-time keys, activity log.')
 } finally {
   await browser.close()
   await fixture.close()

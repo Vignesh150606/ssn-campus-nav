@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import EventForm from '../admin/EventForm'
 import { useToast } from '../admin/feedback'
 import { Board, EventRow } from '../admin/ui'
-import { adminFetch, byStart, BLANK_EVENT_FORM, eventPayload } from './admin/adminShared'
+import { adminFetch, byStart, BLANK_EVENT_FORM, eventChanges, eventForm, eventPayload } from './admin/adminShared'
 
 /** A Fest Admin submits and edits their own events. An approved event is locked by the Worker. */
 export default function FestAdminDashboard({ token, onLogout }) {
@@ -19,11 +19,7 @@ export default function FestAdminDashboard({ token, onLogout }) {
 
   async function save(form) {
     if (editing.id) {
-      // Stored image addresses are not edited here, so they are not sent.
-      const fields = { ...form }
-      delete fields.poster_url
-      delete fields.photo_urls
-      await adminFetch(`/api/admin/events/${encodeURIComponent(editing.id)}`, 'PATCH', fields, token)
+      await adminFetch(`/api/admin/events/${encodeURIComponent(editing.id)}`, 'PATCH', eventChanges(form), token)
     } else {
       await adminFetch('/api/admin/events', 'POST', eventPayload(form), token)
     }
@@ -32,30 +28,22 @@ export default function FestAdminDashboard({ token, onLogout }) {
     load()
   }
 
-  // Keep only the form's own fields: the Worker's row has review data too.
-  const initial = event => ({
-    ...Object.fromEntries(Object.keys(BLANK_EVENT_FORM).map(key => [key, event[key] ?? BLANK_EVENT_FORM[key]])),
-    location_id: event.location_id || event.location?.id || BLANK_EVENT_FORM.location_id,
-  })
-
   return (
     <>
       <Board title="Fest schedule" role="Role: Fest Admin" onLogout={onLogout} />
       <div className="staff-workspace">
         <nav className="staff-nav" aria-label="Your schedule">
-          <div>
-            <button type="button" aria-pressed={!editing} onClick={() => setEditing(null)}>
-              My Schedules {events && <span className="staff-count">{events.length}</span>}
-            </button>
-            <button type="button" aria-pressed={!!editing && !editing.id} onClick={() => setEditing({})}>+ Add Fest Schedule</button>
-          </div>
+          <button type="button" aria-pressed={!editing} onClick={() => setEditing(null)}>
+            My Schedules {events && <span className="staff-count">{events.length}</span>}
+          </button>
+          <button type="button" aria-pressed={!!editing && !editing.id} onClick={() => setEditing({})}>+ Add Fest Schedule</button>
         </nav>
         <div className="staff-content">
           {editing ? (
             <EventForm key={editing.id || 'new'} title={editing.id ? 'Edit event' : 'Add an event'}
               intro={editing.id ? 'Saving sends this back to a Super Admin for review.' : 'A Super Admin reviews it before visitors can see it.'}
               posterHint="To add a poster or photos, send the files to a Super Admin."
-              initial={editing.id ? initial(editing) : BLANK_EVENT_FORM}
+              initial={editing.id ? eventForm(editing) : BLANK_EVENT_FORM}
               submitLabel={editing.id ? 'Save (back to review)' : 'Submit (pending review)'} busyLabel="Saving…"
               onSave={save} onCancel={() => setEditing(null)} />
           ) : (

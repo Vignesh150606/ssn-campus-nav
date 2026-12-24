@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminFetch } from './adminShared'
 import { useAsk } from '../../admin/feedback'
+import { OneTimeKey } from '../../admin/ui'
 
 // Unknown actions are shown by their raw name.
 const ACTION_LABEL = {
@@ -27,31 +28,6 @@ const ACTION_LABEL = {
   road_close: 'Road closed',
   account_updated: 'Account changed',
   logout: 'Signed out',
-}
-
-// Shown once after creating an account or replacing a key. Only a digest is
-// stored, so the key cannot be shown again. Copying is best effort: without
-// clipboard access the key is still selectable.
-function GeneratedCredentialPanel({ username, password, onDismiss }) {
-  const [copied, setCopied] = useState(false)
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(password)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch { /* clipboard unavailable, the text is still selectable */ }
-  }
-  return (
-    <div className="staff-note" role="status">
-      <p>Save these credentials now. The access key is shown once.</p>
-      <p>Username: <strong>{username}</strong></p>
-      <p>Access key: <code className="staff-key">{password}</code></p>
-      <div className="staff-actions">
-        <button type="button" className="staff-button" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</button>
-        <button type="button" className="staff-button is-primary" onClick={onDismiss}>I have saved it</button>
-      </div>
-    </div>
-  )
 }
 
 export default function ManageFestAdmins({ token, flash }) {
@@ -156,7 +132,8 @@ export default function ManageFestAdmins({ token, flash }) {
       <p className="staff-lede">Fest Admins can submit and edit only their own events. You approve each one before visitors see it.</p>
 
       {reveal && (
-        <GeneratedCredentialPanel username={reveal.username} password={reveal.password} onDismiss={() => setReveal(null)} />
+        <OneTimeKey title="Give these to the Fest Admin" body="The access key is shown once." confirm="I have saved it"
+          username={reveal.username} value={reveal.password} onDone={() => setReveal(null)} />
       )}
 
       <form className="staff-group" onSubmit={createAdmin}>

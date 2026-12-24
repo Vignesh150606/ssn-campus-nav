@@ -147,6 +147,8 @@ try {
     for (const role of ['superadmin', 'festadmin']) {
       await page.route('**/api/admin/login', r => r.fulfill({ json: { role, username: 'local', access_token: 'synthetic' } }))
       await page.goto(fixture.origin + '/admin')
+      await page.getByLabel('Username').fill('local')
+      await page.getByLabel('Access key').fill('k'.repeat(43))
       await page.getByRole('button', { name: 'Sign in' }).click()
       await page.getByRole('button', { name: role === 'superadmin' ? 'Add Event' : '+ Add Fest Schedule' }).click()
       const venue = page.locator('select').filter({ has: page.locator('option[value="cse-block"]') })
@@ -165,6 +167,8 @@ try {
     await page.route('**/api/road-segments', r => r.fulfill({ status: 503, json: { detail: 'Unavailable' } }))
     await page.goto(fixture.origin + '/admin')
     const failure = page.waitForResponse(r => r.url().endsWith('/road-segments'))
+    await page.getByLabel('Username').fill('local')
+    await page.getByLabel('Access key').fill('k'.repeat(43))
     await page.getByRole('button', { name: 'Sign in' }).click()
     await failure
     await page.getByRole('button', { name: 'Road Closures' }).click()

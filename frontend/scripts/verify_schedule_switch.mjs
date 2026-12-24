@@ -39,7 +39,7 @@ try {
   await admin.page.getByRole('textbox', { name: 'Username' }).fill('owner')
   await admin.page.getByRole('textbox', { name: 'Access key' }).fill(fixture.password)
   await admin.page.getByRole('button', { name: 'Sign in' }).click()
-  await admin.page.getByRole('button', { name: 'App Settings' }).click()
+  await admin.page.getByRole('button', { name: 'Settings' }).click()
   await admin.page.getByRole('button', { name: 'Turn schedule off' }).click()
   await admin.page.getByRole('button', { name: 'Turn schedule on' }).waitFor()
   await fixture.publish()

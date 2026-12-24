@@ -181,7 +181,28 @@ assert.equal((await call('/snapshots/campus.json')).closures.data[0].closed, tru
 await call(`/api/admin/road-segments/${road}/open`, { method: 'PATCH', token: owner })
 const route = await call('/api/route?from_id=main-gate&to_id=cse-block')
 assert.ok(route.distance_m > 0 && route.path.length > 1)
-assert.equal((await call('/api/admin/devtools/route-inspect?from_id=main-gate&to_id=cse-block', { token: owner })).node_sequence[0], 'main-gate')
+// Nobody reaches an admin address without a session, and a Fest Admin reaches no Super Admin action.
+const staffOnly = [
+  ['GET', '/api/admin/events'], ['POST', '/api/admin/events'], ['PATCH', `/api/admin/events/${event}`], ['DELETE', `/api/admin/events/${event}`],
+  ['GET', `/api/admin/events/${event}/qr`], ['POST', `/api/admin/events/${event}/images`], ['PATCH', '/api/admin/account'], ['POST', '/api/admin/logout'],
+]
+const superOnly = [
+  ['PATCH', `/api/admin/events/${event}/verify`], ['PATCH', `/api/admin/events/${event}/reject`], ['PATCH', `/api/admin/events/${event}/request-changes`],
+  ['GET', '/api/admin/fest-admins'], ['POST', '/api/admin/fest-admins'], ['PATCH', '/api/admin/fest-admins/test-admin/disable'],
+  ['POST', '/api/admin/fest-admins/test-admin/reset-password'], ['DELETE', '/api/admin/fest-admins/test-admin'],
+  ['POST', '/api/admin/snapshots/publish'], ['GET', '/api/admin/snapshots/status'], ['PATCH', '/api/admin/schedule/off'],
+  ['PATCH', `/api/admin/road-segments/${road}/close`], ['POST', '/api/admin/locations/main-canteen/menu'],
+  ['GET', '/api/admin/audit-log'], ['GET', '/api/admin/analytics/summary'],
+]
+for (const [method, path] of [...staffOnly, ...superOnly]) {
+  await call(path, { method, status: 401 })
+  await call(path, { method, token: 'made-up-session', status: 401 })
+}
+for (const [method, path] of superOnly) await call(path, { method, token: festival, status: 403 })
+// The map tools are gone from the server too.
+for (const tool of ['devtools/graph', 'devtools/stats', 'devtools/snap', 'devtools/route-inspect', 'devtools/export/json', 'diagnostics/menu-system']) {
+  await call(`/api/admin/${tool}`, { token: owner, status: 404 })
+}
 
 const venue = (await call('/api/locations?category=food'))[0].id
 const menu = new FormData()
@@ -228,4 +249,4 @@ const rotated = await call('/api/admin/account', { method: 'PATCH', token: owner
 assert.equal(rotated.generated_password.length, 43)
 await call('/api/admin/events', { token: owner, status: 401 })
 await login('owner', rotated.generated_password)
-console.log('PASS: D1 login, session revocation, roles, event approval/privacy, closure updates, routing, QR, menus/media, and retired feedback endpoints return 404.')
+console.log('PASS: D1 login, session revocation, roles, every admin address refused without a session, event approval/privacy, closure updates, routing, QR, menus/media, and retired feedback endpoints return 404.')
