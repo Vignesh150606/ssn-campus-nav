@@ -46,6 +46,28 @@ const browseState = page => page.locator('.browse-mode .sheet-list').evaluate(li
   }
 })
 
+/** In dark mode the light map, not the black page, shows behind a panel's rounded top corners. */
+async function checkCorners(page, panel, label) {
+  const theme = await page.evaluate(() => {
+    const before = document.documentElement.getAttribute('data-theme')
+    document.documentElement.setAttribute('data-theme', 'dark')
+    return before
+  })
+  await page.waitForTimeout(500)
+  const { top, left, right } = await page.locator(panel).evaluate(sheet => sheet.getBoundingClientRect().toJSON())
+  for (const [side, x] of [['left', left], ['right', right - 2]]) {
+    const png = await page.screenshot({ clip: { x, y: Math.ceil(top) + 1, width: 2, height: 2 } })
+    const brightness = await page.evaluate(async bytes => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      context.drawImage(image, 0, 0)
+      return Math.max(...context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+    }, [...png])
+    check(brightness > 100, `${label}: the ${side} panel corner is black (${brightness})`)
+  }
+  await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme)
+}
+
 try {
   browser = await chromium.launch({
     channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || 'chrome',
@@ -66,6 +88,8 @@ try {
       const shown = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h'))
       return box.height > 300 && Math.abs(box.top - (window.innerHeight - shown)) < 2
     })
+
+    await checkCorners(page, '.browse-mode', `${size} browse`)
 
     for (const [key, { label }] of Object.entries(CATEGORY_META)) {
       const expected = places.filter(place => (place.category === 'food' ? 'dining' : place.category) === key).length
@@ -115,6 +139,7 @@ try {
     await page.locator('.chip-row .chip', { hasText: CATEGORY_META.library.label }).click()
     await page.getByRole('textbox', { name: 'Search campus' }).fill('CSE')
     await page.locator('.location-card').filter({ hasText: 'CSE' }).first().getByRole('button', { name: 'Directions' }).click()
+    await checkCorners(page, '.preview-mode', `${size} directions`)
     await page.getByRole('button', { name: 'Show route details' }).click()
     await page.locator('.preview-mode.tier-half .nav-sheet-scroll').waitFor()
     await page.waitForTimeout(500)
