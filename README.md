@@ -41,6 +41,16 @@ The connected Cloudflare Worker builds on pushes to `main` using `frontend/` as 
 
 See [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Open issues](docs/ROADMAP.md), and [Contributing](CONTRIBUTING.md). AI coding agents start from [AGENTS.md](AGENTS.md). Earlier phase notes and audits are historical references.
 
+## Report a problem
+
+Found an error? [Open an issue](https://github.com/Vignesh150606/ssn-campus-nav/issues) or send a pull request. [Contributing](CONTRIBUTING.md) has the steps.
+
 ## Licence
 
-Copyright (c) 2026 [Vignesh150606](https://github.com/Vignesh150606). All rights reserved. You may read this code, but you may not copy, reuse, deploy or present it as your own without written permission. See [LICENSE](LICENSE), which also lists the parts that belong to others, such as the OpenStreetMap data and the fonts.
+The code is under the [MIT License](LICENSE), Copyright (c) 2026 [Vignesh150606](https://github.com/Vignesh150606). Keep that notice in any copy.
+
+These parts belong to others and are not covered by it:
+
+- Map data and databases derived from it: © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [the basemap notes](tools/basemap/README.md).
+- Fonts in `frontend/public/fonts/`: SIL Open Font License 1.1, with the licence files in that folder.
+- The SSN name and logo, and event posters, menus and photos: their owners.
