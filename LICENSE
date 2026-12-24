@@ -1,0 +1,46 @@
+SSN Campus Navigator
+Copyright (c) 2026 Vignesh150606 (https://github.com/Vignesh150606).
+All rights reserved.
+
+This is not an open-source project. The repository is public so that people can
+read it. That does not give anyone permission to use it.
+
+1. What you may do
+   - Read the source code on GitHub.
+   - Use the official app at https://campus-nav.ssn-campus-nav.workers.dev as a
+     visitor.
+   - Do what GitHub's Terms of Service allow every user to do with a public
+     repository, such as viewing and forking it within GitHub. A fork gives you
+     no other rights.
+
+2. What you may not do without written permission from the copyright holder
+   - Copy, download for reuse, modify, merge, translate or build on any part of
+     this project.
+   - Publish, host, deploy, distribute, sublicense or sell it, or a version of
+     it, whether or not money is involved.
+   - Present it, or any part or version of it, as your own work. This includes
+     coursework, project reports, portfolios, hackathons, competitions and
+     publications.
+   - Remove or change this notice or any copyright or author credit.
+
+3. Permission
+   To ask for permission, contact the copyright holder through the GitHub
+   profile above. Permission counts only if it is in writing and names what it
+   covers. Rights that the law gives you and that cannot be excluded are not
+   affected.
+
+4. Material that belongs to others
+   This licence covers only what the copyright holder owns. These parts stay
+   under their owners' terms, and nothing above limits your rights under them:
+   - Map data (c) OpenStreetMap contributors, and databases derived from it:
+     Open Database License 1.0. See tools/basemap/README.md.
+   - Fonts in frontend/public/fonts/: SIL Open Font License 1.1. See the licence
+     files in that folder.
+   - Third-party software packages: their own licences.
+   - The SSN name and logo, and other names, logos, posters and photos: their
+     respective owners.
+
+5. No warranty
+   The project is provided "as is", without warranty of any kind. To the extent
+   the law allows, the copyright holder is not liable for any claim, damage or
+   loss arising from it or its use.

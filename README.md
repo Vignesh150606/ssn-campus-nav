@@ -40,3 +40,7 @@ The connected Cloudflare Worker builds on pushes to `main` using `frontend/` as 
 | `scripts/routing_parity/` | Comparison of the JavaScript and Python routers |
 
 See [Architecture](docs/ARCHITECTURE.md), [Decisions](docs/DECISIONS.md), [Open issues](docs/ROADMAP.md), and [Contributing](CONTRIBUTING.md). AI coding agents start from [AGENTS.md](AGENTS.md). Earlier phase notes and audits are historical references.
+
+## Licence
+
+Copyright (c) 2026 [Vignesh150606](https://github.com/Vignesh150606). All rights reserved. You may read this code, but you may not copy, reuse, deploy or present it as your own without written permission. See [LICENSE](LICENSE), which also lists the parts that belong to others, such as the OpenStreetMap data and the fonts.
