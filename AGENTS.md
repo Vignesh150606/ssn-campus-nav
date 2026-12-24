@@ -140,4 +140,4 @@ Verify with `git log` and `git status`; do not trust this list over the repo.
 
 ## Pointers
 
-[README.md](README.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/NEXT_GOALS.md](docs/NEXT_GOALS.md) · [docs/CAPACITY.md](docs/CAPACITY.md) · [docs/PUBLISHING.md](docs/PUBLISHING.md) · [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) · [docs/FEST_READINESS.md](docs/FEST_READINESS.md) · [docs/LOCAL_NAVIGATION.md](docs/LOCAL_NAVIGATION.md) · [tools/basemap/README.md](tools/basemap/README.md)
+[README.md](README.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/CAPACITY.md](docs/CAPACITY.md) · [docs/PUBLISHING.md](docs/PUBLISHING.md) · [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) · [docs/FEST_READINESS.md](docs/FEST_READINESS.md) · [docs/LOCAL_NAVIGATION.md](docs/LOCAL_NAVIGATION.md) · [tools/basemap/README.md](tools/basemap/README.md)

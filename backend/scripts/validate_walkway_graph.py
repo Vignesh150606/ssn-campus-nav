@@ -12,7 +12,7 @@ graph-generation rebuild:
     (a crossing with no node there is either a survey/simplification
     artifact near a real junction, worth a human look, or — rarer — a
     genuinely missing connection; this check can't tell which, it just
-    surfaces the candidates, see PRODUCTION_AUDIT_REPORT.md Part 1 for the
+    surfaces the candidates, see docs/ROADMAP.md for the
     two candidates found in the current graph and why neither was auto-fixed)
 
 Run from backend/:  python3 scripts/validate_walkway_graph.py
@@ -183,7 +183,7 @@ def main():
     # module docstring for why this is a warning to look at, not an auto-fix.
     unshared_crossings = [c for c in crossings if not c["shares_a_node"]]
     if unshared_crossings:
-        warnings.append(f"{len(unshared_crossings)} edge-pair(s) cross geometrically without sharing a junction node (see PRODUCTION_AUDIT_REPORT.md Part 1)")
+        warnings.append(f"{len(unshared_crossings)} edge-pair(s) cross geometrically without sharing a junction node (see docs/ROADMAP.md)")
     print(f"  geometric crossings not at a shared node: {len(unshared_crossings)} "
           f"({len(crossings) - len(unshared_crossings)} more at a shared node, expected near any junction)")
 

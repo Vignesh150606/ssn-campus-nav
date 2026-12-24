@@ -6,8 +6,16 @@
 - **Unverified:** Trace the survey and contraction step near the `n_177`–`n_178`–`n_8` area. Were nearby degree-two nodes without destination connectors retained deliberately, or did they remain after contraction? The historical count needs rechecking against the current graph. See sections 5.1 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
 - **Unverified:** Inspect the crossings of `n_0–n_107` with `n_190–n_108` and `n_2–n_3` with `n_41–n_42`. Confirm whether paths meet physically. The user-confirmed `n_74–n_42` connection is already in the graph.
 - **Unverified:** Review current long-detour findings on foot. Straight-line distance alone cannot show whether a pedestrian connection exists. Refresh the generated graph diagrams after any confirmed edit.
-- **Unverified:** Reproduce GPS drift or late snapping on a physical phone, including after locking and reopening the app. Capture position, reported accuracy, and a short screen recording. Field evidence should guide whether edge-based snapping or position filtering is needed. See the GPS drift finding in [the implementation plan](../IMPLEMENTATION_PLAN.md) and sections 5.4 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
+- **Unverified:** Reproduce GPS drift or late snapping on a physical phone, including after locking and reopening the app. Capture position, reported accuracy, and a short screen recording. Field evidence should guide whether edge-based snapping or position filtering is needed. See the GPS drift finding in `git show 1f879f1:IMPLEMENTATION_PLAN.md` and sections 5.4 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
 - **Unverified:** `UNVERIFIED_CONNECTOR_CAP_M` (in `backend/utils/router.py` and `frontend/src/offline/offlineRouter.js`) is a hardcoded per-node cap added after a field-verified bad snap. An earlier independent verification found that the nearest-node fallback could bypass the cap and that about 50 flagged nodes could repeat the symptom. That finding predates later changes; re-check it against the current code before extending the table (`git show 3d5148b:FINAL_VERIFICATION_REPORT.md`).
+
+## App
+
+- **Unverified:** On a real phone, check that the route line scales at once when zooming during navigation, and that the map stays steady while the phone turns.
+- **Unverified:** On a real phone, check GPS, compass, offline routing and first-view tile speed.
+- Ask Campus still needs owner-verified FAQs, accessibility details and the Google Form address for "Report a problem".
+- Fest schedule: add the real events, and sponsor logos as local files once each sponsor has approved their use.
+- Later: accessibility pass, Tamil and English text, low-end Android performance.
 
 ## Cloudflare acceptance
 

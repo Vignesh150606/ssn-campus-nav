@@ -66,3 +66,8 @@ backend/data/route_quality_report.json
 
 # Local gate and verification logs
 .gate-logs/
+
+# Local AI tool files, and diagrams written by backend/scripts/generate_graph_docs.py.
+.freebuff/
+/skills-lock.json
+/docs/graph/

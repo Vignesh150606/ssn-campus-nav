@@ -19,7 +19,7 @@ Photos are fetched on first view and cached for subsequent offline visits. New v
 
 ## Add an event poster or photos
 
-1. Find the event ID. In admin, each event shows its poster file name, for example `/posters/robo-race-1a2b3c4d-1.webp`. The **Preview** link opens `/event/<event-id>`.
+1. Find the event ID. In admin, open **More** on the event to see its poster file name, for example `/posters/robo-race-1a2b3c4d-1.webp`. For an approved event, **Open event page** opens `/event/<event-id>`.
 2. Export each image as WebP, long side at most 1,600 pixels, about 200 KB or less. Save it as `frontend/public/posters/<event-id>-<n>.webp`, with `n` from 1 to 99.
 3. Add the event to `events` in [eventPosters.json](../frontend/src/data/eventPosters.json), up to 11 images. The first is the banner; all appear under **Posters and photos**:
 
