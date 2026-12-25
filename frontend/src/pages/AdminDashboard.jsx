@@ -4,7 +4,7 @@ import EventForm from '../admin/EventForm'
 import ReleaseRoute from '../admin/ReleaseRoute'
 import { useAsk, useToast } from '../admin/feedback'
 import { Board, EventRow } from '../admin/ui'
-import { adminFetch, byStart, decodeJwtPayload, eventChanges, eventForm, eventPayload, TOKEN_STORAGE_KEY } from './admin/adminShared'
+import { adminFetch, byStart, decodeJwtPayload, eventChangePath, eventChanges, eventForm, eventPayload, TOKEN_STORAGE_KEY } from './admin/adminShared'
 
 // Each section loads when it is opened, and none of it is in the visitor precache.
 const AdminAnalytics = lazy(() => import('./admin/AdminAnalytics'))
@@ -155,7 +155,10 @@ export default function AdminDashboard() {
       flash(result.message)
       markSaved()
       await refresh()
-    } catch (error) { flash(error.message, true) }
+    } catch (error) {
+      flash(error.message, true)
+      if (error.status === 409) refresh().catch(() => {})
+    }
     finally { setBusy(ids => ids.filter(item => item !== id)) }
   }
 
@@ -172,8 +175,7 @@ export default function AdminDashboard() {
     const rows = await adminFetch('/api/admin/events', 'GET', null, token)
     if (request === eventRequest.current) setEvents(rows)
   }
-  const eventPath = event => `/api/admin/events/${encodeURIComponent(event.id)}`
-  const review = (event, decision) => change(event.id, `${eventPath(event)}/${decision}`, 'PATCH', reloadEvents)
+  const review = (event, decision, query = '') => change(event.id, eventChangePath(event, decision) + query, 'PATCH', reloadEvents)
 
   async function sendBack(event) {
     const notes = await ask({
@@ -181,12 +183,12 @@ export default function AdminDashboard() {
       body: event.status === 'verified' ? 'It leaves the schedule at the next publish and deploy, until you approve it again.'
         : 'The organiser can edit it and submit it again.',
     })
-    if (notes) review(event, `request-changes?notes=${encodeURIComponent(notes)}`)
+    if (notes) review(event, 'request-changes', `&notes=${encodeURIComponent(notes)}`)
   }
 
   async function deleteEvent(event) {
     const answer = await ask({ title: `Delete “${event.name}”?`, body: 'This cannot be undone.', confirm: 'Delete event', danger: true })
-    if (answer !== null) change(event.id, eventPath(event), 'DELETE', reloadEvents)
+    if (answer !== null) change(event.id, `/api/admin/events/${encodeURIComponent(event.id)}`, 'DELETE', reloadEvents)
   }
 
   async function toggleSegment(segment) {
@@ -215,7 +217,11 @@ export default function AdminDashboard() {
 
   // The Worker keeps the event's status when a Super Admin edits it.
   async function saveEdit(form) {
-    await adminFetch(eventPath(editing), 'PATCH', eventChanges(form), token)
+    try { await adminFetch(eventChangePath(editing), 'PATCH', eventChanges(form), token) }
+    catch (error) {
+      if (error.status === 409) reloadEvents().catch(() => {})
+      throw error // The form shows it and keeps what was typed.
+    }
     markSaved()
     flash('Event saved.')
     openSection('events')

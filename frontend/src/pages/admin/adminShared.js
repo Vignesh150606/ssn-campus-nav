@@ -125,4 +125,8 @@ export const eventChanges = form => {
   return fields
 }
 
+/** Where to PATCH an event. The revision lets the Worker refuse a change made from an outdated copy. */
+export const eventChangePath = (event, action = '') =>
+  `/api/admin/events/${encodeURIComponent(event.id)}${action && '/' + action}?revision=${event.revision}`
+
 export const byStart = (a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)

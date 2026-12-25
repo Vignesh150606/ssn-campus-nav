@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import EventForm from '../admin/EventForm'
 import { useToast } from '../admin/feedback'
 import { Board, EventRow } from '../admin/ui'
-import { adminFetch, byStart, BLANK_EVENT_FORM, eventChanges, eventForm, eventPayload } from './admin/adminShared'
+import { adminFetch, byStart, BLANK_EVENT_FORM, eventChangePath, eventChanges, eventForm, eventPayload } from './admin/adminShared'
 
 /** A Fest Admin submits and edits their own events. An approved event is locked by the Worker. */
 export default function FestAdminDashboard({ token, onLogout }) {
@@ -19,7 +19,11 @@ export default function FestAdminDashboard({ token, onLogout }) {
 
   async function save(form) {
     if (editing.id) {
-      await adminFetch(`/api/admin/events/${encodeURIComponent(editing.id)}`, 'PATCH', eventChanges(form), token)
+      try { await adminFetch(eventChangePath(editing), 'PATCH', eventChanges(form), token) }
+      catch (error) {
+        if (error.status === 409) load()
+        throw error // The form shows it and keeps what was typed.
+      }
     } else {
       await adminFetch('/api/admin/events', 'POST', eventPayload(form), token)
     }

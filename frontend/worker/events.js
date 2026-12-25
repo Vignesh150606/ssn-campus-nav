@@ -60,6 +60,8 @@ function eventInput(input, create = false) {
   return out
 }
 
+const changedEvent = 'This event changed after you opened it, so nothing was saved. Check the latest version in the list, then try again.'
+
 export function serializeEvent(row, privateView = false) {
   const data = JSON.parse(row.data)
   const event = { id: row.id, location: venues.get(data.location_id) || null, status: row.status }
@@ -68,7 +70,7 @@ export function serializeEvent(row, privateView = false) {
     if (field in data) event[field] = data[field]
   }
   if (privateView) Object.assign(event, {
-    created_by: row.owner, created_by_username: row.created_by_username,
+    revision: row.revision, created_by: row.owner, created_by_username: row.created_by_username,
     ...Object.fromEntries(['review_notes', 'rejection_reason', 'reviewed_at', 'reviewed_by_username']
       .filter(key => key in data).map(key => [key, data[key]])),
   })
@@ -145,6 +147,9 @@ export async function adminEvents(request, url, db, admin, id, action) {
       reviewed_at: new Date().toISOString(), reviewed_by_username: admin.username,
     }
   }
+  // The console sends the revision it loaded, so nobody overwrites or approves a version they have not seen.
+  const seen = url.searchParams.get('revision')
+  if (seen !== null && seen !== String(row.revision)) fail(409, changedEvent)
   if (!action || action === 'verify') checkEventTimes({ ...JSON.parse(row.data), ...patch })
   const [update] = await db.batch([
     stmt(db, 'UPDATE events SET status=?, data=json_patch(data,?), revision=revision+1 WHERE id=? AND revision=?',
@@ -152,6 +157,6 @@ export async function adminEvents(request, url, db, admin, id, action) {
     stmt(db, `INSERT INTO audit (actor_username,action,target_type,target_id)
       SELECT ?,?,'event',? WHERE changes()>0`, admin.username, auditAction, id),
   ])
-  if (!update.meta.changes) fail(409, 'The event changed. Reload it and retry.')
+  if (!update.meta.changes) fail(409, changedEvent)
   return json({ status: nextStatus, message: 'Event updated.' })
 }

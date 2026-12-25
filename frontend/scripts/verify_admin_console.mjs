@@ -160,6 +160,41 @@ try {
   await added.getByText('10:30–11:00').waitFor()
   await added.getByText('Pending Review').waitFor()
 
+  // Two people on one event: the later save or approval from an old copy is refused, and typed text is kept.
+  await call('/api/admin/events', festToken, 'POST', { ...sample, name: 'Shared Event' })
+  await organiser.reload()
+  await page.reload()
+  const shared = page.locator('.staff-event-row').filter({ hasText: 'Shared Event' })
+  const theirs = organiser.locator('.staff-event-row').filter({ hasText: 'Shared Event' })
+  const editRoom = async (view, target, room, save) => {
+    await target.getByRole('button', { name: 'Edit', exact: true }).click()
+    await view.getByLabel('Room (optional)').fill(room)
+    if (save) await view.getByRole('button', { name: save }).click()
+  }
+  const room = async () => (await call('/api/admin/events', owner)).find(event => event.name === 'Shared Event').room_number
+  await editRoom(page, shared, 'OWNER-1')
+  await editRoom(organiser, theirs, 'FEST-1', 'Save (back to review)')
+  await theirs.waitFor()
+  await press('Save changes')
+  await page.getByRole('alert').filter({ hasText: 'This event changed after you opened it' }).waitFor()
+  assert.equal(await page.getByLabel('Room (optional)').inputValue(), 'OWNER-1', 'The typed change stays in the form')
+  assert.equal(await room(), 'FEST-1', 'The organiser\'s change survives')
+  await press('Cancel')
+  await editRoom(page, shared, 'OWNER-2', 'Save changes')
+  await shared.waitFor()
+  assert.equal(await room(), 'OWNER-2', 'Trying again from the latest copy saves')
+  await editRoom(organiser, theirs, 'FEST-2', 'Save (back to review)')
+  await organiser.getByRole('alert').filter({ hasText: 'This event changed after you opened it' }).waitFor()
+  await organiser.getByRole('button', { name: 'Cancel' }).click()
+  await editRoom(organiser, theirs, 'FEST-3', 'Save (back to review)')
+  await theirs.waitFor()
+  assert.equal(await room(), 'FEST-3')
+  await shared.getByRole('button', { name: '✓ Approve' }).click()
+  await page.getByRole('alert').filter({ hasText: 'This event changed after you opened it' }).waitFor()
+  await shared.getByText('Pending Review').waitFor()
+  await shared.getByRole('button', { name: '✓ Approve' }).click()
+  await shared.getByText('Approved', { exact: true }).waitFor()
+
   // A Fest Admin's own form submits an event to the queue. A long list can be searched.
   await organiser.getByRole('button', { name: '+ Add Fest Schedule' }).click()
   await organiser.getByLabel('Event name').fill('From The Department')

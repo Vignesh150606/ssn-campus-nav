@@ -181,6 +181,19 @@ assert.equal((await call('/snapshots/campus.json')).closures.data[0].closed, tru
 await call(`/api/admin/road-segments/${road}/open`, { method: 'PATCH', token: owner })
 const route = await call('/api/route?from_id=main-gate&to_id=cse-block')
 assert.ok(route.distance_m > 0 && route.path.length > 1)
+// A change made from an outdated copy is refused, whoever makes it, and the revision stays private.
+const current = async () => (await call('/api/admin/events', { token: owner })).find(row => row.id === event)
+const stale = (await current()).revision
+await call(`/api/admin/events/${event}?revision=${stale}`, { method: 'PATCH', token: owner, input: { room_number: 'A-101' } })
+const latest = await current()
+assert.ok(latest.revision > stale)
+for (const [path, input] of [['', { room_number: 'B-202' }], ['/verify'], ['/request-changes']]) {
+  await call(`/api/admin/events/${event}${path}?revision=${stale}`, { method: 'PATCH', token: owner, input, status: 409 })
+}
+assert.deepEqual(await current(), latest, 'A refused change must leave the event as it was')
+for (const path of ['/api/events', '/snapshots/campus.json', '/api/public-data']) {
+  assert.ok(!JSON.stringify(await call(path)).includes('"revision"'), path + ' must not expose the event revision')
+}
 // Nobody reaches an admin address without a session, and a Fest Admin reaches no Super Admin action.
 const staffOnly = [
   ['GET', '/api/admin/events'], ['POST', '/api/admin/events'], ['PATCH', `/api/admin/events/${event}`], ['DELETE', `/api/admin/events/${event}`],
