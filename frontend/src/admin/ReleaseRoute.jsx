@@ -14,7 +14,8 @@ export default function ReleaseRoute({ savedAt, publication, publishing, onPubli
   const live = savedAt !== null && savedAt <= releasedAt
   // How many stops the latest changes have reached.
   const stage = published ? 2 : live ? 3 : 1
-  const state = published ? 'Published. Export and deploy the snapshot to send it to phones.'
+  const state = publication?.updating ? 'Published. The site is updating now.'
+    : published ? 'Published. Export and deploy the snapshot to send it to phones.'
     : live ? 'Visitors have everything saved here.'
     : savedAt === null ? 'Publish when your changes are ready.'
     : 'Visitors do not have the latest changes yet.'

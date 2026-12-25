@@ -266,6 +266,11 @@ try {
   await press('Publish public data')
   await done('Public export is ready.')
   assert.deepEqual(writes, ['POST /api/admin/snapshots/publish'])
+  await page.route('**/api/admin/snapshots/publish', route => route.fulfill({ json: { updating: true } }))
+  await press('Publish public data')
+  await done('The site is updating.')
+  await page.getByText('Published. The site is updating now.').waitFor()
+  await page.unroute('**/api/admin/snapshots/publish')
 
   // Every section fits a 320 px screen.
   await page.setViewportSize({ width: 320, height: 700 })

@@ -180,7 +180,7 @@ export default function AdminDashboard() {
   async function sendBack(event) {
     const notes = await ask({
       title: `Send “${event.name}” back?`, confirm: 'Send back', note: 'What needs to change? The organiser sees this.', noteRequired: true,
-      body: event.status === 'verified' ? 'It leaves the schedule at the next publish and deploy, until you approve it again.'
+      body: event.status === 'verified' ? 'It leaves the schedule at the next publish, until you approve it again.'
         : 'The organiser can edit it and submit it again.',
     })
     if (notes) review(event, 'request-changes', `&notes=${encodeURIComponent(notes)}`)
@@ -233,8 +233,10 @@ export default function AdminDashboard() {
     setPublishing(true)
     setPublication(null)
     try {
-      await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
-      setPublication({ at: Date.now(), text: 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
+      const { updating } = await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
+      setPublication({ at: Date.now(), updating, text: updating
+        ? 'The site is updating. Visitors get the changes in about five minutes. Reload this page then to check. If they are still missing after ten minutes, publish again.'
+        : 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
     } catch (error) {
       setPublication({ error: true, text: `Publication failed: ${error.message} Your saved changes remain intact; retry publishing.` })
     } finally { setPublishing(false) }
@@ -367,7 +369,7 @@ export default function AdminDashboard() {
           {tab === 'roads' && (
             <section className="staff-panel">
               <h2>Roads</h2>
-              <p className="staff-lede">Toggle road segments on/off. Visitors&apos; directions change after you publish and deploy. Navigation needs an open route.</p>
+              <p className="staff-lede">Toggle road segments on/off. Visitors&apos; directions change after you publish. Navigation needs an open route.</p>
               {roadError && (
                 <div className="staff-note" role="alert">
                   Road status unavailable. Shown roads may be out of date.
@@ -400,7 +402,7 @@ export default function AdminDashboard() {
 
           {tab === 'edit' && (
             <EventForm title="Edit event" initial={eventForm(editing)} submitLabel="Save changes" busyLabel="Saving…"
-              intro={editing.status === 'verified' ? 'It stays approved. Visitors see the change after the next publish and deploy.' : 'Its review status does not change.'}
+              intro={editing.status === 'verified' ? 'It stays approved. Visitors see the change after the next publish.' : 'Its review status does not change.'}
               posterHint="Posters and photos are added as files in the app release."
               onSave={saveEdit} onCancel={() => openSection('events')} />
           )}

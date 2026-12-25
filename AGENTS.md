@@ -14,7 +14,7 @@ Single source of project context for AI coding agents. Keep it short; put detail
 
 - Cloudflare static assets + one Worker (`frontend/worker/`) + D1. No other hosting, database, storage, or image service.
 - `frontend/cloudflare.config.ts`: `htmlHandling: none`, `notFoundHandling: single-page-application`, `runWorkerFirst: /api, /api/*, /snapshots/*, /media/*`. Everything else is static and never invokes the Worker.
-- Public data (approved events, menus, closure overrides) is published as immutable `/data/snapshot.<hash>.json` plus a small `/data/version.json` pointer `{sequence, hash, file, generatedAt, schemaVersion}`. The client polls the pointer (static, about every 120 s with ±20% jitter) and downloads a snapshot only when the hash changes. Admin edits live in D1 and reach visitors only through a publish plus deploy ([docs/PUBLISHING.md](docs/PUBLISHING.md)).
+- Public data (approved events, menus, closure overrides) is published as immutable `/data/snapshot.<hash>.json` plus a small `/data/version.json` pointer `{sequence, hash, file, generatedAt, schemaVersion}`. The client polls the pointer (static, about every 120 s with ±20% jitter) and downloads a snapshot only when the hash changes. Admin edits live in D1 and reach visitors only through a Cloudflare build, which collects approved data ([docs/PUBLISHING.md](docs/PUBLISHING.md)).
 - The Worker serves only: the admin API (including printable QR downloads), event QR codes and event/menu media for older clients, optional analytics, the legacy `/snapshots/campus.json` (kept for old clients, remove per [docs/ROADMAP.md](docs/ROADMAP.md)), and a `GET /api/route` compatibility endpoint. The visitor client does not call `/api/route`.
 - Refresh scheduler (`frontend/src/data/dataClient.js`): one shared cross-tab `nextAllowedAt` (Web Locks, IndexedDB-transaction fallback), deadline clamp, exponential backoff (stop after 3 consecutive failures until next open), no fetching in hidden or offline tabs, manual retry at most once per 30 s, "Update ready" applied on the next idle foreground, never a reload mid-navigation.
 - Release guard `frontend/scripts/verify_release_snapshot.mjs` fails the build if the committed snapshot is a bootstrap or fixture, fails the allowlist validator, or is empty without an explicit flag.
@@ -68,6 +68,7 @@ Before every commit that touches code:
 7. After menu or poster changes: `npm.cmd run test:static-menus` and `npm.cmd run test:static-posters` (same needs).
 8. After admin console, admin Worker or snapshot-refresh changes: `npm.cmd run test:admin-entry` and `npm.cmd run test:event-freshness` (same needs).
 9. After bottom-sheet, category, GPS or trip-start changes: `npm.cmd run test:sheet-scroll`, `npm.cmd run test:first-fix`, `npm.cmd run test:trip-origin` and `node scripts/verify_ui_overlays.mjs` (same needs).
+    Compass, navigation or landscape changes also: `node scripts/verify_phone_walks.mjs`. Map data changes also: `node scripts/verify_route_paths.mjs`.
 10. After changes to the schedule switch, event visibility or the public snapshot: `npm.cmd run test:schedule-switch` (same needs).
 11. After changes to `index.html`, the admin entry or `public/_headers`: `npm.cmd run test:headers` (needs the Cloudflare build). `.github/workflows/checks.yml` runs the quick gates on pushes to `main` and on pull requests.
 
@@ -123,6 +124,8 @@ $env:PLAYWRIGHT_MODULE_PATH = 'D:\Downloads\measurement-scripts\node_modules\pla
 - Keep admin auth, role checks, private fields, and upload validation in the Worker. Never put keys in public files or `VITE_` variables.
 
 ## Publishing flow
+
+With the `PUBLISH_HOOK_URL` secret set, step 1 is enough: the Cloudflare build runs `refresh_snapshot.mjs` and ships the approved data ([docs/PUBLISHING.md](docs/PUBLISHING.md)). Steps 2 and 3 are the manual fallback. After changing any of this, run `node scripts/verify_publish_build.mjs`.
 
 1. Admin: approve events, then click **Publish public data**.
 2. `frontend/`: `npm.cmd run publish:snapshot -- --since <UTC time recorded before the click>`, review `git diff --stat -- public/data`, then `node scripts/verify_release_snapshot.mjs`.

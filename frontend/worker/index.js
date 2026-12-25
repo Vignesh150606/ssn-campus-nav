@@ -47,7 +47,15 @@ function eventQR(url, id, cacheControl) {
   })
 }
 
-async function adminAPI(request, url, db, parts, ctx) {
+/** Asks Cloudflare to rebuild the site; the build collects the approved data. */
+async function startSiteUpdate(hook) {
+  // The address is a credential: never return or log it.
+  const response = await fetch(hook, { method: 'POST', signal: AbortSignal.timeout(10000) }).catch(() => null)
+  if (!response?.ok) fail(502, 'The site update could not start.')
+}
+
+async function adminAPI(request, url, env, parts, ctx) {
+  const db = env.DB
   const [, , kind, id, action, extra] = parts
   const method = request.method
   if (kind === 'login' && !id && method === 'POST') return login(request, db)
@@ -70,7 +78,8 @@ async function adminAPI(request, url, db, parts, ctx) {
       audit(db, admin, 'publish', 'snapshot', 'public'),
     ])
     if (globalThis.caches?.default) ctx.waitUntil(caches.default.delete(new URL('/snapshots/campus.json', url)).catch(() => {}))
-    return json({ message: 'Public data published.' })
+    if (env.PUBLISH_HOOK_URL) await startSiteUpdate(env.PUBLISH_HOOK_URL)
+    return json({ message: 'Public data published.', updating: Boolean(env.PUBLISH_HOOK_URL) })
   }
   if (kind === 'snapshots' && id === 'status' && method === 'GET') {
     return json({ ...await first(db, 'SELECT version FROM snapshot_state WHERE id=1'), schedule_enabled: await scheduleEnabled(db) })
@@ -107,7 +116,7 @@ async function dispatch(request, env, ctx) {
   const [root, kind, id, action] = parts
   if (root === 'api' && kind === 'admin') {
     if (request.headers.has('Origin') && request.headers.get('Origin') !== url.origin) fail(403, 'Cross-site admin requests are disabled.')
-    return adminAPI(request, url, db, parts, ctx)
+    return adminAPI(request, url, env, parts, ctx)
   }
   if (request.method === 'POST' && url.pathname === '/api/analytics/events') {
     if (env.ANALYTICS_ENABLED !== 'true') return json({ accepted: 0 })

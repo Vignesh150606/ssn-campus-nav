@@ -181,6 +181,29 @@ assert.equal((await call('/snapshots/campus.json')).closures.data[0].closed, tru
 await call(`/api/admin/road-segments/${road}/open`, { method: 'PATCH', token: owner })
 const route = await call('/api/route?from_id=main-gate&to_id=cse-block')
 assert.ok(route.distance_m > 0 && route.path.length > 1)
+// Publish starts one site update when a hook is set, and never shows its address.
+{
+  const realFetch = globalThis.fetch, calls = []
+  const publish = async (token, status, reply) => {
+    globalThis.fetch = async (address, init) => { calls.push([String(address), init.method]); return reply() }
+    try { return JSON.stringify(await call('/api/admin/snapshots/publish', { method: 'POST', token, status })) }
+    finally { globalThis.fetch = realFetch }
+  }
+  assert.match(await publish(owner, 200, () => new Response()), /"updating":false/)
+  assert.equal(calls.length, 0, 'No hook, no request')
+  env.PUBLISH_HOOK_URL = 'https://hook.test/secret-id'
+  assert.match(await publish(owner, 200, () => new Response('{}')), /"updating":true/)
+  assert.deepEqual(calls, [['https://hook.test/secret-id', 'POST']])
+  await publish(festival, 403, () => new Response('{}'))
+  await publish(undefined, 401, () => new Response('{}'))
+  assert.equal(calls.length, 1, 'Only a Super Admin can start an update')
+  for (const reply of [() => new Response('secret-id', { status: 500 }), () => { throw new Error('secret-id') }]) {
+    const answer = await publish(owner, 502, reply)
+    assert.match(answer, /could not start/)
+    assert.doesNotMatch(answer, /secret-id/)
+  }
+  delete env.PUBLISH_HOOK_URL
+}
 // A change made from an outdated copy is refused, whoever makes it, and the revision stays private.
 const current = async () => (await call('/api/admin/events', { token: owner })).find(row => row.id === event)
 const stale = (await current()).revision

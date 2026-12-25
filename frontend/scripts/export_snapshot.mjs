@@ -9,7 +9,7 @@ const names = ['schedule', 'closures', 'menus', 'posters']
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const dataDir = fileURLToPath(new URL('../public/data/', import.meta.url))
 const pointerPath = 'frontend/public/data/version.json'
-const publicSource = 'https://campus-nav.ssn-campus-nav.workers.dev/snapshots/campus.json'
+export const publicSource = 'https://campus-nav.ssn-campus-nav.workers.dev/snapshots/campus.json'
 const validFile = /^snapshot\.[a-f0-9]{64}\.json$/
 const string = value => typeof value === 'string'
 const boolean = value => typeof value === 'boolean'

@@ -23,7 +23,7 @@ export default function AppSettings({ token, onSaved }) {
       const res = await adminFetch('/api/admin/schedule/' + (enabled ? 'off' : 'on'), 'PATCH', null, token)
       setEnabled(res.schedule_enabled)
       onSaved()
-      setNote({ text: 'Saved. Visitors see this after you click Publish public data, then export and deploy the snapshot.' })
+      setNote({ text: 'Saved. Visitors see this after you click Publish public data.' })
     } catch (error) {
       setNote({ error: true, text: error.message })
     } finally { setSaving(false) }

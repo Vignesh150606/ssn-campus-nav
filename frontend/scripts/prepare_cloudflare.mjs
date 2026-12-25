@@ -1,10 +1,13 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { refreshSnapshot } from './refresh_snapshot.mjs'
 import { verifyReleaseSnapshot } from './verify_release_snapshot.mjs'
 
 const cli = fileURLToPath(new URL('../node_modules/cf/bin/cf', import.meta.url))
 const dev = process.argv[2] === 'dev'
+// Cloudflare sets WORKERS_CI on its own builds, so local builds use the committed data.
+if (!dev && process.env.WORKERS_CI === '1') console.log('Public data:', await refreshSnapshot())
 if (!dev) await verifyReleaseSnapshot()
 const args = dev ? ['dev', ...process.argv.slice(3)] : ['build', '--mode', 'production']
 const build = spawnSync(process.execPath, [cli, ...args], {
