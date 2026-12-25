@@ -225,3 +225,12 @@ html { -webkit-tap-highlight-color: transparent; }
 .visitor-shell .search-suggestions { list-style: none; margin: 0; padding: 4px; background: var(--elevated); border-radius: 18px; box-shadow: 0 8px 24px rgba(10, 30, 60, .16); max-height: 40dvh; overflow-y: auto; }
 .visitor-shell .search-suggestions button { display: block; width: 100%; min-height: 44px; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 12px; }
 .visitor-shell .search-suggestions button:active { background: var(--soft); }
+
+/* A phone held sideways: GPS status sits beside the search box, so the list
+   below keeps enough height to show a place and its Directions button. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .visitor-shell .search-overlay { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; max-width: none; }
+  .visitor-shell .search-overlay > * { grid-column: 1 / -1; }
+  .visitor-shell .search-overlay > .search-box { grid-area: 1 / 1; }
+  .visitor-shell .search-overlay > .status-bar { grid-area: 1 / 2; margin: 0; }
+}

@@ -20,6 +20,17 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+/** Degrees clockwise from north that the top of the screen faces, or null if
+ * the reading cannot say. Sensors measure from the phone's own top edge, so a
+ * phone held sideways needs the screen's turn added. */
+export function compassHeading(event) {
+  const turn = window.screen.orientation?.angle ?? window.orientation ?? 0
+  if (typeof event.webkitCompassHeading === 'number') return (event.webkitCompassHeading + turn + 360) % 360
+  // Without `absolute`, alpha starts from wherever the phone happened to point.
+  if (event.absolute && typeof event.alpha === 'number') return (360 - event.alpha + turn + 360) % 360
+  return null
+}
+
 function isIOSPermissionAPI() {
   return typeof DeviceOrientationEvent !== 'undefined' &&
     typeof DeviceOrientationEvent.requestPermission === 'function'
@@ -34,18 +45,8 @@ export function useCompassHeading(active = true) {
   const listenerAttached = useRef(false)
 
   const handleOrientation = useCallback((event) => {
-    // iOS exposes a ready-to-use compass heading directly.
-    if (typeof event.webkitCompassHeading === 'number') {
-      setHeading(event.webkitCompassHeading)
-      return
-    }
-    // Standard API: alpha is rotation around the z-axis. Without `absolute`
-    // it's relative to the device's initial orientation, not true/magnetic
-    // north — 360-alpha is the commonly used approximation either way;
-    // exact accuracy varies by device/browser and isn't guaranteed by spec.
-    if (typeof event.alpha === 'number') {
-      setHeading((360 - event.alpha) % 360)
-    }
+    const next = compassHeading(event)
+    if (next !== null) setHeading(next)
   }, [])
 
   const attach = useCallback(() => {

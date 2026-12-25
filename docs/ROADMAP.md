@@ -9,6 +9,14 @@
 - **Unverified:** Reproduce GPS drift or late snapping on a physical phone, including after locking and reopening the app. Capture position, reported accuracy, and a short screen recording. Field evidence should guide whether edge-based snapping or position filtering is needed. See the GPS drift finding in `git show 1f879f1:IMPLEMENTATION_PLAN.md` and sections 5.4 and 7 of `ARCHITECTURAL_REVIEW.md` at `pre-cleanup` (`6217939`).
 - **Unverified:** `UNVERIFIED_CONNECTOR_CAP_M` (in `backend/utils/router.py` and `frontend/src/offline/offlineRouter.js`) is a hardcoded per-node cap added after a field-verified bad snap. An earlier independent verification found that the nearest-node fallback could bypass the cap and that about 50 flagged nodes could repeat the symptom. That finding predates later changes; re-check it against the current code before extending the table (`git show 3d5148b:FINAL_VERIFICATION_REPORT.md`).
 
+### Walking checklist
+
+`frontend/scripts/verify_route_paths.mjs` checks every route from the desk and keeps this list. For each one, look for a real walkway the map is missing. Take the edit through the survey files, then remove the entry from the test.
+
+- Path ends within 12 m of another path, so a joining walkway may be missing: just south of ECE Block (`n_48`), about 85 m north-west of Boys Hostel Office (`n_68`), about 100 m south of Boys Hostel Gate (`n_73`), and about 75 m north-west of the Cricket Ground (`n_89`).
+- Paths cross without joining: beside SSN Fountain (`n_0–n_107` with `n_190–n_108`), and north of the Open Air Theatre (`n_2–n_3` with `n_41–n_42`).
+- Routes more than twice the straight-line distance: Mechanical Block to Sports Complex and Main Canteen; Main Canteen to Sports Complex; CDC, IT Block and Central Library between each other; CSE Block to Open Air Theatre; SSN Fountain to ECE Block and Central Library; Boys Hostel Office to Biomedical, Chemical and Medical Center.
+
 ## App
 
 - **Unverified:** On a real phone, check that the route line scales at once when zooming during navigation, and that the map stays steady while the phone turns.

@@ -357,7 +357,8 @@ export default function Home() {
   const browsePeekLimit = keyboardH ? Math.max(120, maxSheetPeek - keyboardH) : maxSheetPeek
   const browseSheetPeeks = useMemo(() => ({
     collapsed: Math.min(132, browsePeekLimit),
-    half: Math.min(Math.round(viewportH * (SHEET_HEIGHT / 100)), browsePeekLimit),
+    // At least one whole place row, even on a phone held sideways.
+    half: Math.min(Math.max(210, Math.round(viewportH * (SHEET_HEIGHT / 100))), browsePeekLimit),
     full: Math.min(Math.round(viewportH * 0.86), browsePeekLimit),
   }), [viewportH, browsePeekLimit])
   // When the browse sheet is empty, reset --sheet-h so map controls also move.

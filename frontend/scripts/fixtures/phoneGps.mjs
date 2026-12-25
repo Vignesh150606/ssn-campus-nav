@@ -45,7 +45,7 @@ export const mapView = page => page.evaluate(() => {
   })
   const center = map.getCenter()
   const coords = point => point ? [point.lat, point.lng] : null
-  return { start: coords(line[0]), end: coords(line.at(-1)), path: line.map(({ lat, lng }) => ({ lat, lng })), center: coords(center) }
+  return { bearing: map.getBearing?.() ?? 0, start: coords(line[0]), end: coords(line.at(-1)), path: line.map(({ lat, lng }) => ({ lat, lng })), center: coords(center) }
 })
 
 export const near = (a, b) => Boolean(a && Math.abs(a[0] - b[0]) < 0.0003 && Math.abs(a[1] - b[1]) < 0.0003)

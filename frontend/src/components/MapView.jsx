@@ -28,6 +28,7 @@ import { isCampusTile } from '../../pwa/runtimeCaching.tiles'
 import { campusMapOptions, campusTileOptions } from '../map/campusBasemap'
 import { previewLine, remainingLine } from '../utils/routeDisplay'
 import { installSteadyMotion } from '../map/steadyMotion'
+import { compassHeading } from '../hooks/useCompassHeading'
 
 installSteadyMotion(L)
 
@@ -96,6 +97,15 @@ L.DomUtil.setPosition = function (el, ...rest) {
   if (!el) return
   return _setPosition.call(this, el, ...rest)
 }
+
+// leaflet-rotate ignores the screen's turn on Android and accepts readings that
+// do not know north, so its compass uses this app's own heading instead.
+L.Map.CompassBearing.include({
+  _onDeviceOrientation(event) {
+    const heading = compassHeading(event)
+    if (heading !== null) this._map.setBearing(360 - heading)
+  },
+})
 
 // ─────────────────────────────────────────────────────────────────────────
 // Priority 1 (Phase 4.3) — ONE Heading-Up implementation, not two.
