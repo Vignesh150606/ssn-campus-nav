@@ -16,6 +16,7 @@ Treat the address like a password: anyone who has it can start builds. To switch
 - These releases are not committed. The copy in Git is only a starting point, and the live sequence number is normally higher.
 - If every event and menu disappears, the build stops as a precaution. To empty the schedule on purpose, turn it off in **Settings**.
 - Poster and menu images are still files in the repository.
+- Worker settings belong in `cloudflare.config.ts`. Deploys use `--force`, so the next one replaces settings changed in the dashboard. Secrets are kept.
 
 ## Publish by hand
 

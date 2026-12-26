@@ -31,6 +31,11 @@ const release = (snapshot, sequence, extra = {}) => {
   return { bytes, pointer: { ...pointer, ...extra } }
 }
 
+// After any change in the Cloudflare dashboard, a deploy without --force stops to
+// ask a question nobody is there to answer, and Publish silently does nothing.
+const { scripts } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+assert.match(scripts['deploy:cloudflare'], /^cf deploy .*--force\b/)
+
 let site
 const server = createServer((request, response) => {
   const send = (status, body, type = 'application/json') => response.writeHead(status, { 'Content-Type': type }).end(body)

@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:cloudflare": "node scripts/prepare_cloudflare.mjs",
     "dev:cloudflare": "node scripts/prepare_cloudflare.mjs dev",
-    "deploy:cloudflare": "cf deploy --prebuilt --mode production",
+    "deploy:cloudflare": "cf deploy --prebuilt --mode production --force",
     "publish:snapshot": "node scripts/export_snapshot.mjs",
     "test:cloudflare": "node scripts/verify_cloudflare.mjs && node scripts/verify_route_display.mjs",
     "check": "node scripts/run_checks.mjs",
