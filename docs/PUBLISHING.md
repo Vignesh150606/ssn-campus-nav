@@ -2,13 +2,13 @@
 
 ## One-step publishing
 
-**Publish public data** in admin updates the live site without a computer. The Worker calls a Cloudflare deploy hook, and the build ([refresh_snapshot.mjs](../frontend/scripts/refresh_snapshot.mjs)) collects the approved data, checks it, gives it the next sequence number and deploys. Expect a few minutes; the real time is still to be measured. If any check fails, the build stops and the current site stays up. Look under **Workers & Pages > campus-nav > Deployments** for the reason.
+**Publish public data** in admin updates the live site without a computer. The Worker calls a Cloudflare deploy hook, and the build ([refresh_snapshot.mjs](../frontend/scripts/refresh_snapshot.mjs)) collects the approved data, checks it, gives it the next sequence number and deploys. The first one took about two and a half minutes. Admin shows when it is live, and warns if it has not arrived after ten minutes. If any check fails, the build stops and the current site stays up. Look under **Workers & Pages > campus-nav > Deployments** for the reason.
 
 Set it up once:
 
 1. Cloudflare dashboard: **Workers & Pages > campus-nav > Settings > Builds > Deploy Hooks**. Create one named `Publish button` for the branch `main` and copy its address.
 2. In the same Worker: **Settings > Variables and Secrets > Add**. Type **Secret**, name `PUBLISH_HOOK_URL`, value the copied address. Save and deploy.
-3. In admin, click **Publish public data**. It should say "The site is updating".
+3. In admin, click **Publish public data**. It should say "Updating the site…", then "Live" a few minutes later.
 
 Treat the address like a password: anyone who has it can start builds. To switch the feature off, delete the secret; the button then only prepares the export described below.
 

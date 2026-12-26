@@ -266,11 +266,29 @@ try {
   await press('Publish public data')
   await done('Public export is ready.')
   assert.deepEqual(writes, ['POST /api/admin/snapshots/publish'])
-  await page.route('**/api/admin/snapshots/publish', route => route.fulfill({ json: { updating: true } }))
+  // With a deploy hook, the console follows the update: running, late, then live.
+  const published = Date.now()
+  let liveAt = published - 60_000
+  await page.route('**/api/admin/snapshots/publish', route => route.fulfill({ json: { updating: true, version: published } }))
+  await page.route('**/data/version.json', route => liveAt === null ? route.abort()
+    : route.fulfill({ json: { sequence: 9, generatedAt: new Date(liveAt).toISOString() } }))
+  await page.clock.install()
   await press('Publish public data')
-  await done('The site is updating.')
-  await page.getByText('Published. The site is updating now.').waitFor()
+  await page.getByText('Updating the site…').waitFor()
+  await page.clock.runFor(60_000)
+  assert.equal(await page.getByText('Live. Visitors have what you published.').count(), 0, 'An older release is not this one')
+  liveAt = null
+  await page.clock.runFor(10 * 60_000)
+  await page.getByRole('alert').filter({ hasText: 'The update probably failed.' }).waitFor()
+  liveAt = published
+  await page.clock.runFor(11_000)
+  await page.getByText('Live. Visitors have what you published.').waitFor()
+  assert.equal(await page.getByRole('alert').filter({ hasText: 'probably failed' }).count(), 0)
+  const afterLive = page.waitForRequest('**/data/version.json', { timeout: 1500 }).then(() => true, () => false)
+  await page.clock.runFor(30_000)
+  assert.equal(await afterLive, false, 'Checking stops once the update is live')
   await page.unroute('**/api/admin/snapshots/publish')
+  await page.unroute('**/data/version.json')
 
   // Every section fits a 320 px screen.
   await page.setViewportSize({ width: 320, height: 700 })

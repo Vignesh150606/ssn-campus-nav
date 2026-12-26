@@ -233,10 +233,9 @@ export default function AdminDashboard() {
     setPublishing(true)
     setPublication(null)
     try {
-      const { updating } = await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
-      setPublication({ at: Date.now(), updating, text: updating
-        ? 'The site is updating. Visitors get the changes in about five minutes. Reload this page then to check. If they are still missing after ten minutes, publish again.'
-        : 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
+      const { updating, version } = await adminFetch('/api/admin/snapshots/publish', 'POST', null, token)
+      setPublication(updating ? { at: Date.now(), version }
+        : { at: Date.now(), text: 'Public export is ready. Only approved events are included. Visitors get the changes after the snapshot is exported and deployed.' })
     } catch (error) {
       setPublication({ error: true, text: `Publication failed: ${error.message} Your saved changes remain intact; retry publishing.` })
     } finally { setPublishing(false) }

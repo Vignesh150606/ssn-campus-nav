@@ -32,7 +32,8 @@ async function scenario(version, check) {
   try { await check(await vite.ssrLoadModule('/src/routing/graphData.js')) }
   finally { await vite.close() }
 }
-const settle = () => new Promise(resolve => originalSetTimeout(resolve, 30))
+// Long enough for a busy computer; it also gives an unwanted download time to show up.
+const settle = () => new Promise(resolve => originalSetTimeout(resolve, 500))
 const originalSetTimeout = setTimeout
 try {
   await scenario(hash(graph), async repo => {

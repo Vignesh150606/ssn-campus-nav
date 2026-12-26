@@ -79,7 +79,9 @@ async function adminAPI(request, url, env, parts, ctx) {
     ])
     if (globalThis.caches?.default) ctx.waitUntil(caches.default.delete(new URL('/snapshots/campus.json', url)).catch(() => {}))
     if (env.PUBLISH_HOOK_URL) await startSiteUpdate(env.PUBLISH_HOOK_URL)
-    return json({ message: 'Public data published.', updating: Boolean(env.PUBLISH_HOOK_URL) })
+    // The console waits until the live site carries this version.
+    const { version } = await first(db, 'SELECT version FROM snapshot_state WHERE id=1')
+    return json({ message: 'Public data published.', updating: Boolean(env.PUBLISH_HOOK_URL), version })
   }
   if (kind === 'snapshots' && id === 'status' && method === 'GET') {
     return json({ ...await first(db, 'SELECT version FROM snapshot_state WHERE id=1'), schedule_enabled: await scheduleEnabled(db) })
